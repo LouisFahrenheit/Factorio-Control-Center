@@ -284,6 +284,20 @@ describe('MaintenanceService', () => {
         updatedAt: new Date(),
       });
 
+      const runJobSpy = jest
+        .spyOn(
+          service as unknown as {
+            runJob: (
+              task: MaintenanceTask,
+              fireIso: string,
+              taskId: string,
+              initiatedBy?: string,
+            ) => Promise<void>;
+          },
+          'runJob',
+        )
+        .mockResolvedValue(undefined);
+
       const res = await service.runNow({
         task_id: 'manual-task',
         actor: 'Admin',
@@ -291,6 +305,12 @@ describe('MaintenanceService', () => {
       expect(res.ok).toBe(true);
       expect(res.started).toBe(true);
       expect(res.run_id).toBeDefined();
+      expect(runJobSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'manual-task' }),
+        res.run_id,
+        'manual-task',
+        'Admin',
+      );
     });
   });
 
