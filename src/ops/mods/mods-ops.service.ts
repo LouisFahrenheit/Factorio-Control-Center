@@ -149,11 +149,15 @@ export class ModsOpsService {
           else if (cached.error === 'not_checked') portalVersion = '-';
           else portalVersion = '~';
         }
+        const installSource = isBuiltin
+          ? undefined
+          : installMeta.mod_install_sources?.[name];
         return {
           name,
           display_name: name,
           enabled: row.enabled !== false,
           is_builtin: isBuiltin,
+          ...(installSource ? { install_source: installSource } : {}),
           local_version:
             local || (isBuiltin ? gameVersion(sel.item.serverPath) : ''),
           portal_version: portalVersion,
@@ -472,7 +476,7 @@ export class ModsOpsService {
       this.portal.pruneOldZips(modName, modVersion, sel.pm.modsDir);
     }
     ensureModListEntry(sel.pm, modName, true);
-    trackModInstallMeta(sel.item.serverPath, [modName], actor, false);
+    trackModInstallMeta(sel.item.serverPath, [modName], actor, false, 'local');
     const required_dependencies = this.manifestPortalDependencies(
       manifest,
       serverHasSpaceAge,

@@ -136,6 +136,11 @@ export function getModOpenUrl(name: string, isBuiltin?: boolean): string {
   return getModPortalUrl(name);
 }
 
+export function isLocalCustomMod(m: ModRow): boolean {
+  if (m.is_builtin) return false;
+  return m.install_source === 'local' || m.portal_version === '~';
+}
+
 export function sortModRows(
   rows: ModRow[],
   listOrder: string[],
@@ -168,7 +173,7 @@ export function sortModRows(
         );
     } else if (sortColumn === 'type') {
       const typeRank = (m: ModRow) =>
-        m.is_builtin ? 0 : m.portal_version === '~' ? 2 : 1;
+        m.is_builtin ? 0 : isLocalCustomMod(m) ? 2 : 1;
       r = typeRank(a) - typeRank(b);
     } else if (sortColumn === 'author') {
       const sa = modAuthorPlain(a).toLowerCase();

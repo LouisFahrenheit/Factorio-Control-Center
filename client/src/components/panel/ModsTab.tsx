@@ -18,6 +18,7 @@ import { webEffectsReduced } from '../../theme/webEffects';
 import {
   compareModVersionDesc,
   formatModpackSizeBytes,
+  isLocalCustomMod,
   maxInstalledModVersion,
   modAuthorPlain,
   formatModAuthorDisplay,
@@ -147,7 +148,7 @@ const ModTableRow = memo(function ModTableRow({
         switch (key) {
           case 'type': {
             const isBuiltin = !!m.is_builtin;
-            const isCustom = !isBuiltin && m.portal_version === '~';
+            const isCustom = isLocalCustomMod(m);
             const label = isBuiltin
               ? t('mod_type_builtin')
               : isCustom

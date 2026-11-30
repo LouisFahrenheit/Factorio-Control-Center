@@ -9,6 +9,7 @@ export interface ModRow {
   authors?: string | string[];
   enabled?: boolean;
   is_builtin?: boolean;
+  install_source?: 'portal' | 'local';
   local_version?: string;
   portal_version?: string;
   pinned_version?: string;

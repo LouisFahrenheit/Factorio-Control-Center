@@ -64,6 +64,7 @@ jest.mock('../instance-server-data', () => {
     loadServerData: jest.fn().mockReturnValue({
       mod_install_dates: {},
       mod_install_by: {},
+      mod_install_sources: {},
       mod_prefs: { remove_old_zips: true },
     }),
     saveServerData: jest.fn(),
@@ -639,6 +640,13 @@ describe('ModsOpsService', () => {
       expect(res.ok).toBe(true);
       expect(res.name).toBe('good-mod');
       expect(res.file).toBe('good-mod_1.0.0.zip');
+      expect(serverData.trackModInstallMeta).toHaveBeenCalledWith(
+        '/factorio/server',
+        ['good-mod'],
+        'admin',
+        false,
+        'local',
+      );
     });
   });
 

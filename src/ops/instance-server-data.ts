@@ -5,11 +5,14 @@ import { writeJsonFile } from '../common/json-store';
 
 export const BUILTIN_MOD_AUTHOR = 'Wube Software';
 
+export type ModInstallSource = 'portal' | 'local';
+
 export interface InstanceServerData {
   stats: Record<string, unknown>;
   bans: { active_bans: unknown[] };
   mod_install_dates: Record<string, string>;
   mod_install_by: Record<string, string>;
+  mod_install_sources: Record<string, ModInstallSource>;
   mod_prefs?: { remove_old_zips?: boolean };
   server_created_at?: string;
   factorio_updated_at?: string;
@@ -21,6 +24,7 @@ function emptyServerData(): InstanceServerData {
     bans: { active_bans: [] },
     mod_install_dates: {},
     mod_install_by: {},
+    mod_install_sources: {},
   };
 }
 
@@ -35,9 +39,24 @@ export function loadServerData(serverPath: string): InstanceServerData {
     const bans = raw.bans;
     const dates = raw.mod_install_dates;
     const by = raw.mod_install_by;
+    const sourcesRaw = raw.mod_install_sources;
     const prefs = raw.mod_prefs;
     const createdAt = raw.server_created_at;
     const updatedAt = raw.factorio_updated_at;
+    const mod_install_sources: Record<string, ModInstallSource> = {};
+    if (
+      sourcesRaw &&
+      typeof sourcesRaw === 'object' &&
+      !Array.isArray(sourcesRaw)
+    ) {
+      for (const [k, v] of Object.entries(
+        sourcesRaw as Record<string, unknown>,
+      )) {
+        if (v === 'portal' || v === 'local') {
+          mod_install_sources[k] = v;
+        }
+      }
+    }
     return {
       stats:
         stats && typeof stats === 'object' && !Array.isArray(stats)
@@ -60,6 +79,7 @@ export function loadServerData(serverPath: string): InstanceServerData {
         by && typeof by === 'object' && !Array.isArray(by)
           ? (by as Record<string, string>)
           : {},
+      mod_install_sources,
       mod_prefs:
         prefs && typeof prefs === 'object' && !Array.isArray(prefs)
           ? {
@@ -91,6 +111,7 @@ export function trackModInstallMeta(
   modNames: string[],
   actor = '',
   overwrite = false,
+  source?: ModInstallSource,
 ): void {
   const cleanNames = modNames
     .map((n) => String(n || '').trim())
@@ -111,6 +132,10 @@ export function trackModInstallMeta(
         (overwrite || !String(sd.mod_install_by[mn] || '').trim())
       ) {
         sd.mod_install_by[mn] = cleanActor;
+        dirty = true;
+      }
+      if (source && sd.mod_install_sources[mn] !== source) {
+        sd.mod_install_sources[mn] = source;
         dirty = true;
       }
     }

@@ -740,7 +740,7 @@ export class ModsJobService {
           file: fileName,
         });
       }
-      trackModInstallMeta(serverPath, [item.name], actor, false);
+      trackModInstallMeta(serverPath, [item.name], actor, false, 'portal');
     });
   }
 

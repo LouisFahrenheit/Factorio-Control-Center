@@ -327,18 +327,24 @@ describe('modUtils lib', () => {
     });
 
     it('sorts by type', () => {
-      const mixedRows = [
-        { name: 'local', portal_version: '~', is_builtin: false },
+      const mixedRows: ModRow[] = [
+        { name: 'local-archive', install_source: 'local', is_builtin: false },
+        { name: 'local-missing', portal_version: '~', is_builtin: false },
         { name: 'builtin', is_builtin: true },
         { name: 'portal', portal_version: '1.0.0', is_builtin: false },
       ];
       const asc = sortModRows(
         mixedRows,
-        ['local', 'builtin', 'portal'],
+        ['local-archive', 'local-missing', 'builtin', 'portal'],
         'type',
         true,
       );
-      expect(asc.map((r) => r.name)).toEqual(['builtin', 'portal', 'local']);
+      expect(asc.map((r) => r.name)).toEqual([
+        'builtin',
+        'portal',
+        'local-archive',
+        'local-missing',
+      ]);
     });
   });
 });
