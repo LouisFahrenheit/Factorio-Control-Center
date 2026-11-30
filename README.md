@@ -47,7 +47,8 @@ Web panel for managing Factorio servers. Install on your PC or VPS - add servers
 **Mods**
 
 - Enable and disable mods, change versions
-- Download and update mods from the Factorio mod portal
+- Built-in Factorio mod portal browser with search, filters, and preview
+- Download and update mods directly from the portal
 - Upload mods from disk
 - Import mods from a save
 - Automatic dependency resolution
@@ -68,6 +69,7 @@ Web panel for managing Factorio servers. Install on your PC or VPS - add servers
 - Edit `server-settings.json` in the UI
 - Built-in RCON command catalog and editor
 - Scheduled server and mod updates - weekly, with timezone support
+- Event notifications via Telegram, Discord, and custom Webhooks
 - Shared Factorio portal username and token for all servers
 
 **Access and UI**
