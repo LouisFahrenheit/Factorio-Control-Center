@@ -384,7 +384,7 @@ export function ServerSettingsForm(props: ServerSettingsFormProps) {
           fontSize: '0.95rem',
         }}
       >
-        {props.t('search_no_results') || 'Ничего не найдено'}
+        {props.t('server_settings_search_no_results')}
       </div>
     );
   }

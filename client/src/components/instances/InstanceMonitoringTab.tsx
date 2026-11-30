@@ -150,14 +150,14 @@ export function InstanceMonitoringTab({
 
   const rangeOptions: { key: RangeOption; label: string }[] = useMemo(
     () => [
-      { key: '1h', label: t('range_1h') || '1 час' },
-      { key: '6h', label: t('range_6h') || '6 часов' },
-      { key: '24h', label: t('range_24h') || '24 часа' },
-      { key: '7d', label: t('range_7d') || '7 дней' },
-      { key: '30d', label: t('range_30d') || '30 дней' },
-      { key: '90d', label: t('range_90d') || '90 дней' },
-      { key: '180d', label: t('range_180d') || '180 дней' },
-      { key: '365d', label: t('range_365d') || '1 год' },
+      { key: '1h', label: t('range_1h') },
+      { key: '6h', label: t('range_6h') },
+      { key: '24h', label: t('range_24h') },
+      { key: '7d', label: t('range_7d') },
+      { key: '30d', label: t('range_30d') },
+      { key: '90d', label: t('range_90d') },
+      { key: '180d', label: t('range_180d') },
+      { key: '365d', label: t('range_365d') },
     ],
     [t],
   );
@@ -171,73 +171,73 @@ export function InstanceMonitoringTab({
     () => [
       {
         key: 'cpu',
-        label: t('metric_cpu_usage') || 'Использование CPU',
+        label: t('metric_cpu_usage'),
         icon: <AppIcon name="cpu" size={14} />,
       },
       {
         key: 'memory',
-        label: t('metric_memory_usage') || 'Использование памяти',
+        label: t('metric_memory_usage'),
         icon: <AppIcon name="memory" size={14} />,
       },
       {
         key: 'ups',
-        label: t('metric_ups') || 'UPS',
+        label: t('metric_ups'),
         icon: <IconActivity size={14} />,
       },
       {
         key: 'spm',
-        label: t('metric_spm') || 'SPM',
+        label: t('metric_spm'),
         icon: <AppIcon name="science" size={14} />,
       },
       {
         key: 'espm',
-        label: t('metric_espm') || 'ESPM',
+        label: t('metric_espm'),
         icon: <AppIcon name="science" size={14} />,
         badge: 'E',
       },
       {
         key: 'players',
-        label: t('metric_players_online') || 'Онлайн игроков',
+        label: t('metric_players_online'),
         icon: <AppIcon name="users" size={14} />,
       },
       {
         key: 'saveSize',
-        label: t('metric_save_size') || 'Размер файла сохранения',
+        label: t('metric_save_size'),
         icon: <AppIcon name="save" size={14} />,
       },
       {
         key: 'evolution',
-        label: `${t('metric_evolution') || 'Эволюция кусак (%)'} (${t('metric_evolution_nauvis') || 'Наувис'})`,
+        label: `${t('metric_evolution')} (${t('metric_evolution_nauvis')})`,
         icon: <IconBug size={14} />,
         badge: 'N',
       },
       {
         key: 'evolutionGleba',
-        label: `${t('metric_evolution') || 'Эволюция кусак (%)'} (${t('metric_evolution_gleba') || 'Глеба'})`,
+        label: `${t('metric_evolution')} (${t('metric_evolution_gleba')})`,
         icon: <IconBug size={14} />,
         badge: 'G',
       },
       {
         key: 'pollution',
-        label: `${t('metric_pollution_production') || t('metric_pollution') || 'Загрязнение'} (${t('metric_evolution_nauvis') || 'Наувис'})`,
+        label: `${t('metric_pollution_production')} (${t('metric_evolution_nauvis')})`,
         icon: <IconCloudFog size={14} />,
         badge: 'N',
       },
       {
         key: 'pollutionAbsorbed',
-        label: `${t('metric_pollution_absorption') || 'Поглощение'} (${t('metric_evolution_nauvis') || 'Наувис'})`,
+        label: `${t('metric_pollution_absorption')} (${t('metric_evolution_nauvis')})`,
         icon: <IconCloudFog size={14} />,
         badge: 'N↓',
       },
       {
         key: 'pollutionGleba',
-        label: `${t('metric_pollution_production') || t('metric_pollution') || 'Загрязнение'} (${t('metric_evolution_gleba') || 'Глеба'})`,
+        label: `${t('metric_pollution_production')} (${t('metric_evolution_gleba')})`,
         icon: <IconCloudFog size={14} />,
         badge: 'G',
       },
       {
         key: 'pollutionGlebaAbsorbed',
-        label: `${t('metric_pollution_absorption') || 'Поглощение'} (${t('metric_evolution_gleba') || 'Глеба'})`,
+        label: `${t('metric_pollution_absorption')} (${t('metric_evolution_gleba')})`,
         icon: <IconCloudFog size={14} />,
         badge: 'G↓',
       },
@@ -728,8 +728,7 @@ export function InstanceMonitoringTab({
             aria-label={t('instances_tab_servers')}
           >
             <option value="all">
-              {t('instances_filter_all_servers') || 'Все серверы'} (
-              {instances.length})
+              {t('instances_filter_all_servers')} ({instances.length})
             </option>
             {instances.map((inst) => (
               <option key={String(inst.id)} value={String(inst.id)}>
@@ -780,11 +779,10 @@ export function InstanceMonitoringTab({
       {!hasData && !isInitialLoading ? (
         <div className="instance-monitoring-empty">
           <span className="instance-monitoring-empty__title">
-            {t('no_metrics_title') || 'Нет данных'}
+            {t('no_metrics_title')}
           </span>
           <span className="instance-monitoring-empty__desc">
-            {t('no_active_servers_metrics') ||
-              'Нет доступных серверов с историей метрик для отображения.'}
+            {t('no_active_servers_metrics')}
           </span>
         </div>
       ) : (
@@ -815,10 +813,10 @@ export function InstanceMonitoringTab({
               />
               <span>
                 {isInitialLoading
-                  ? t('tab_data_loading') || 'Загрузка данных...'
+                  ? t('tab_data_loading')
                   : selectedIds.size > 0
-                    ? `${selectedIds.size} / ${instances.length} ${t('servers_selected_count') || 'выбрано'}`
-                    : `${instances.length} ${t('all_servers_label') || 'все серверы'}`}
+                    ? `${selectedIds.size} / ${instances.length} ${t('servers_selected_count')}`
+                    : `${instances.length} ${t('all_servers_label')}`}
               </span>
             </div>
           </header>
@@ -1096,10 +1094,7 @@ export function InstanceMonitoringTab({
                         onMouseEnter={() => setHoveredLegendId(String(inst.id))}
                         onMouseLeave={() => setHoveredLegendId(null)}
                         onClick={(ev) => handleLegendClick(String(inst.id), ev)}
-                        title={
-                          t('legend_help') ||
-                          'Клик — соло, Ctrl+Клик — мультивыбор'
-                        }
+                        title={t('legend_help')}
                       >
                         <span
                           className="instance-monitoring-chip__dot"
@@ -1117,10 +1112,7 @@ export function InstanceMonitoringTab({
                 </div>
                 <div className="instance-monitoring-legend__hint">
                   <AppIcon name="help" size={14} />
-                  <span>
-                    {t('legend_help') ||
-                      'Клик по серверу в легенде — показать только его. Ctrl + Клик — выбрать несколько.'}
-                  </span>
+                  <span>{t('legend_help')}</span>
                 </div>
               </div>
             </footer>

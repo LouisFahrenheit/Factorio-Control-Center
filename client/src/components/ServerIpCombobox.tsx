@@ -66,7 +66,11 @@ export function ServerIpCombobox({
         const res = await fetch('/api/host-ips');
         if (res.ok) {
           const json = (await res.json()) as { host_ips?: string[] };
-          if (active && Array.isArray(json.host_ips) && json.host_ips.length > 0) {
+          if (
+            active &&
+            Array.isArray(json.host_ips) &&
+            json.host_ips.length > 0
+          ) {
             setDirectIps(json.host_ips);
             return;
           }
@@ -78,7 +82,11 @@ export function ServerIpCombobox({
         const res = await fetch('/api/health');
         if (res.ok) {
           const json = (await res.json()) as { host_ips?: string[] };
-          if (active && Array.isArray(json.host_ips) && json.host_ips.length > 0) {
+          if (
+            active &&
+            Array.isArray(json.host_ips) &&
+            json.host_ips.length > 0
+          ) {
             setDirectIps(json.host_ips);
           }
         }
@@ -122,7 +130,10 @@ export function ServerIpCombobox({
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(e.target as Node)
+      ) {
         setOpen(false);
       }
     };
@@ -179,12 +190,12 @@ export function ServerIpCombobox({
 
   const getOptionBadge = (opt: string) => {
     if (opt === '0.0.0.0') {
-      return t('control_ip_all_interfaces') || 'All interfaces';
+      return t('control_ip_all_interfaces');
     }
     if (isLanIp(opt)) {
-      return t('control_ip_lan') || 'LAN';
+      return t('control_ip_lan');
     }
-    return t('control_ip_host') || 'Host';
+    return t('control_ip_host');
   };
 
   return (
@@ -252,7 +263,12 @@ export function ServerIpCombobox({
                 onClick={() => selectOption(opt)}
               >
                 <span className="server-ip-combobox__option-val">
-                  {isSelected && <IconCheck size={13} className="server-ip-combobox__check" />}
+                  {isSelected && (
+                    <IconCheck
+                      size={13}
+                      className="server-ip-combobox__check"
+                    />
+                  )}
                   <span>{opt}</span>
                 </span>
                 <span className="server-ip-combobox__option-badge">

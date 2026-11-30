@@ -472,8 +472,8 @@ export function InstanceMaintenanceTab({
             </div>
 
             <RefreshButton
-              title={t('update_list_btn') || 'Обновить'}
-              aria-label={t('update_list_btn') || 'Обновить'}
+              title={t('update_list_btn')}
+              aria-label={t('update_list_btn')}
               onClick={() => void maintenance.refreshReports()}
               disabled={maintenance.reportsLoading}
               loading={maintenance.reportsLoading}

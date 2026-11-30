@@ -1,4 +1,10 @@
-import { useState, useEffect, useMemo, type ReactNode, type CSSProperties } from 'react';
+import {
+  useState,
+  useEffect,
+  useMemo,
+  type ReactNode,
+  type CSSProperties,
+} from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../api/client';
 import { AppIcon } from '../AppIcon';
@@ -9,7 +15,9 @@ import type { InstanceItem } from '../../types/instance';
 import { notifyOk, notifyErr } from '../../lib/notify';
 
 const canWebkitDisc =
-  typeof CSS !== 'undefined' && CSS.supports && CSS.supports('-webkit-text-security', 'disc');
+  typeof CSS !== 'undefined' &&
+  CSS.supports &&
+  CSS.supports('-webkit-text-security', 'disc');
 
 interface WebhookTarget {
   url: string;
@@ -89,13 +97,19 @@ function SettingsTable({
       <h3 id={titleId} className="settings-table-section__title">
         <span
           className="settings-table-section__title-text"
-          style={icon ? { display: 'inline-flex', alignItems: 'center', gap: 6 } : undefined}
+          style={
+            icon
+              ? { display: 'inline-flex', alignItems: 'center', gap: 6 }
+              : undefined
+          }
         >
           {icon ? <AppIcon name={icon} size={16} /> : null}
           {title}
         </span>
         {titleMeta ? (
-          <span className="settings-table-section__title-meta">{titleMeta}</span>
+          <span className="settings-table-section__title-meta">
+            {titleMeta}
+          </span>
         ) : null}
       </h3>
       <table className="settings-table">
@@ -151,7 +165,10 @@ function SettingsCheckRow({
               title={silentTitle}
               aria-label={silentTitle}
             >
-              <AppIcon name={silent ? 'notifications_off' : 'notifications'} size={14} />
+              <AppIcon
+                name={silent ? 'notifications_off' : 'notifications'}
+                size={14}
+              />
             </button>
           )}
         </div>
@@ -165,7 +182,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
   const qc = useQueryClient();
 
   // ── Global Config Query & State ──
-  const { data: globalData, isLoading } = useQuery<{ ok: boolean } & GlobalNotifConfig>({
+  const { data: globalData, isLoading } = useQuery<
+    { ok: boolean } & GlobalNotifConfig
+  >({
     queryKey: ['config', 'notifications'],
     queryFn: () => api('/api/config/notifications'),
   });
@@ -194,7 +213,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
   });
 
   const [targets, setTargets] = useState<WebhookTarget[]>([]);
-  const [testingWebhookIdx, setTestingWebhookIdx] = useState<number | null>(null);
+  const [testingWebhookIdx, setTestingWebhookIdx] = useState<number | null>(
+    null,
+  );
   const [webhookTestResults, setWebhookTestResults] = useState<
     Record<number, { ok: boolean; text: string }>
   >({});
@@ -206,9 +227,12 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
   const [overrideServerId, setOverrideServerId] = useState<string>('');
   const [hasOverride, setHasOverride] = useState<boolean>(false);
   const [overrideForm, setOverrideForm] = useState<InstanceNotifOverride>({});
-  const [overrideCustomWebhooks, setOverrideCustomWebhooks] = useState<boolean>(false);
+  const [overrideCustomWebhooks, setOverrideCustomWebhooks] =
+    useState<boolean>(false);
   const [overrideTargets, setOverrideTargets] = useState<WebhookTarget[]>([]);
-  const [testingOverrideWebhookIdx, setTestingOverrideWebhookIdx] = useState<number | null>(null);
+  const [testingOverrideWebhookIdx, setTestingOverrideWebhookIdx] = useState<
+    number | null
+  >(null);
   const [overrideWebhookTestResults, setOverrideWebhookTestResults] = useState<
     Record<number, { ok: boolean; text: string }>
   >({});
@@ -222,16 +246,21 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
         telegram_chat_id: globalData.telegram_chat_id ?? '',
         webhook_targets: globalData.webhook_targets ?? '[]',
         notif_instances_mode: globalData.notif_instances_mode ?? 'all',
-        notif_selected_instance_ids: globalData.notif_selected_instance_ids ?? '[]',
+        notif_selected_instance_ids:
+          globalData.notif_selected_instance_ids ?? '[]',
         notif_server_started: Boolean(globalData.notif_server_started),
         notif_server_stopped: Boolean(globalData.notif_server_stopped),
         notif_server_crash: Boolean(globalData.notif_server_crash),
-        notif_server_start_failed: Boolean(globalData.notif_server_start_failed),
+        notif_server_start_failed: Boolean(
+          globalData.notif_server_start_failed,
+        ),
         notif_player_join: Boolean(globalData.notif_player_join),
         notif_player_leave: Boolean(globalData.notif_player_leave),
         notif_chat_relay: Boolean(globalData.notif_chat_relay),
         notif_maintenance: Boolean(globalData.notif_maintenance),
-        notif_factorio_update_available: Boolean(globalData.notif_factorio_update_available),
+        notif_factorio_update_available: Boolean(
+          globalData.notif_factorio_update_available,
+        ),
         notif_low_ups: Boolean(globalData.notif_low_ups),
         notif_low_ups_threshold:
           globalData.notif_low_ups_threshold !== undefined &&
@@ -251,8 +280,11 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
       }
 
       try {
-        const parsedSelected = JSON.parse(globalData.notif_selected_instance_ids || '[]');
-        if (Array.isArray(parsedSelected)) setSelectedInstanceIds(parsedSelected);
+        const parsedSelected = JSON.parse(
+          globalData.notif_selected_instance_ids || '[]',
+        );
+        if (Array.isArray(parsedSelected))
+          setSelectedInstanceIds(parsedSelected);
       } catch {
         setSelectedInstanceIds([]);
       }
@@ -305,7 +337,8 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
     override: InstanceNotifOverride | null;
   }>({
     queryKey: ['instance', overrideServerId, 'notifications'],
-    queryFn: () => api(`/api/config/notifications/instance/${overrideServerId}`),
+    queryFn: () =>
+      api(`/api/config/notifications/instance/${overrideServerId}`),
     enabled: Boolean(overrideServerId),
   });
 
@@ -355,10 +388,10 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
       }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['config', 'notifications'] });
-      notifyOk(t('settings_subtab_integrations') || 'Integrations', t('notif_saved_success') || 'Notification settings saved.');
+      notifyOk(t('settings_subtab_integrations'), t('notif_saved_success'));
     },
     onError: () => {
-      notifyErr(t('settings_subtab_integrations') || 'Integrations', t('notif_save_err') || 'Failed to save notification settings.');
+      notifyErr(t('settings_subtab_integrations'), t('notif_save_err'));
     },
   });
 
@@ -375,11 +408,13 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
         body: JSON.stringify({ override }),
       }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['instance', overrideServerId, 'notifications'] });
-      notifyOk(t('settings_subtab_integrations') || 'Integrations', t('notif_saved_success') || 'Notification settings saved.');
+      qc.invalidateQueries({
+        queryKey: ['instance', overrideServerId, 'notifications'],
+      });
+      notifyOk(t('settings_subtab_integrations'), t('notif_saved_success'));
     },
     onError: () => {
-      notifyErr(t('settings_subtab_integrations') || 'Integrations', t('notif_save_err') || 'Failed to save notification settings.');
+      notifyErr(t('settings_subtab_integrations'), t('notif_save_err'));
     },
   });
 
@@ -391,14 +426,14 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
       }) as Promise<{ ok: boolean; sent: string[] }>,
     onSuccess: (res: { ok: boolean; sent: string[] }) => {
       if (res.sent?.length) {
-        setTestStatus(`${t('notif_test_sent') || 'Test sent to'}: ${res.sent.join(', ')}`);
+        setTestStatus(`${t('notif_test_sent')}: ${res.sent.join(', ')}`);
       } else {
-        setTestStatus(t('notif_test_none') || 'No channels configured.');
+        setTestStatus(t('notif_test_none'));
       }
       setTimeout(() => setTestStatus(null), 4000);
     },
     onError: () => {
-      setTestStatus(t('notif_test_err') || 'Failed to send test notification.');
+      setTestStatus(t('notif_test_err'));
       setTimeout(() => setTestStatus(null), 4000);
     },
   });
@@ -467,7 +502,10 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
   };
 
   const handleAddOverrideTarget = () => {
-    setOverrideTargets((prev) => [...prev, { url: '', secret: '', enabled: true }]);
+    setOverrideTargets((prev) => [
+      ...prev,
+      { url: '', secret: '', enabled: true },
+    ]);
   };
 
   const handleRemoveOverrideTarget = (idx: number) => {
@@ -508,7 +546,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
           ...prev,
           [idx]: {
             ok: true,
-            text: `${t('notif_webhook_test_success') || 'Delivered successfully'}${
+            text: `${t('notif_webhook_test_success')}${
               res.status ? ` (HTTP ${res.status})` : ''
             }`,
           },
@@ -518,7 +556,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
           ...prev,
           [idx]: {
             ok: false,
-            text: `${t('notif_webhook_test_failed') || 'Delivery failed'}: ${
+            text: `${t('notif_webhook_test_failed')}: ${
               res.error || `HTTP ${res.status || 'error'}`
             }`,
           },
@@ -530,7 +568,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
         ...prev,
         [idx]: {
           ok: false,
-          text: `${t('notif_webhook_test_failed') || 'Delivery failed'}: ${errMsg}`,
+          text: `${t('notif_webhook_test_failed')}: ${errMsg}`,
         },
       }));
     } finally {
@@ -546,7 +584,11 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
     setTargets((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleUpdateTarget = (idx: number, field: keyof WebhookTarget, val: unknown) => {
+  const handleUpdateTarget = (
+    idx: number,
+    field: keyof WebhookTarget,
+    val: unknown,
+  ) => {
     setTargets((prev) =>
       prev.map((t, i) => (i === idx ? { ...t, [field]: val } : t)),
     );
@@ -576,7 +618,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
           ...prev,
           [idx]: {
             ok: true,
-            text: `${t('notif_webhook_test_success') || 'Delivered'}${res.status ? ` (HTTP ${res.status})` : ''}`,
+            text: `${t('notif_webhook_test_success')}${res.status ? ` (HTTP ${res.status})` : ''}`,
           },
         }));
       } else {
@@ -584,7 +626,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
           ...prev,
           [idx]: {
             ok: false,
-            text: `${t('notif_webhook_test_failed') || 'Failed'}: ${res.error || `HTTP ${res.status || 'Error'}`}`,
+            text: `${t('notif_webhook_test_failed')}: ${res.error || `HTTP ${res.status || 'Error'}`}`,
           },
         }));
       }
@@ -594,7 +636,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
         ...prev,
         [idx]: {
           ok: false,
-          text: `${t('notif_webhook_test_failed') || 'Failed'}: ${msg}`,
+          text: `${t('notif_webhook_test_failed')}: ${msg}`,
         },
       }));
     } finally {
@@ -630,10 +672,14 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
     return count;
   }, [form]);
 
-  const isTelegramConfigured = Boolean(form.telegram_bot_token && form.telegram_chat_id);
+  const isTelegramConfigured = Boolean(
+    form.telegram_bot_token && form.telegram_chat_id,
+  );
 
   if (isLoading) {
-    return <TabLoadingPlaceholder variant="table" label={t('tab_data_loading') || 'Loading...'} />;
+    return (
+      <TabLoadingPlaceholder variant="table" label={t('tab_data_loading')} />
+    );
   }
 
   return (
@@ -650,7 +696,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
         <div className="instance-settings-tables__minor">
           {/* SECTION 1: Telegram Connection */}
           <SettingsTable
-            title={t('notif_telegram_title') || 'Telegram Bot'}
+            title={t('notif_telegram_title')}
             titleId="notifTelegramTitle"
             sectionId="notifTelegramSection"
             className="settings-table-section--compact"
@@ -667,20 +713,23 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
               >
                 <span className="integrations-conn-badge__dot" />
                 {!form.telegram_enabled
-                  ? t('notif_disabled') || 'Disabled'
+                  ? t('notif_disabled')
                   : isTelegramConfigured
-                    ? t('notif_active') || 'Active'
-                    : t('notif_not_configured') || 'Not configured'}
+                    ? t('notif_active')
+                    : t('notif_not_configured')}
               </span>
             }
           >
             <tr className="settings-table__row">
               <td className="settings-table__label">
-                <label htmlFor="telegramBotToken" className="settings-table__label-text">
-                  {t('notif_telegram_bot_token') || 'Bot Token'}
+                <label
+                  htmlFor="telegramBotToken"
+                  className="settings-table__label-text"
+                >
+                  {t('notif_telegram_bot_token')}
                 </label>
                 <span className="settings-table__hint">
-                  {t('notif_telegram_bot_token_hint') || 'From @BotFather'}
+                  {t('notif_telegram_bot_token_hint')}
                 </span>
               </td>
               <td className="settings-table__control">
@@ -689,14 +738,24 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                     type="button"
                     className="btn btn--compact"
                     onClick={() => setShowBotToken((v) => !v)}
-                    title={showBotToken ? t('hide') || 'Hide' : t('show') || 'Show'}
+                    title={
+                      showBotToken
+                        ? t('notif_secret_hide')
+                        : t('notif_secret_show')
+                    }
                   >
                     <AppIcon name="asterisk" size={15} />
                   </button>
                   <input
                     id="telegramBotToken"
                     name="fcc_telegram_bot_token"
-                    type={canWebkitDisc ? 'text' : showBotToken ? 'text' : 'password'}
+                    type={
+                      canWebkitDisc
+                        ? 'text'
+                        : showBotToken
+                          ? 'text'
+                          : 'password'
+                    }
                     style={
                       canWebkitDisc && !showBotToken
                         ? ({ WebkitTextSecurity: 'disc' } as CSSProperties)
@@ -715,7 +774,10 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                     data-form-type="other"
                     value={form.telegram_bot_token}
                     onChange={(e) =>
-                      setForm((p) => ({ ...p, telegram_bot_token: e.target.value }))
+                      setForm((p) => ({
+                        ...p,
+                        telegram_bot_token: e.target.value,
+                      }))
                     }
                   />
                 </div>
@@ -724,16 +786,22 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
 
             <tr className="settings-table__row">
               <td className="settings-table__label">
-                <label htmlFor="telegramChatId" className="settings-table__label-text">
-                  {t('notif_telegram_chat_id') || 'Chat ID'}
+                <label
+                  htmlFor="telegramChatId"
+                  className="settings-table__label-text"
+                >
+                  {t('notif_telegram_chat_id')}
                 </label>
                 <span className="settings-table__hint">
-                  {t('notif_telegram_chat_id_hint') || 'Numeric user or channel ID'}
+                  {t('notif_telegram_chat_id_hint')}
                 </span>
               </td>
               <td className="settings-table__control">
                 <div className="settings-table__control-stack">
-                  <span className="settings-table__control-spacer" aria-hidden="true" />
+                  <span
+                    className="settings-table__control-spacer"
+                    aria-hidden="true"
+                  />
                   <input
                     id="telegramChatId"
                     type="text"
@@ -741,14 +809,20 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                     placeholder="-100123456789"
                     value={form.telegram_chat_id}
                     onChange={(e) =>
-                      setForm((p) => ({ ...p, telegram_chat_id: e.target.value }))
+                      setForm((p) => ({
+                        ...p,
+                        telegram_chat_id: e.target.value,
+                      }))
                     }
                   />
                 </div>
               </td>
             </tr>
             <tr className="settings-table__row">
-              <td colSpan={2} className="settings-table__inline-cell integrations-actions-cell">
+              <td
+                colSpan={2}
+                className="settings-table__inline-cell integrations-actions-cell"
+              >
                 <div className="integrations-action-group">
                   <button
                     type="button"
@@ -758,8 +832,8 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                   >
                     <AppIcon name="save" size={16} />
                     {saveGlobalMutation.isPending
-                      ? t('notif_saving') || 'Saving...'
-                      : t('notif_save_btn') || 'Save'}
+                      ? t('notif_saving')
+                      : t('notif_save_btn')}
                   </button>
 
                   <button
@@ -770,8 +844,8 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                   >
                     <AppIcon name="mode_off_on" size={15} />
                     {form.telegram_enabled
-                      ? t('notif_telegram_disable_btn') || 'Disable'
-                      : t('notif_telegram_enable_btn') || 'Enable'}
+                      ? t('notif_telegram_disable_btn')
+                      : t('notif_telegram_enable_btn')}
                   </button>
 
                   <button
@@ -782,14 +856,15 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                   >
                     <AppIcon name="terminal" size={16} />
                     {testMutation.isPending
-                      ? t('notif_testing') || 'Sending...'
-                      : t('notif_test_btn') || 'Test'}
+                      ? t('notif_testing')
+                      : t('notif_test_btn')}
                   </button>
 
                   {testStatus && (
                     <span
                       className={`integrations-tab__status-msg ${
-                        testStatus.includes('failed') || testStatus.includes('Не удалось')
+                        testStatus.includes('failed') ||
+                        testStatus.includes('Не удалось')
                           ? 'integrations-tab__status-msg--err'
                           : ''
                       }`}
@@ -804,135 +879,159 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
 
           {/* SECTION 2: Global Notification Triggers */}
           <SettingsTable
-            title={t('notif_events_title') || 'Events'}
+            title={t('notif_events_title')}
             titleId="notifEventsTitle"
             sectionId="notifEventsSection"
             className="settings-table-section--compact"
             titleMeta={
-              <span className="integrations-counter-badge">{activeEventsCount}/11</span>
+              <span className="integrations-counter-badge">
+                {activeEventsCount}/11
+              </span>
             }
           >
             <SettingsCheckRow
-              label={t('notif_ev_server_started') || 'Server started successfully'}
+              label={t('notif_ev_server_started')}
               htmlFor="ev_server_started"
               checked={form.notif_server_started}
-              onChange={(val) => setForm((p) => ({ ...p, notif_server_started: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_server_started: val }))
+              }
               silent={globalSilentEvents.includes('server_started')}
               onSilentChange={() => handleToggleGlobalSilent('server_started')}
               silentTitle={
                 globalSilentEvents.includes('server_started')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_server_stopped') || 'Server stopped'}
+              label={t('notif_ev_server_stopped')}
               htmlFor="ev_server_stopped"
               checked={form.notif_server_stopped}
-              onChange={(val) => setForm((p) => ({ ...p, notif_server_stopped: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_server_stopped: val }))
+              }
               silent={globalSilentEvents.includes('server_stopped')}
               onSilentChange={() => handleToggleGlobalSilent('server_stopped')}
               silentTitle={
                 globalSilentEvents.includes('server_stopped')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_server_crash') || 'Server crashed unexpectedly'}
+              label={t('notif_ev_server_crash')}
               htmlFor="ev_server_crash"
               checked={form.notif_server_crash}
-              onChange={(val) => setForm((p) => ({ ...p, notif_server_crash: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_server_crash: val }))
+              }
               silent={globalSilentEvents.includes('server_crash')}
               onSilentChange={() => handleToggleGlobalSilent('server_crash')}
               silentTitle={
                 globalSilentEvents.includes('server_crash')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_start_failed') || 'Server failed to start'}
+              label={t('notif_ev_start_failed')}
               htmlFor="ev_server_start_failed"
               checked={form.notif_server_start_failed}
-              onChange={(val) => setForm((p) => ({ ...p, notif_server_start_failed: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_server_start_failed: val }))
+              }
               silent={globalSilentEvents.includes('server_start_failed')}
-              onSilentChange={() => handleToggleGlobalSilent('server_start_failed')}
+              onSilentChange={() =>
+                handleToggleGlobalSilent('server_start_failed')
+              }
               silentTitle={
                 globalSilentEvents.includes('server_start_failed')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_player_join') || 'Player joined the server'}
+              label={t('notif_ev_player_join')}
               htmlFor="ev_player_join"
               checked={form.notif_player_join}
-              onChange={(val) => setForm((p) => ({ ...p, notif_player_join: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_player_join: val }))
+              }
               silent={globalSilentEvents.includes('player_join')}
               onSilentChange={() => handleToggleGlobalSilent('player_join')}
               silentTitle={
                 globalSilentEvents.includes('player_join')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_player_leave') || 'Player left the server'}
+              label={t('notif_ev_player_leave')}
               htmlFor="ev_player_leave"
               checked={form.notif_player_leave}
-              onChange={(val) => setForm((p) => ({ ...p, notif_player_leave: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_player_leave: val }))
+              }
               silent={globalSilentEvents.includes('player_leave')}
               onSilentChange={() => handleToggleGlobalSilent('player_leave')}
               silentTitle={
                 globalSilentEvents.includes('player_leave')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_chat_relay') || 'Relay in-game chat to Telegram'}
+              label={t('notif_ev_chat_relay')}
               htmlFor="ev_chat_relay"
               checked={form.notif_chat_relay}
-              onChange={(val) => setForm((p) => ({ ...p, notif_chat_relay: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_chat_relay: val }))
+              }
               silent={globalSilentEvents.includes('chat_relay')}
               onSilentChange={() => handleToggleGlobalSilent('chat_relay')}
               silentTitle={
                 globalSilentEvents.includes('chat_relay')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_maintenance') || 'Maintenance window started / finished'}
+              label={t('notif_ev_maintenance')}
               htmlFor="ev_maintenance"
               checked={form.notif_maintenance}
-              onChange={(val) => setForm((p) => ({ ...p, notif_maintenance: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_maintenance: val }))
+              }
               silent={globalSilentEvents.includes('maintenance')}
               onSilentChange={() => handleToggleGlobalSilent('maintenance')}
               silentTitle={
                 globalSilentEvents.includes('maintenance')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_factorio_update_available') || 'Factorio update available'}
+              label={t('notif_ev_factorio_update_available')}
               htmlFor="ev_factorio_update_available"
               checked={form.notif_factorio_update_available}
-              onChange={(val) => setForm((p) => ({ ...p, notif_factorio_update_available: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_factorio_update_available: val }))
+              }
               silent={globalSilentEvents.includes('factorio_update_available')}
-              onSilentChange={() => handleToggleGlobalSilent('factorio_update_available')}
+              onSilentChange={() =>
+                handleToggleGlobalSilent('factorio_update_available')
+              }
               silentTitle={
                 globalSilentEvents.includes('factorio_update_available')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
               label={
                 <span className="integrations-ups-label-wrap">
-                  <span>{t('notif_ev_low_ups') || 'Low UPS below'}</span>
+                  <span>{t('notif_ev_low_ups')}</span>
                   <input
                     type="number"
                     min={10}
@@ -960,21 +1059,23 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
               onSilentChange={() => handleToggleGlobalSilent('low_ups')}
               silentTitle={
                 globalSilentEvents.includes('low_ups')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
             <SettingsCheckRow
-              label={t('notif_ev_moderation') || 'Moderation actions (kick, ban, promote, purge)'}
+              label={t('notif_ev_moderation')}
               htmlFor="ev_moderation"
               checked={form.notif_moderation}
-              onChange={(val) => setForm((p) => ({ ...p, notif_moderation: val }))}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_moderation: val }))
+              }
               silent={globalSilentEvents.includes('moderation')}
               onSilentChange={() => handleToggleGlobalSilent('moderation')}
               silentTitle={
                 globalSilentEvents.includes('moderation')
-                  ? t('notif_silent_toggle_off') || 'Send with sound'
-                  : t('notif_silent_toggle_on') || 'Send silently'
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
               }
             />
           </SettingsTable>
@@ -986,7 +1087,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
         <div className="instance-settings-tables__major">
           {/* SECTION 1: Server Scope & Instance Selection */}
           <SettingsTable
-            title={t('notif_servers_scope_title') || 'Server Scope & Selection'}
+            title={t('notif_servers_scope_title')}
             titleId="notifServersScopeTitle"
             sectionId="notifServersScopeSection"
           >
@@ -995,8 +1096,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                 <div className="integrations-scope-bar">
                   <div className="integrations-scope-info">
                     <span className="integrations-scope-hint">
-                      {t('notif_instances_mode_hint') ||
-                        'Choose whether notifications should trigger for all game servers or only specifically selected servers.'}
+                      {t('notif_instances_mode_hint')}
                     </span>
                   </div>
                   <div className="integrations-scope-segmented">
@@ -1012,7 +1112,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                       }
                     >
                       <AppIcon name="list" size={15} />
-                      {t('notif_instances_mode_all') || 'All servers'}
+                      {t('notif_instances_mode_all')}
                     </button>
                     <button
                       type="button"
@@ -1022,11 +1122,14 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                           : ''
                       }`}
                       onClick={() =>
-                        setForm((p) => ({ ...p, notif_instances_mode: 'selected' }))
+                        setForm((p) => ({
+                          ...p,
+                          notif_instances_mode: 'selected',
+                        }))
                       }
                     >
                       <AppIcon name="settings" size={15} />
-                      {t('notif_instances_mode_selected') || 'Only selected servers'}
+                      {t('notif_instances_mode_selected')}
                     </button>
                   </div>
                 </div>
@@ -1038,7 +1141,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                 <td colSpan={2} style={{ padding: 0 }}>
                   <div className="integrations-server-selection-bar">
                     <span className="integrations-server-selection-title">
-                      {t('notif_select_servers_prompt') || 'Active servers for notifications:'}
+                      {t('notif_select_servers_prompt')}
                     </span>
                     <div className="integrations-server-selection-actions">
                       <button
@@ -1047,7 +1150,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                         onClick={handleSelectAllServers}
                       >
                         <AppIcon name="select_check_box" size={14} />
-                        {t('notif_select_all') || 'Select All'}
+                        {t('notif_select_all')}
                       </button>
                       <button
                         type="button"
@@ -1055,14 +1158,17 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                         onClick={handleDeselectAllServers}
                       >
                         <AppIcon name="close" size={14} />
-                        {t('notif_deselect_all') || 'Deselect All'}
+                        {t('notif_deselect_all')}
                       </button>
                     </div>
                   </div>
 
                   {!instances.length ? (
-                    <div className="settings-table__footnote" style={{ padding: '16px', textAlign: 'center' }}>
-                      {t('instances_empty_title') || 'No servers found.'}
+                    <div
+                      className="settings-table__footnote"
+                      style={{ padding: '16px', textAlign: 'center' }}
+                    >
+                      {t('instances_empty_title')}
                     </div>
                   ) : (
                     <div className="integrations-server-grid">
@@ -1074,7 +1180,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                           <div
                             key={idStr}
                             className={`integrations-server-card ${
-                              isChecked ? 'integrations-server-card--active' : ''
+                              isChecked
+                                ? 'integrations-server-card--active'
+                                : ''
                             }`}
                             onClick={() => handleToggleSelectedServer(idStr)}
                           >
@@ -1085,7 +1193,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                               <FccSwitch
                                 id={`srv_chk_${idStr}`}
                                 checked={isChecked}
-                                onChange={() => handleToggleSelectedServer(idStr)}
+                                onChange={() =>
+                                  handleToggleSelectedServer(idStr)
+                                }
                                 label=""
                               />
                             </div>
@@ -1103,8 +1213,8 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                               }`}
                             >
                               {isRunning
-                                ? t('notif_server_running') || 'Running'
-                                : t('notif_server_stopped') || 'Stopped'}
+                                ? t('notif_server_running')
+                                : t('notif_server_stopped')}
                             </span>
                           </div>
                         );
@@ -1118,7 +1228,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
 
           {/* SECTION 2: Per-Server Custom Overrides */}
           <SettingsTable
-            title={t('notif_server_override_title') || 'Per-Server Custom Overrides'}
+            title={t('notif_server_override_title')}
             titleId="notifServerOverrideTitle"
             sectionId="notifServerOverrideSection"
           >
@@ -1127,11 +1237,10 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                 <div className="integrations-override-selector-bar">
                   <div className="integrations-override-selector-info">
                     <span className="integrations-override-selector-title">
-                      {t('notif_choose_server_override') || 'Configure individual server:'}
+                      {t('notif_choose_server_override')}
                     </span>
                     <span className="integrations-override-selector-hint">
-                      {t('notif_choose_server_override_hint') ||
-                        'Set a separate Telegram chat or custom events for a specific server.'}
+                      {t('notif_choose_server_override_hint')}
                     </span>
                   </div>
                   <div className="integrations-override-select-wrap">
@@ -1142,7 +1251,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                       onChange={(e) => setOverrideServerId(e.target.value)}
                     >
                       <option value="">
-                        {t('notif_select_server_placeholder') || '-- Select server to configure --'}
+                        {t('notif_select_server_placeholder')}
                       </option>
                       {instances.map((i) => (
                         <option key={i.id} value={String(i.id)}>
@@ -1166,12 +1275,14 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                         </span>
                         <span
                           className={`integrations-override-badge ${
-                            hasOverride ? 'integrations-override-badge--custom' : ''
+                            hasOverride
+                              ? 'integrations-override-badge--custom'
+                              : ''
                           }`}
                         >
                           {hasOverride
-                            ? t('notif_override_custom_badge') || 'Custom Config'
-                            : t('notif_override_global_badge') || 'Using Global'}
+                            ? t('notif_override_custom_badge')
+                            : t('notif_override_global_badge')}
                         </span>
                       </div>
                       <FccSwitch
@@ -1183,16 +1294,16 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                             setOverrideForm((p) => ({ ...p, enabled: true }));
                           }
                         }}
-                        label={
-                          t('notif_enable_server_override') ||
-                          'Enable custom settings for this server'
-                        }
+                        label={t('notif_enable_server_override')}
                       />
                     </div>
 
                     {overrideFetching ? (
-                      <div className="settings-table__footnote" style={{ padding: '16px', textAlign: 'center' }}>
-                        {t('tab_data_loading') || 'Loading...'}
+                      <div
+                        className="settings-table__footnote"
+                        style={{ padding: '16px', textAlign: 'center' }}
+                      >
+                        {t('tab_data_loading')}
                       </div>
                     ) : hasOverride ? (
                       <div className="integrations-override-body">
@@ -1204,25 +1315,26 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                               onChange={(val) =>
                                 setOverrideForm((p) => ({ ...p, enabled: val }))
                               }
-                              label={
-                                t('notif_server_active_label') ||
-                                'Send notifications for this server'
-                              }
+                              label={t('notif_server_active_label')}
                             />
                             <span className="integrations-override-active-hint">
-                              {t('notif_server_active_hint') ||
-                                'If disabled, all notifications and webhooks for this server are completely muted.'}
+                              {t('notif_server_active_hint')}
                             </span>
                           </div>
                           <div className="integrations-override-chat-wrap">
-                            <label htmlFor="serverTelegramChatId" className="integrations-override-chat-label">
-                              {t('notif_telegram_chat_override') || 'Telegram Chat ID (Override):'}
+                            <label
+                              htmlFor="serverTelegramChatId"
+                              className="integrations-override-chat-label"
+                            >
+                              {t('notif_telegram_chat_override')}
                             </label>
                             <input
                               id="serverTelegramChatId"
                               type="text"
                               className="input integrations-override-chat-input"
-                              placeholder={form.telegram_chat_id || '-100123456789'}
+                              placeholder={
+                                form.telegram_chat_id || '-100123456789'
+                              }
                               value={overrideForm.telegram_chat_id ?? ''}
                               onChange={(e) =>
                                 setOverrideForm((p) => ({
@@ -1237,7 +1349,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                         <div className="integrations-override-events-section">
                           <div className="integrations-override-events-header">
                             <span className="integrations-override-events-title">
-                              {t('notif_server_events_title') || 'Event Overrides:'}
+                              {t('notif_server_events_title')}
                             </span>
                           </div>
                           <div className="integrations-override-events-grid">
@@ -1247,40 +1359,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_server_started !== undefined
                                   ? Boolean(overrideForm.notif_server_started)
                                   : form.notif_server_started;
-                              const isSilent = overrideSilentEvents.includes('server_started');
+                              const isSilent =
+                                overrideSilentEvents.includes('server_started');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_started"
                                     checked={isStarted}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_server_started: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_server_started: val,
+                                      }))
                                     }
-                                    label={t('notif_ev_server_started') || 'Server started'}
+                                    label={t('notif_ev_server_started')}
                                   />
                                   {isStarted && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('server_started');
+                                        handleToggleOverrideSilent(
+                                          'server_started',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1295,40 +1419,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_server_stopped !== undefined
                                   ? Boolean(overrideForm.notif_server_stopped)
                                   : form.notif_server_stopped;
-                              const isSilent = overrideSilentEvents.includes('server_stopped');
+                              const isSilent =
+                                overrideSilentEvents.includes('server_stopped');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_stopped"
                                     checked={isStopped}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_server_stopped: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_server_stopped: val,
+                                      }))
                                     }
-                                    label={t('notif_ev_server_stopped') || 'Server stopped'}
+                                    label={t('notif_ev_server_stopped')}
                                   />
                                   {isStopped && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('server_stopped');
+                                        handleToggleOverrideSilent(
+                                          'server_stopped',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1343,40 +1479,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_server_crash !== undefined
                                   ? Boolean(overrideForm.notif_server_crash)
                                   : form.notif_server_crash;
-                              const isSilent = overrideSilentEvents.includes('server_crash');
+                              const isSilent =
+                                overrideSilentEvents.includes('server_crash');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_crash"
                                     checked={isCrash}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_server_crash: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_server_crash: val,
+                                      }))
                                     }
-                                    label={t('notif_ev_server_crash') || 'Server crash'}
+                                    label={t('notif_ev_server_crash')}
                                   />
                                   {isCrash && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('server_crash');
+                                        handleToggleOverrideSilent(
+                                          'server_crash',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1387,11 +1535,17 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
 
                             {(() => {
                               const isStartFailed =
-                                overrideForm.notif_server_start_failed !== null &&
-                                overrideForm.notif_server_start_failed !== undefined
-                                  ? Boolean(overrideForm.notif_server_start_failed)
+                                overrideForm.notif_server_start_failed !==
+                                  null &&
+                                overrideForm.notif_server_start_failed !==
+                                  undefined
+                                  ? Boolean(
+                                      overrideForm.notif_server_start_failed,
+                                    )
                                   : form.notif_server_start_failed;
-                              const isSilent = overrideSilentEvents.includes('server_start_failed');
+                              const isSilent = overrideSilentEvents.includes(
+                                'server_start_failed',
+                              );
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
@@ -1403,31 +1557,39 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                         notif_server_start_failed: val,
                                       }))
                                     }
-                                    label={t('notif_ev_start_failed') || 'Start failed'}
+                                    label={t('notif_ev_start_failed')}
                                   />
                                   {isStartFailed && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('server_start_failed');
+                                        handleToggleOverrideSilent(
+                                          'server_start_failed',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1442,40 +1604,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_player_join !== undefined
                                   ? Boolean(overrideForm.notif_player_join)
                                   : form.notif_player_join;
-                              const isSilent = overrideSilentEvents.includes('player_join');
+                              const isSilent =
+                                overrideSilentEvents.includes('player_join');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_player_join"
                                     checked={isPlayerJoin}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_player_join: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_player_join: val,
+                                      }))
                                     }
-                                    label={t('notif_ev_player_join') || 'Player joined'}
+                                    label={t('notif_ev_player_join')}
                                   />
                                   {isPlayerJoin && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('player_join');
+                                        handleToggleOverrideSilent(
+                                          'player_join',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1490,40 +1664,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_player_leave !== undefined
                                   ? Boolean(overrideForm.notif_player_leave)
                                   : form.notif_player_leave;
-                              const isSilent = overrideSilentEvents.includes('player_leave');
+                              const isSilent =
+                                overrideSilentEvents.includes('player_leave');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_player_leave"
                                     checked={isPlayerLeave}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_player_leave: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_player_leave: val,
+                                      }))
                                     }
-                                    label={t('notif_ev_player_leave') || 'Player left'}
+                                    label={t('notif_ev_player_leave')}
                                   />
                                   {isPlayerLeave && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('player_leave');
+                                        handleToggleOverrideSilent(
+                                          'player_leave',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1538,40 +1724,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_chat_relay !== undefined
                                   ? Boolean(overrideForm.notif_chat_relay)
                                   : form.notif_chat_relay;
-                              const isSilent = overrideSilentEvents.includes('chat_relay');
+                              const isSilent =
+                                overrideSilentEvents.includes('chat_relay');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_chat"
                                     checked={isChat}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_chat_relay: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_chat_relay: val,
+                                      }))
                                     }
-                                    label={t('notif_ev_chat_relay') || 'Chat relay'}
+                                    label={t('notif_ev_chat_relay')}
                                   />
                                   {isChat && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('chat_relay');
+                                        handleToggleOverrideSilent(
+                                          'chat_relay',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1586,40 +1784,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_maintenance !== undefined
                                   ? Boolean(overrideForm.notif_maintenance)
                                   : form.notif_maintenance;
-                              const isSilent = overrideSilentEvents.includes('maintenance');
+                              const isSilent =
+                                overrideSilentEvents.includes('maintenance');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_maint"
                                     checked={isMaint}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_maintenance: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_maintenance: val,
+                                      }))
                                     }
-                                    label={t('notif_ev_maintenance') || 'Maintenance'}
+                                    label={t('notif_ev_maintenance')}
                                   />
                                   {isMaint && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('maintenance');
+                                        handleToggleOverrideSilent(
+                                          'maintenance',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1630,11 +1840,17 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
 
                             {(() => {
                               const isUpdate =
-                                overrideForm.notif_factorio_update_available !== null &&
-                                overrideForm.notif_factorio_update_available !== undefined
-                                  ? Boolean(overrideForm.notif_factorio_update_available)
+                                overrideForm.notif_factorio_update_available !==
+                                  null &&
+                                overrideForm.notif_factorio_update_available !==
+                                  undefined
+                                  ? Boolean(
+                                      overrideForm.notif_factorio_update_available,
+                                    )
                                   : form.notif_factorio_update_available;
-                              const isSilent = overrideSilentEvents.includes('factorio_update_available');
+                              const isSilent = overrideSilentEvents.includes(
+                                'factorio_update_available',
+                              );
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
@@ -1646,34 +1862,41 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                         notif_factorio_update_available: val,
                                       }))
                                     }
-                                    label={
-                                      t('notif_ev_factorio_update_available') ||
-                                      'Factorio update available'
-                                    }
+                                    label={t(
+                                      'notif_ev_factorio_update_available',
+                                    )}
                                   />
                                   {isUpdate && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('factorio_update_available');
+                                        handleToggleOverrideSilent(
+                                          'factorio_update_available',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1688,18 +1911,22 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_low_ups !== undefined
                                   ? Boolean(overrideForm.notif_low_ups)
                                   : form.notif_low_ups;
-                              const isSilent = overrideSilentEvents.includes('low_ups');
+                              const isSilent =
+                                overrideSilentEvents.includes('low_ups');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_low_ups"
                                     checked={isLowUps}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_low_ups: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_low_ups: val,
+                                      }))
                                     }
                                     label={
                                       <span className="integrations-ups-label-wrap">
-                                        <span>{t('notif_ev_low_ups') || 'Low UPS below'}</span>
+                                        <span>{t('notif_ev_low_ups')}</span>
                                         <input
                                           type="number"
                                           min={10}
@@ -1717,11 +1944,17 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                             const num = Number(e.target.value);
                                             setOverrideForm((p) => ({
                                               ...p,
-                                              notif_low_ups_threshold: isNaN(num) ? 55 : num,
+                                              notif_low_ups_threshold: isNaN(
+                                                num,
+                                              )
+                                                ? 55
+                                                : num,
                                             }));
                                           }}
                                         />
-                                        <span className="integrations-ups-threshold-unit">UPS</span>
+                                        <span className="integrations-ups-threshold-unit">
+                                          UPS
+                                        </span>
                                       </span>
                                     }
                                   />
@@ -1729,7 +1962,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
@@ -1737,17 +1972,21 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1762,43 +2001,52 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 overrideForm.notif_moderation !== undefined
                                   ? Boolean(overrideForm.notif_moderation)
                                   : form.notif_moderation;
-                              const isSilent = overrideSilentEvents.includes('moderation');
+                              const isSilent =
+                                overrideSilentEvents.includes('moderation');
                               return (
                                 <div className="integrations-event-card integrations-event-card--with-silent">
                                   <FccSwitch
                                     id="ov_moderation"
                                     checked={isMod}
                                     onChange={(val) =>
-                                      setOverrideForm((p) => ({ ...p, notif_moderation: val }))
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_moderation: val,
+                                      }))
                                     }
-                                    label={
-                                      t('notif_ev_moderation') ||
-                                      'Moderation actions'
-                                    }
+                                    label={t('notif_ev_moderation')}
                                   />
                                   {isMod && (
                                     <button
                                       type="button"
                                       className={`btn btn--compact integrations-silent-btn ${
-                                        isSilent ? 'integrations-silent-btn--active' : ''
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
                                       }`}
                                       onClick={(e) => {
                                         e.stopPropagation();
-                                        handleToggleOverrideSilent('moderation');
+                                        handleToggleOverrideSilent(
+                                          'moderation',
+                                        );
                                       }}
                                       title={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                       aria-label={
                                         isSilent
-                                          ? t('notif_silent_toggle_off') || 'Send with sound'
-                                          : t('notif_silent_toggle_on') || 'Send silently'
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
                                       }
                                     >
                                       <AppIcon
-                                        name={isSilent ? 'notifications_off' : 'notifications'}
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
                                         size={14}
                                       />
                                     </button>
@@ -1815,10 +2063,14 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                             <div className="integrations-override-webhooks-header__left">
                               <span
                                 className="integrations-override-events-title"
-                                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                }}
                               >
                                 <AppIcon name="webhook" size={15} />
-                                {t('notif_override_webhooks_title') || 'Webhooks for this server:'}
+                                {t('notif_override_webhooks_title')}
                               </span>
                               <FccSwitch
                                 id="toggleOverrideCustomWebhooks"
@@ -1826,13 +2078,15 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 onChange={(val) => {
                                   setOverrideCustomWebhooks(val);
                                   if (val && overrideTargets.length === 0) {
-                                    setOverrideTargets([{ url: '', secret: '', enabled: true }]);
+                                    setOverrideTargets([
+                                      { url: '', secret: '', enabled: true },
+                                    ]);
                                   }
                                 }}
                                 label={
                                   overrideCustomWebhooks
-                                    ? t('notif_override_webhooks_mode_custom') || 'Custom server webhooks'
-                                    : t('notif_override_webhooks_mode_inherit') || 'Use global webhooks'
+                                    ? t('notif_override_webhooks_mode_custom')
+                                    : t('notif_override_webhooks_mode_inherit')
                                 }
                               />
                             </div>
@@ -1843,7 +2097,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 onClick={handleAddOverrideTarget}
                               >
                                 <AppIcon name="add" size={14} />
-                                {t('notif_webhook_add_btn') || 'Add Webhook'}
+                                {t('notif_webhook_add_btn')}
                               </button>
                             )}
                           </div>
@@ -1852,32 +2106,41 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                             <div className="integrations-override-webhooks-inherited-note">
                               <AppIcon name="info" size={15} />
                               <span>
-                                {t('notif_override_webhooks_inherited_hint') ||
-                                  'Events from this server are sent to the global webhooks configured below.'}
+                                {t('notif_override_webhooks_inherited_hint')}
                               </span>
                             </div>
                           ) : (
                             <div className="integrations-webhooks-list">
                               {!overrideTargets.length ? (
-                                <div className="integrations-webhooks-empty" style={{ padding: '16px' }}>
-                                  <div className="integrations-webhooks-empty__icon" style={{ width: 36, height: 36 }}>
+                                <div
+                                  className="integrations-webhooks-empty"
+                                  style={{ padding: '16px' }}
+                                >
+                                  <div
+                                    className="integrations-webhooks-empty__icon"
+                                    style={{ width: 36, height: 36 }}
+                                  >
                                     <AppIcon name="webhook" size={20} />
                                   </div>
                                   <span className="integrations-webhooks-empty__text">
-                                    {t('notif_no_webhooks') || 'No custom webhooks configured.'}
+                                    {t('notif_no_webhooks')}
                                   </span>
                                 </div>
                               ) : (
                                 overrideTargets.map((tgt, idx) => {
                                   const isEnabled = tgt.enabled !== false;
-                                  const isTesting = testingOverrideWebhookIdx === idx;
-                                  const result = overrideWebhookTestResults[idx];
+                                  const isTesting =
+                                    testingOverrideWebhookIdx === idx;
+                                  const result =
+                                    overrideWebhookTestResults[idx];
 
                                   return (
                                     <div
                                       key={idx}
                                       className={`integrations-webhook-card ${
-                                        !isEnabled ? 'integrations-webhook-card--disabled' : ''
+                                        !isEnabled
+                                          ? 'integrations-webhook-card--disabled'
+                                          : ''
                                       }`}
                                     >
                                       <div className="integrations-webhook-card__toggle">
@@ -1885,12 +2148,15 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                           id={`ov_webhook_toggle_${idx}`}
                                           checked={isEnabled}
                                           onChange={(val) =>
-                                            handleUpdateOverrideTarget(idx, 'enabled', val)
+                                            handleUpdateOverrideTarget(
+                                              idx,
+                                              'enabled',
+                                              val,
+                                            )
                                           }
-                                          title={
-                                            t('notif_webhook_toggle_title') ||
-                                            'Enable or disable this webhook'
-                                          }
+                                          title={t(
+                                            'notif_webhook_toggle_title',
+                                          )}
                                         />
                                       </div>
                                       <div className="integrations-webhook-card__endpoint">
@@ -1906,7 +2172,11 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                             placeholder="https://discord.com/api/webhooks/... or https://monitoring.example.com/api"
                                             value={tgt.url}
                                             onChange={(e) =>
-                                              handleUpdateOverrideTarget(idx, 'url', e.target.value)
+                                              handleUpdateOverrideTarget(
+                                                idx,
+                                                'url',
+                                                e.target.value,
+                                              )
                                             }
                                           />
                                         </div>
@@ -1915,10 +2185,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                         <input
                                           type="text"
                                           className="input integrations-webhook-input integrations-webhook-input--secret"
-                                          placeholder={
-                                            t('notif_webhook_secret_placeholder') ||
-                                            'Bearer token / secret (optional)'
-                                          }
+                                          placeholder={t(
+                                            'notif_webhook_secret_placeholder',
+                                          )}
                                           autoComplete="off"
                                           spellCheck={false}
                                           data-lpignore="true"
@@ -1928,7 +2197,11 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                           data-form-type="other"
                                           value={tgt.secret || ''}
                                           onChange={(e) =>
-                                            handleUpdateOverrideTarget(idx, 'secret', e.target.value)
+                                            handleUpdateOverrideTarget(
+                                              idx,
+                                              'secret',
+                                              e.target.value,
+                                            )
                                           }
                                         />
                                       </div>
@@ -1936,25 +2209,35 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                         <button
                                           type="button"
                                           className="btn btn--compact btn--with-icon integrations-webhook-test-btn"
-                                          onClick={() => void handleTestSingleOverrideWebhook(idx)}
-                                          disabled={!tgt.url.trim() || isTesting}
-                                          title={t('notif_webhook_test_btn') || 'Test'}
+                                          onClick={() =>
+                                            void handleTestSingleOverrideWebhook(
+                                              idx,
+                                            )
+                                          }
+                                          disabled={
+                                            !tgt.url.trim() || isTesting
+                                          }
+                                          title={t('notif_webhook_test_btn')}
                                         >
                                           <AppIcon
-                                            name={isTesting ? 'refresh' : 'terminal'}
+                                            name={
+                                              isTesting ? 'refresh' : 'terminal'
+                                            }
                                             size={14}
                                           />
                                           <span>
                                             {isTesting
-                                              ? t('notif_webhook_testing') || 'Testing...'
-                                              : t('notif_webhook_test_btn') || 'Test'}
+                                              ? t('notif_webhook_testing')
+                                              : t('notif_webhook_test_btn')}
                                           </span>
                                         </button>
                                         <button
                                           type="button"
                                           className="btn btn--danger btn--compact integrations-webhook-delete-btn"
-                                          onClick={() => handleRemoveOverrideTarget(idx)}
-                                          title={t('delete') || 'Remove'}
+                                          onClick={() =>
+                                            handleRemoveOverrideTarget(idx)
+                                          }
+                                          title={t('notif_webhook_remove_btn')}
                                         >
                                           <AppIcon name="delete" size={15} />
                                         </button>
@@ -1968,7 +2251,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                           }`}
                                         >
                                           <AppIcon
-                                            name={result.ok ? 'check' : 'warning'}
+                                            name={
+                                              result.ok ? 'check' : 'warning'
+                                            }
                                             size={14}
                                           />
                                           <span>{result.text}</span>
@@ -1991,8 +2276,8 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                           >
                             <AppIcon name="save" size={16} />
                             {saveOverrideMutation.isPending
-                              ? t('saving') || 'Saving...'
-                              : t('notif_save_server_btn') || 'Save Server Override'}
+                              ? t('notif_saving')
+                              : t('notif_save_server_btn')}
                           </button>
                           <button
                             type="button"
@@ -2001,14 +2286,16 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                             disabled={saveOverrideMutation.isPending}
                           >
                             <AppIcon name="reset" size={16} />
-                            {t('notif_reset_server_btn') || 'Reset to Global'}
+                            {t('notif_reset_server_btn')}
                           </button>
                         </div>
                       </div>
                     ) : (
-                      <div className="settings-table__footnote" style={{ padding: '16px' }}>
-                        {t('notif_server_using_global_note') ||
-                          'This server currently inherits all global notification settings and webhooks.'}
+                      <div
+                        className="settings-table__footnote"
+                        style={{ padding: '16px' }}
+                      >
+                        {t('notif_server_using_global_note')}
                       </div>
                     )}
                   </div>
@@ -2019,7 +2306,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
 
           {/* SECTION 3: Webhooks (Discord / HTTP) */}
           <SettingsTable
-            title={t('notif_custom_webhooks_title') || 'Webhooks (Discord / HTTP)'}
+            title={t('notif_custom_webhooks_title')}
             titleId="notifCustomWebhooksTitle"
             sectionId="notifCustomWebhooksSection"
             icon="webhook"
@@ -2030,7 +2317,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                 onClick={handleAddTarget}
               >
                 <AppIcon name="add" size={14} />
-                {t('notif_webhook_add_btn') || 'Add Webhook'}
+                {t('notif_webhook_add_btn')}
               </button>
             }
           >
@@ -2038,9 +2325,14 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
               <td colSpan={2} style={{ padding: 0 }}>
                 <div className="integrations-webhooks-container">
                   <div className="integrations-webhooks-hint-bar">
-                    <AppIcon name="info" size={15} className="integrations-webhooks-hint-icon" />
+                    <AppIcon
+                      name="info"
+                      size={15}
+                      className="integrations-webhooks-hint-icon"
+                    />
                     <span className="integrations-webhooks-hint-text">
-                      <code>HTTP POST</code> {t('integrations_webhook_payload_hint') || 'JSON payload: { event, instanceId, instanceName, timestamp, data }'}
+                      <code>HTTP POST</code>{' '}
+                      {t('integrations_webhook_payload_hint')}
                     </span>
                   </div>
 
@@ -2050,7 +2342,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                         <AppIcon name="webhook" size={24} />
                       </div>
                       <span className="integrations-webhooks-empty__text">
-                        {t('notif_no_webhooks') || 'No custom webhooks configured.'}
+                        {t('notif_no_webhooks')}
                       </span>
                     </div>
                   ) : (
@@ -2064,7 +2356,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                           <div
                             key={idx}
                             className={`integrations-webhook-card ${
-                              !isEnabled ? 'integrations-webhook-card--disabled' : ''
+                              !isEnabled
+                                ? 'integrations-webhook-card--disabled'
+                                : ''
                             }`}
                           >
                             <div className="integrations-webhook-card__toggle">
@@ -2074,10 +2368,7 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 onChange={(val) =>
                                   handleUpdateTarget(idx, 'enabled', val)
                                 }
-                                title={
-                                  t('notif_webhook_toggle_title') ||
-                                  'Enable or disable this webhook'
-                                }
+                                title={t('notif_webhook_toggle_title')}
                               />
                             </div>
                             <div className="integrations-webhook-card__endpoint">
@@ -2093,7 +2384,11 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                   placeholder="https://discord.com/api/webhooks/... or https://monitoring.example.com/api"
                                   value={tgt.url}
                                   onChange={(e) =>
-                                    handleUpdateTarget(idx, 'url', e.target.value)
+                                    handleUpdateTarget(
+                                      idx,
+                                      'url',
+                                      e.target.value,
+                                    )
                                   }
                                 />
                               </div>
@@ -2102,10 +2397,9 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                               <input
                                 type="text"
                                 className="input integrations-webhook-input integrations-webhook-input--secret"
-                                placeholder={
-                                  t('notif_webhook_secret_placeholder') ||
-                                  'Bearer token / secret (optional)'
-                                }
+                                placeholder={t(
+                                  'notif_webhook_secret_placeholder',
+                                )}
                                 autoComplete="off"
                                 spellCheck={false}
                                 data-lpignore="true"
@@ -2115,7 +2409,11 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 data-form-type="other"
                                 value={tgt.secret || ''}
                                 onChange={(e) =>
-                                  handleUpdateTarget(idx, 'secret', e.target.value)
+                                  handleUpdateTarget(
+                                    idx,
+                                    'secret',
+                                    e.target.value,
+                                  )
                                 }
                               />
                             </div>
@@ -2123,9 +2421,11 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                               <button
                                 type="button"
                                 className="btn btn--compact btn--with-icon integrations-webhook-test-btn"
-                                onClick={() => void handleTestSingleWebhook(idx)}
+                                onClick={() =>
+                                  void handleTestSingleWebhook(idx)
+                                }
                                 disabled={!tgt.url.trim() || isTesting}
-                                title={t('notif_webhook_test_btn') || 'Test'}
+                                title={t('notif_webhook_test_btn')}
                               >
                                 <AppIcon
                                   name={isTesting ? 'refresh' : 'terminal'}
@@ -2133,15 +2433,15 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                 />
                                 <span>
                                   {isTesting
-                                    ? t('notif_webhook_testing') || 'Testing...'
-                                    : t('notif_webhook_test_btn') || 'Test'}
+                                    ? t('notif_webhook_testing')
+                                    : t('notif_webhook_test_btn')}
                                 </span>
                               </button>
                               <button
                                 type="button"
                                 className="btn btn--danger btn--compact integrations-webhook-delete-btn"
                                 onClick={() => handleRemoveTarget(idx)}
-                                title={t('delete') || 'Remove'}
+                                title={t('notif_webhook_remove_btn')}
                               >
                                 <AppIcon name="delete" size={15} />
                               </button>

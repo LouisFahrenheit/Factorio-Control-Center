@@ -64,7 +64,7 @@ export function PublicServerRowMenu({
         }}
       >
         <IconPencil size={16} />
-        {t('instances_edit_btn') || t('edit_btn') || 'Редактировать'}
+        {t('instances_edit_btn')}
       </button>
 
       <button
@@ -78,9 +78,7 @@ export function PublicServerRowMenu({
         }}
       >
         {isPublic ? <IconEyeOff size={16} /> : <IconEye size={16} />}
-        {isPublic
-          ? t('public_disable_server') || 'Скрыть с публичной страницы'
-          : t('public_enable_server') || 'Отображать на публичной странице'}
+        {isPublic ? t('public_disable_server') : t('public_enable_server')}
       </button>
 
       <button
@@ -94,7 +92,7 @@ export function PublicServerRowMenu({
         }}
       >
         <IconCopy size={16} />
-        {t('copy_ip') || 'Скопировать IP'}
+        {t('copy_ip')}
       </button>
 
       {onOpenPublicPage && isPublic && isPublicPageEnabled && (
@@ -109,7 +107,7 @@ export function PublicServerRowMenu({
           }}
         >
           <IconExternalLink size={16} />
-          {t('open_public_page') || 'Открыть публичную страницу'}
+          {t('open_public_page')}
         </button>
       )}
     </AnimatedContextMenu>

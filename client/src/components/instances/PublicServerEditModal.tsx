@@ -64,7 +64,7 @@ export function PublicServerEditModal({
 
   const defaultIpPlaceholder =
     server.ip === '0.0.0.0'
-      ? t('auto') || 'Auto (0.0.0.0)'
+      ? t('public_server_auto_address')
       : server.ip || '0.0.0.0';
 
   return (
@@ -85,7 +85,7 @@ export function PublicServerEditModal({
           </div>
           <div className="public-server-edit-modal__title-wrap">
             <span id="publicServerEditTitle" className="fu-modal__title-text">
-              {t('public_server_edit_title') || 'Настройки отображения сервера'}
+              {t('public_server_edit_title')}
             </span>
             <span className="public-server-edit-modal__server-name">
               <span
@@ -109,15 +109,12 @@ export function PublicServerEditModal({
                 </div>
                 <div className="public-server-edit-modal__visibility-info">
                   <span className="public-server-edit-modal__visibility-title">
-                    {t('public_server_visible_label') ||
-                      'Отображать на публичной странице'}
+                    {t('public_server_visible_label')}
                   </span>
                   <span className="public-server-edit-modal__visibility-hint">
                     {isPublic
-                      ? t('public_server_visible_desc_on') ||
-                        'Сервер отображается на публичной странице'
-                      : t('public_server_visible_desc_off') ||
-                        'Сервер скрыт с публичной страницы'}
+                      ? t('public_server_visible_desc_on')
+                      : t('public_server_visible_desc_off')}
                   </span>
                 </div>
               </div>
@@ -139,7 +136,7 @@ export function PublicServerEditModal({
                   size={15}
                   className="public-server-edit-modal__label-icon"
                 />
-                {t('connection_address') || 'IP-адрес для подключения'}
+                {t('connection_address')}
               </label>
               <input
                 id="editServerAddr"
@@ -154,10 +151,7 @@ export function PublicServerEditModal({
                   size={14}
                   className="public-server-edit-modal__field-hint-icon"
                 />
-                <span>
-                  {t('public_server_addr_hint') ||
-                    'Оставьте пустым для автоопределения через адрес хоста. Или укажите внешний домен/IP (например: play.server.com:34197).'}
-                </span>
+                <span>{t('public_server_addr_hint')}</span>
               </span>
             </div>
 
@@ -171,7 +165,7 @@ export function PublicServerEditModal({
                   size={15}
                   className="public-server-edit-modal__label-icon"
                 />
-                {t('description') || 'Описание на публичной странице'}
+                {t('description')}
               </label>
               <textarea
                 id="editServerDesc"
@@ -179,20 +173,14 @@ export function PublicServerEditModal({
                 rows={3}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder={
-                  t('public_description_placeholder') ||
-                  'Введите публичное описание...'
-                }
+                placeholder={t('public_description_placeholder')}
               />
               <span className="public-server-edit-modal__field-hint">
                 <IconInfoCircle
                   size={14}
                   className="public-server-edit-modal__field-hint-icon"
                 />
-                <span>
-                  {t('public_server_desc_hint') ||
-                    'Отображается на карточке сервера для игроков.'}
-                </span>
+                <span>{t('public_server_desc_hint')}</span>
               </span>
             </div>
           </div>
@@ -214,11 +202,7 @@ export function PublicServerEditModal({
               ) : (
                 <IconDeviceFloppy size={16} />
               )}
-              <span>
-                {isSaving
-                  ? t('saving') || 'Сохранение...'
-                  : t('save_btn') || 'Сохранить'}
-              </span>
+              <span>{isSaving ? t('public_saving') : t('save_btn')}</span>
             </button>
           </div>
         </form>

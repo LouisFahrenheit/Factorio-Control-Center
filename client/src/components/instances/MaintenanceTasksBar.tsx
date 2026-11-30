@@ -146,8 +146,8 @@ export function MaintenanceTasksBar({
       {onRefresh && (
         <RefreshButton
           id="btnMaintRefresh"
-          title={t('update_list_btn') || 'Обновить'}
-          aria-label={t('update_list_btn') || 'Обновить'}
+          title={t('update_list_btn')}
+          aria-label={t('update_list_btn')}
           onClick={onRefresh}
         />
       )}

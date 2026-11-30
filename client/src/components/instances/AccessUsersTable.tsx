@@ -77,7 +77,8 @@ export function AccessUsersTable({
 }: AccessUsersTableProps) {
   const visibleColumns = columnOrder.filter((key) => columns[key] !== false);
   const totalWeight =
-    NAME_WEIGHT + visibleColumns.reduce((sum, key) => sum + COLUMN_WEIGHT[key], 0);
+    NAME_WEIGHT +
+    visibleColumns.reduce((sum, key) => sum + COLUMN_WEIGHT[key], 0);
   const showStatusDot = statusMode === 'dot';
   const showTwofaColumn = visibleColumns.includes('twofa');
   const reduced = webEffectsReduced();
@@ -317,7 +318,10 @@ export function AccessUsersTable({
                     switch (key) {
                       case 'role':
                         return (
-                          <td key={key} className="access-users-table__col-role">
+                          <td
+                            key={key}
+                            className="access-users-table__col-role"
+                          >
                             <span
                               className={`access-users-role-text ${!enabled ? 'access-users-role-text--disabled' : ''}`}
                             >
@@ -353,7 +357,10 @@ export function AccessUsersTable({
                         );
                       case 'servers':
                         return (
-                          <td key={key} className="access-users-table__col-servers">
+                          <td
+                            key={key}
+                            className="access-users-table__col-servers"
+                          >
                             <AccessSummaryList
                               items={instanceLabels}
                               maxVisible={2}
@@ -364,7 +371,10 @@ export function AccessUsersTable({
                         );
                       case 'perms':
                         return (
-                          <td key={key} className="access-users-table__col-perms">
+                          <td
+                            key={key}
+                            className="access-users-table__col-perms"
+                          >
                             {isAdminUser ? (
                               <AccessSummaryList
                                 items={[t('web_users_full_perms')]}
@@ -385,7 +395,10 @@ export function AccessUsersTable({
                         );
                       case 'created':
                         return (
-                          <td key={key} className="access-users-table__col-created">
+                          <td
+                            key={key}
+                            className="access-users-table__col-created"
+                          >
                             <span className="access-users-created-text">
                               {formatPanelDateTime(u.createdAt)}
                             </span>
@@ -409,7 +422,7 @@ export function AccessUsersTable({
             </span>
             <div className="access-users-page-size-picker">
               <span className="access-users-page-size-label">
-                {t('page_size_label') || 'На странице:'}
+                {t('page_size_label')}
               </span>
               {[10, 15, 20, 50].map((sz) => (
                 <button
@@ -431,7 +444,7 @@ export function AccessUsersTable({
                 className="access-users-page-btn"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                title={t('previous') || 'Previous'}
+                title={t('pagination_prev')}
               >
                 <IconChevronLeft size={16} />
               </button>
@@ -454,7 +467,7 @@ export function AccessUsersTable({
                 onClick={() =>
                   setCurrentPage((p) => Math.min(totalPages, p + 1))
                 }
-                title={t('next') || 'Next'}
+                title={t('pagination_next')}
               >
                 <IconChevronRight size={16} />
               </button>

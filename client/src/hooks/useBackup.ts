@@ -1,10 +1,10 @@
-import { useCallback, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, getToken } from "../api/client";
-import { notifyOk } from "../lib/notify";
-import { notifyApiError } from "../lib/networkErrors";
-import { useUploadProgress } from "../context/UploadProgressContext";
-import { uploadWithProgress } from "../api/uploadWithProgress";
+import { useCallback, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, getToken } from '../api/client';
+import { notifyOk } from '../lib/notify';
+import { notifyApiError } from '../lib/networkErrors';
+import { useUploadProgress } from '../context/UploadProgressContext';
+import { uploadWithProgress } from '../api/uploadWithProgress';
 
 export interface BackupEntry {
   id: string;
@@ -13,13 +13,13 @@ export interface BackupEntry {
   sizeBytes: number;
   sections: string[];
   fccVersion: string;
-  type?: "manual" | "auto" | "uploaded";
+  type?: 'manual' | 'auto' | 'uploaded';
 }
 
 export interface BackupCreateOptions {
   includeMetrics: boolean;
   includeLogs: boolean;
-  type?: "manual" | "auto" | "uploaded";
+  type?: 'manual' | 'auto' | 'uploaded';
 }
 
 export interface AutoBackupSettings {
@@ -32,7 +32,7 @@ export interface AutoBackupSettings {
   nextRunAt: string;
 }
 
-export type RestoreMode = "all" | "db_only" | "files_only";
+export type RestoreMode = 'all' | 'db_only' | 'files_only';
 
 export function useBackup(
   enabled: boolean,
@@ -44,40 +44,46 @@ export function useBackup(
   const [restoring, setRestoring] = useState(false);
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
-  const [restoreMode, setRestoreMode] = useState<RestoreMode>("all");
+  const [restoreMode, setRestoreMode] = useState<RestoreMode>('all');
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const listQuery = useQuery({
-    queryKey: ["backup", "list"],
-    queryFn: () => api<{ ok: boolean; items: BackupEntry[] }>("/api/backup/list"),
+    queryKey: ['backup', 'list'],
+    queryFn: () =>
+      api<{ ok: boolean; items: BackupEntry[] }>('/api/backup/list'),
     enabled,
     staleTime: 10_000,
   });
 
   const settingsQuery = useQuery({
-    queryKey: ["backup", "settings"],
+    queryKey: ['backup', 'settings'],
     queryFn: () =>
-      api<{ ok: boolean; settings: AutoBackupSettings }>("/api/backup/settings"),
+      api<{ ok: boolean; settings: AutoBackupSettings }>(
+        '/api/backup/settings',
+      ),
     enabled,
     staleTime: 30_000,
   });
 
   const reload = useCallback(() => {
-    void qc.invalidateQueries({ queryKey: ["backup"] });
+    void qc.invalidateQueries({ queryKey: ['backup'] });
   }, [qc]);
 
   const createBackup = useCallback(
     async (opts: BackupCreateOptions) => {
       setCreating(true);
       try {
-        const res = await api<{ ok?: boolean; entry?: BackupEntry }>("/api/backup/create", {
-          method: "POST",
-          body: JSON.stringify(opts),
-        });
-        notifyOk(t("backup_created_ok"), res?.entry?.filename);
+        const res = await api<{ ok?: boolean; entry?: BackupEntry }>(
+          '/api/backup/create',
+          {
+            method: 'POST',
+            body: JSON.stringify(opts),
+          },
+        );
+        notifyOk(t('backup_created_ok'), res?.entry?.filename);
         reload();
       } catch (e) {
-        notifyApiError(t("backup_create_err"), e, t);
+        notifyApiError(t('backup_create_err'), e, t);
       } finally {
         setCreating(false);
       }
@@ -85,37 +91,45 @@ export function useBackup(
     [reload, t],
   );
 
-  const downloadBackup = useCallback(async (entry: BackupEntry) => {
-    try {
-      const token = getToken();
-      const headers: Record<string, string> = {};
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch(`/api/backup/${encodeURIComponent(entry.id)}/download`, { headers });
-      if (!res.ok) {
-        throw new Error(await res.text() || res.statusText);
+  const downloadBackup = useCallback(
+    async (entry: BackupEntry) => {
+      try {
+        const token = getToken();
+        const headers: Record<string, string> = {};
+        if (token) headers.Authorization = `Bearer ${token}`;
+        const res = await fetch(
+          `/api/backup/${encodeURIComponent(entry.id)}/download`,
+          { headers },
+        );
+        if (!res.ok) {
+          throw new Error((await res.text()) || res.statusText);
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = entry.filename;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch (e) {
+        notifyApiError(t('backup_download_err'), e, t);
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = entry.filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (e) {
-      notifyApiError(t("backup_download_err") || "Failed to download backup.", e, t);
-    }
-  }, [t]);
+    },
+    [t],
+  );
 
   const deleteBackup = useCallback(
     async (entry: BackupEntry) => {
       try {
-        await api(`/api/backup/${encodeURIComponent(entry.id)}`, { method: "DELETE" });
-        notifyOk(t("backup_deleted_ok"), entry.filename);
+        await api(`/api/backup/${encodeURIComponent(entry.id)}`, {
+          method: 'DELETE',
+        });
+        notifyOk(t('backup_deleted_ok'), entry.filename);
         reload();
       } catch (e) {
-        notifyApiError(t("backup_delete_err"), e, t);
+        notifyApiError(t('backup_delete_err'), e, t);
       }
     },
     [reload, t],
@@ -123,7 +137,7 @@ export function useBackup(
 
   const openRestoreConfirm = useCallback((entry: BackupEntry) => {
     setRestoreTarget(entry);
-    setRestoreMode("all");
+    setRestoreMode('all');
     setRestoreConfirmOpen(true);
   }, []);
 
@@ -139,10 +153,10 @@ export function useBackup(
     closeRestoreConfirm();
     try {
       await api(`/api/backup/${encodeURIComponent(target.id)}/restore`, {
-        method: "POST",
+        method: 'POST',
         body: JSON.stringify({ mode: restoreMode }),
       });
-      notifyOk(t("backup_restore_ok"), t("backup_restore_restarting"));
+      notifyOk(t('backup_restore_ok'), t('backup_restore_restarting'));
 
       // Wait for server to actually exit before polling (exit timer is 1500ms)
       let attempts = 0;
@@ -151,7 +165,7 @@ export function useBackup(
         const checkInterval = setInterval(async () => {
           attempts++;
           try {
-            const check = await fetch("/api/health");
+            const check = await fetch('/api/health');
             if (check.ok) {
               clearInterval(checkInterval);
               window.location.reload();
@@ -167,7 +181,7 @@ export function useBackup(
       };
       setTimeout(startPolling, 3000);
     } catch (e) {
-      notifyApiError(t("backup_restore_err"), e, t);
+      notifyApiError(t('backup_restore_err'), e, t);
       setRestoring(false);
     }
   }, [restoreTarget, restoreMode, closeRestoreConfirm, t]);
@@ -176,14 +190,14 @@ export function useBackup(
     async (patch: Partial<AutoBackupSettings>) => {
       setSettingsBusy(true);
       try {
-        await api("/api/backup/settings", {
-          method: "PUT",
+        await api('/api/backup/settings', {
+          method: 'PUT',
           body: JSON.stringify(patch),
         });
-        notifyOk(t("backup_settings_saved_ok"));
-        void qc.invalidateQueries({ queryKey: ["backup", "settings"] });
+        notifyOk(t('backup_settings_saved_ok'));
+        void qc.invalidateQueries({ queryKey: ['backup', 'settings'] });
       } catch (e) {
-        notifyApiError(t("backup_settings_err"), e, t);
+        notifyApiError(t('backup_settings_err'), e, t);
       } finally {
         setSettingsBusy(false);
       }
@@ -196,15 +210,15 @@ export function useBackup(
   const uploadBackup = useCallback(
     async (file: File) => {
       setUploading(true);
-      const title = t("upload_progress_title_backup") || "Загрузка резервной копии";
+      const title = t('upload_progress_title_backup');
       try {
         const batchRes = await startUploadBatch(
           title,
           [file],
           async (f, signal, onProgress) => {
             const formData = new FormData();
-            formData.append("file", f);
-            return await uploadWithProgress("/api/backup/upload", formData, {
+            formData.append('file', f);
+            return await uploadWithProgress('/api/backup/upload', formData, {
               signal,
               onProgress,
             });
@@ -219,10 +233,10 @@ export function useBackup(
           throw batchRes.errors[0].error;
         }
 
-        notifyOk(t("backup_upload_ok"), file.name);
+        notifyOk(t('backup_upload_ok'), file.name);
         reload();
       } catch (e) {
-        notifyApiError(t("backup_upload_err"), e, t);
+        notifyApiError(t('backup_upload_err'), e, t);
       } finally {
         setUploading(false);
       }

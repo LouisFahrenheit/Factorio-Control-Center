@@ -250,12 +250,10 @@ export function InstancePublicTab({
       );
       await instancesApi.reload();
       notifyOk(
-        t('instances_tab_public') || 'Публичная страница',
+        t('instances_tab_public'),
         makePublic
-          ? t('public_all_enabled_notify') ||
-              'Все серверы отображаются на публичной странице'
-          : t('public_all_disabled_notify') ||
-              'Все серверы скрыты с публичной страницы',
+          ? t('public_all_enabled_notify')
+          : t('public_all_disabled_notify'),
       );
     } catch (e) {
       instancesApi.handleError(e);
@@ -279,8 +277,8 @@ export function InstancePublicTab({
       });
       await instancesApi.reload();
       notifyOk(
-        item.name || t('instances_tab_public') || 'Публичная страница',
-        t('public_server_saved_notify') || 'Настройки сохранены',
+        item.name || t('instances_tab_public'),
+        t('public_server_saved_notify'),
       );
     } catch (e) {
       instancesApi.handleError(e);
@@ -307,14 +305,14 @@ export function InstancePublicTab({
       id="instanceTabPublic"
       className="sub-tab-panel sub-tab-panel--active"
       role="tabpanel"
-      aria-label={t('instances_tab_public') || 'Публичная страница'}
+      aria-label={t('instances_tab_public')}
     >
       <div className="pub-tab-layout">
         {/* Main Toolbar */}
         <div
           className="access-users-bar pub-bar"
           role="toolbar"
-          aria-label={t('instances_tab_public') || 'Публичная страница'}
+          aria-label={t('instances_tab_public')}
         >
           {/* 1. Search */}
           <SearchField
@@ -335,16 +333,16 @@ export function InstancePublicTab({
               className="input access-users-bar__select"
               value={filter}
               onChange={(e) => setFilter(e.target.value as ServerFilterType)}
-              aria-label={t('visibility') || 'Видимость'}
+              aria-label={t('visibility')}
             >
               <option value="all">
-                {t('filter_all') || 'Все'} ({instances.length})
+                {t('filter_all')} ({instances.length})
               </option>
               <option value="public">
-                {t('filter_public') || 'Публичные'} ({publicCount})
+                {t('filter_public')} ({publicCount})
               </option>
               <option value="hidden">
-                {t('filter_hidden') || 'Скрытые'} ({hiddenCount})
+                {t('filter_hidden')} ({hiddenCount})
               </option>
             </select>
           </div>
@@ -352,8 +350,8 @@ export function InstancePublicTab({
           {/* 3. Refresh button */}
           <RefreshButton
             id="btnPublicRefresh"
-            title={t('update_list_btn') || 'Обновить'}
-            aria-label={t('update_list_btn') || 'Обновить'}
+            title={t('update_list_btn')}
+            aria-label={t('update_list_btn')}
             onClick={() => {
               setSearch('');
               void instancesApi.reload();
@@ -373,9 +371,7 @@ export function InstancePublicTab({
               className="pub-bar__master-label"
             >
               <IconWorld size={15} />
-              <span>
-                {t('enable_public_page') || 'Включить публичную страницу'}
-              </span>
+              <span>{t('enable_public_page')}</span>
             </label>
           </div>
 
@@ -390,8 +386,8 @@ export function InstancePublicTab({
               type="button"
               className="pub-bar__url-btn"
               onClick={handleCopyUrl}
-              title={t('copy_url') || 'Скопировать ссылку'}
-              aria-label={t('copy_url') || 'Скопировать ссылку'}
+              title={t('copy_url')}
+              aria-label={t('copy_url')}
               disabled={!isEnabled}
             >
               {copied ? (
@@ -405,8 +401,8 @@ export function InstancePublicTab({
               target="_blank"
               rel="noopener noreferrer"
               className={`pub-bar__url-btn ${!isEnabled ? 'pub-bar__url-btn--disabled' : ''}`}
-              title={t('open_public_page') || 'Открыть'}
-              aria-label={t('open_public_page') || 'Открыть'}
+              title={t('open_public_page')}
+              aria-label={t('open_public_page')}
               tabIndex={!isEnabled ? -1 : undefined}
               onClick={(e) => {
                 if (!isEnabled) e.preventDefault();
@@ -424,12 +420,10 @@ export function InstancePublicTab({
               id="btnPublicAppearance"
               className="btn access-users-bar__create-btn"
               onClick={() => setIsAppearanceOpen(true)}
-              title={t('public_page_appearance_title') || 'Оформление страницы'}
+              title={t('public_page_appearance_title')}
             >
               <IconPalette size={17} />
-              <span>
-                {t('public_page_appearance_title') || 'Оформление страницы'}
-              </span>
+              <span>{t('public_page_appearance_title')}</span>
             </button>
 
             {/* Network Modal Button */}
@@ -438,10 +432,10 @@ export function InstancePublicTab({
               id="btnPublicNetwork"
               className="btn access-users-bar__create-btn"
               onClick={() => setIsNetworkOpen(true)}
-              title={t('public_page_network_title') || 'Сеть'}
+              title={t('public_page_network_title')}
             >
               <IconNetwork size={17} />
-              <span>{t('public_page_network_title') || 'Сеть'}</span>
+              <span>{t('public_page_network_title')}</span>
             </button>
 
             {/* Show all / Hide all buttons */}
@@ -450,26 +444,20 @@ export function InstancePublicTab({
               id="btnPublicEnableAll"
               className="btn access-users-bar__create-btn"
               onClick={() => void handleToggleAll(true)}
-              title={
-                t('public_enable_all_hint') ||
-                'Показать все серверы на публичной странице'
-              }
+              title={t('public_enable_all_hint')}
             >
               <IconEye size={17} />
-              <span>{t('public_enable_all_btn') || 'Показать все'}</span>
+              <span>{t('public_enable_all_btn')}</span>
             </button>
             <button
               type="button"
               id="btnPublicDisableAll"
               className="btn access-users-bar__create-btn"
               onClick={() => void handleToggleAll(false)}
-              title={
-                t('public_disable_all_hint') ||
-                'Скрыть все серверы с публичной страницы'
-              }
+              title={t('public_disable_all_hint')}
             >
               <IconEyeOff size={17} />
-              <span>{t('public_disable_all_btn') || 'Скрыть все'}</span>
+              <span>{t('public_disable_all_btn')}</span>
             </button>
             <InstanceColumnsDropdown
               idPrefix="Public"
@@ -510,8 +498,8 @@ export function InstancePublicTab({
             <div className="public-empty-state">
               <p className="public-empty-state__title">
                 {search
-                  ? t('search_no_results') || 'Серверы не найдены'
-                  : t('no_servers') || 'Нет серверов в выбранной категории'}
+                  ? t('public_servers_search_no_results')
+                  : t('public_servers_no_category_items')}
               </p>
               {search && (
                 <button
@@ -519,7 +507,7 @@ export function InstancePublicTab({
                   className="btn btn--compact"
                   onClick={() => setSearch('')}
                 >
-                  {t('clear_search_btn') || 'Сбросить поиск'}
+                  {t('instances_search_clear')}
                 </button>
               )}
             </div>
@@ -532,7 +520,7 @@ export function InstancePublicTab({
                       className={`access-sort-th ${sortCol === 'name' ? 'access-sort-th--active' : ''} ${sortCol === 'name' && sortAsc ? 'access-sort-th--asc' : ''}`}
                       onClick={() => handleSort('name')}
                     >
-                      {t('instances_col_name') || 'Имя'}
+                      {t('instances_col_name')}
                     </th>
                     {visibleColumns.map((key) => {
                       switch (key) {
@@ -543,7 +531,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'status' ? 'access-sort-th--active' : ''} ${sortCol === 'status' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('status')}
                             >
-                              {t('web_user_status_label') || 'Статус'}
+                              {t('web_user_status_label')}
                             </th>
                           );
                         case 'visibility':
@@ -553,7 +541,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'visibility' ? 'access-sort-th--active' : ''} ${sortCol === 'visibility' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('visibility')}
                             >
-                              {t('visibility') || 'Видимость'}
+                              {t('visibility')}
                             </th>
                           );
                         case 'online':
@@ -563,7 +551,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'online' ? 'access-sort-th--active' : ''} ${sortCol === 'online' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('online')}
                             >
-                              {t('instances_col_online') || 'Онлайн'}
+                              {t('instances_col_online')}
                             </th>
                           );
                         case 'version':
@@ -573,7 +561,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'version' ? 'access-sort-th--active' : ''} ${sortCol === 'version' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('version')}
                             >
-                              {t('instances_col_version') || 'Версия'}
+                              {t('instances_col_version')}
                             </th>
                           );
                         case 'mods':
@@ -583,7 +571,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'mods' ? 'access-sort-th--active' : ''} ${sortCol === 'mods' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('mods')}
                             >
-                              {t('mods_btn') || 'Моды'}
+                              {t('mods_btn')}
                             </th>
                           );
                         case 'uptime':
@@ -593,7 +581,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'uptime' ? 'access-sort-th--active' : ''} ${sortCol === 'uptime' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('uptime')}
                             >
-                              {t('server_uptime') || 'Аптайм'}
+                              {t('server_uptime')}
                             </th>
                           );
                         case 'address':
@@ -603,8 +591,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'address' ? 'access-sort-th--active' : ''} ${sortCol === 'address' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('address')}
                             >
-                              {t('connection_address') ||
-                                'IP-адрес для подключения'}
+                              {t('connection_address')}
                             </th>
                           );
                         case 'description':
@@ -614,7 +601,7 @@ export function InstancePublicTab({
                               className={`pub-th-desc access-sort-th ${sortCol === 'description' ? 'access-sort-th--active' : ''} ${sortCol === 'description' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('description')}
                             >
-                              {t('description') || 'Описание'}
+                              {t('description')}
                             </th>
                           );
                       }
@@ -677,8 +664,8 @@ export function InstancePublicTab({
                                 <td key={key}>
                                   <span className="pub-visibility-badge">
                                     {item.status === 'running'
-                                      ? t('status_running') || 'Запущен'
-                                      : t('status_stopped') || 'Остановлен'}
+                                      ? t('status_running')
+                                      : t('status_stopped')}
                                   </span>
                                 </td>
                               );
@@ -689,29 +676,22 @@ export function InstancePublicTab({
                                     className={`pub-visibility-badge ${isPublic ? 'pub-visibility-badge--on' : 'pub-visibility-badge--off'}`}
                                     title={
                                       isPublic
-                                        ? t('public_server_visible_tooltip') ||
-                                          'Отображается на публичной странице'
-                                        : t('public_server_hidden_tooltip') ||
-                                          'Скрыт с публичной страницы'
+                                        ? t('public_server_visible_tooltip')
+                                        : t('public_server_hidden_tooltip')
                                     }
                                   >
                                     {isPublic ? (
                                       <>
                                         <IconEye size={14} />
                                         <span>
-                                          {t('public_server_status_public') ||
-                                            t(
-                                              'server_settings_visibility_public',
-                                            ) ||
-                                            'Публичный'}
+                                          {t('public_server_status_public')}
                                         </span>
                                       </>
                                     ) : (
                                       <>
                                         <IconEyeOff size={14} />
                                         <span>
-                                          {t('public_server_status_hidden') ||
-                                            'Скрытый'}
+                                          {t('public_server_status_hidden')}
                                         </span>
                                       </>
                                     )}
@@ -760,10 +740,8 @@ export function InstancePublicTab({
                                     className={`pub-address-badge ${isAutoAddr ? 'pub-address-badge--auto' : ''}`}
                                     title={
                                       isAutoAddr
-                                        ? t('public_addr_auto_tooltip') ||
-                                          'Адрес определяется автоматически'
-                                        : t('public_addr_custom_tooltip') ||
-                                          'Задан статический адрес'
+                                        ? t('public_addr_auto_tooltip')
+                                        : t('public_addr_custom_tooltip')
                                     }
                                   >
                                     {effectiveAddr}
@@ -782,7 +760,7 @@ export function InstancePublicTab({
                                     </span>
                                   ) : (
                                     <span className="pub-desc-text pub-desc-text--empty">
-                                      {t('no_description') || 'Нет описания'}
+                                      {t('no_description')}
                                     </span>
                                   )}
                                 </td>
@@ -841,10 +819,7 @@ export function InstancePublicTab({
               ? `Auto:${it.port || 34197}`
               : `${it.ip || '0.0.0.0'}:${it.port || 34197}`);
           void navigator.clipboard.writeText(addr).then(() => {
-            notifyOk(
-              it.name || t('instances_tab_public') || 'Публичная страница',
-              t('address_copied') || 'Адрес скопирован',
-            );
+            notifyOk(it.name || t('instances_tab_public'), t('address_copied'));
           });
         }}
         onOpenPublicPage={() => {

@@ -95,10 +95,8 @@ export function BackupAutoSettingsModal({
             </span>
             <span className="backup-auto-hero__hint">
               {enabled
-                ? t('backup_auto_status_active_desc') ||
-                  'Архивы создаются автоматически в фоновом режиме'
-                : t('backup_auto_status_disabled_desc') ||
-                  'Создание резервных копий по расписанию отключено'}
+                ? t('backup_auto_status_active_desc')
+                : t('backup_auto_status_disabled_desc')}
             </span>
           </div>
           <div
@@ -118,7 +116,7 @@ export function BackupAutoSettingsModal({
           className={`backup-create-section ${!enabled ? 'backup-section--muted' : ''}`}
         >
           <span className="backup-create-section__title">
-            {t('backup_schedule_section_title') || 'Параметры расписания'}
+            {t('backup_schedule_section_title')}
           </span>
 
           <div className="backup-auto-params-grid">

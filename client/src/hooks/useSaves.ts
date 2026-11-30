@@ -500,8 +500,8 @@ export function useSaves(
 
       const title =
         validFiles.length === 1
-          ? t('upload_progress_title_saves') || 'Загрузка сохранения'
-          : t('upload_progress_title_saves_plural') || 'Загрузка сохранений';
+          ? t('upload_progress_title_saves')
+          : t('upload_progress_title_saves_plural');
 
       const batchResult = await startUploadBatch(
         title,
@@ -522,10 +522,7 @@ export function useSaves(
       );
 
       if (batchResult.cancelled) {
-        setSavesMsg(
-          t('upload_progress_cancelled') || 'Загрузка отменена',
-          false,
-        );
+        setSavesMsg(t('upload_progress_cancelled'), false);
         await reload();
         return;
       }

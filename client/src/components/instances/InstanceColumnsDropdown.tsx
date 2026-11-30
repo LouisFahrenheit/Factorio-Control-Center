@@ -86,8 +86,8 @@ export function InstanceColumnsDropdown<K extends string>({
         type="button"
         id={`btn${idPrefix}ColumnsToggle`}
         className="btn btn--toolbar-icon instance-servers-bar__columns-btn"
-        title={t('instances_customize_columns') || 'Настройка колонок'}
-        aria-label={t('instances_customize_columns') || 'Настройка колонок'}
+        title={t('instances_customize_columns')}
+        aria-label={t('instances_customize_columns')}
         aria-expanded={isOpen}
         aria-haspopup="true"
         onClick={() => setIsOpen((prev) => !prev)}
@@ -101,7 +101,7 @@ export function InstanceColumnsDropdown<K extends string>({
             id={`${idPrefix.toLowerCase()}ColumnsMenu`}
             className="instance-columns-dropdown"
             role="menu"
-            aria-label={t('instances_customize_columns') || 'Настройка колонок'}
+            aria-label={t('instances_customize_columns')}
             initial={reduced ? false : { opacity: 0, y: -6, scale: 0.96 }}
             animate={reduced ? undefined : { opacity: 1, y: 0, scale: 1 }}
             exit={reduced ? undefined : { opacity: 0, y: -4, scale: 0.97 }}
@@ -111,16 +111,14 @@ export function InstanceColumnsDropdown<K extends string>({
             <div className="instance-columns-dropdown__header">
               <div className="instance-columns-dropdown__title">
                 <IconColumns size={14} />
-                <span>
-                  {t('instances_customize_columns') || 'Настройка колонок'}
-                </span>
+                <span>{t('instances_customize_columns')}</span>
               </div>
               <button
                 type="button"
                 className="instance-columns-dropdown__close"
                 onClick={() => setIsOpen(false)}
-                title={t('close') || 'Закрыть'}
-                aria-label={t('close') || 'Закрыть'}
+                title={t('close')}
+                aria-label={t('close')}
               >
                 <IconX size={14} />
               </button>
@@ -143,7 +141,7 @@ export function InstanceColumnsDropdown<K extends string>({
                       <button
                         type="button"
                         className="monitoring-settings-reorder-btn"
-                        aria-label={`${t('monitoring_settings_move_up') || 'Выше'}: ${labelText}`}
+                        aria-label={`${t('monitoring_settings_move_up')}: ${labelText}`}
                         disabled={index === 0}
                         onClick={() => onMoveColumn(col.key, 'up')}
                       >
@@ -152,7 +150,7 @@ export function InstanceColumnsDropdown<K extends string>({
                       <button
                         type="button"
                         className="monitoring-settings-reorder-btn"
-                        aria-label={`${t('monitoring_settings_move_down') || 'Ниже'}: ${labelText}`}
+                        aria-label={`${t('monitoring_settings_move_down')}: ${labelText}`}
                         disabled={index === orderedColumns.length - 1}
                         onClick={() => onMoveColumn(col.key, 'down')}
                       >
@@ -168,7 +166,9 @@ export function InstanceColumnsDropdown<K extends string>({
                           className="input instance-columns-dropdown__mode-select"
                           aria-label={labelText}
                           value={modeValues?.[col.key] ?? col.modes[0].value}
-                          onChange={(e) => onChangeMode(col.key, e.target.value)}
+                          onChange={(e) =>
+                            onChangeMode(col.key, e.target.value)
+                          }
                         >
                           {col.modes.map((m) => (
                             <option key={m.value} value={m.value}>

@@ -322,7 +322,7 @@ export function UserSettingsModal({
                     onChange={(e) => setTheme(e.target.value)}
                   >
                     <option value="">
-                      {t('program_language_panel_default_tip') || 'Default'}
+                      {t('program_language_panel_default_tip')}
                     </option>
                     {FCC_THEMES.map((th) => (
                       <option key={th.id} value={th.id}>

@@ -66,7 +66,7 @@ export function MonitoringSettingsModal({
     switch (id) {
       case 'cpu':
         return {
-          title: t('metric_cpu_usage') || 'Использование CPU',
+          title: t('metric_cpu_usage'),
           icon: (
             <AppIcon
               name="cpu"
@@ -78,7 +78,7 @@ export function MonitoringSettingsModal({
         };
       case 'memory':
         return {
-          title: t('metric_memory_usage') || 'Оперативная память',
+          title: t('metric_memory_usage'),
           icon: (
             <AppIcon
               name="memory"
@@ -90,7 +90,7 @@ export function MonitoringSettingsModal({
         };
       case 'ups':
         return {
-          title: t('metric_ups') || 'UPS',
+          title: t('metric_ups'),
           icon: (
             <IconActivity
               size={18}
@@ -101,7 +101,7 @@ export function MonitoringSettingsModal({
         };
       case 'spm':
         return {
-          title: t('metric_spm_espm') || 'SPM / ESPM',
+          title: t('metric_spm_espm'),
           icon: (
             <AppIcon
               name="science"
@@ -113,7 +113,7 @@ export function MonitoringSettingsModal({
         };
       case 'players':
         return {
-          title: t('metric_players_online') || 'Онлайн игроков',
+          title: t('metric_players_online'),
           icon: (
             <AppIcon
               name="users"
@@ -125,7 +125,7 @@ export function MonitoringSettingsModal({
         };
       case 'saveSize':
         return {
-          title: t('metric_save_size') || 'Размер файла сохранения',
+          title: t('metric_save_size'),
           icon: (
             <AppIcon
               name="save"
@@ -137,15 +137,13 @@ export function MonitoringSettingsModal({
         };
       case 'evolution':
         return {
-          title: t('metric_evolution') || 'Эволюция',
-          icon: (
-            <IconBug size={18} color="var(--mantine-color-red-filled)" />
-          ),
+          title: t('metric_evolution'),
+          icon: <IconBug size={18} color="var(--mantine-color-red-filled)" />,
           accentColor: 'var(--mantine-color-red-filled)',
         };
       case 'pollution':
         return {
-          title: t('metric_pollution') || 'Загрязнение',
+          title: t('metric_pollution'),
           icon: (
             <IconCloudFog size={18} color="var(--mantine-color-teal-filled)" />
           ),
@@ -181,7 +179,7 @@ export function MonitoringSettingsModal({
             size={20}
             style={{ color: 'var(--accent)' }}
           />
-          <span>{t('monitoring_settings_title') || 'Настройка графиков'}</span>
+          <span>{t('monitoring_settings_title')}</span>
         </div>
 
         <div
@@ -201,8 +199,7 @@ export function MonitoringSettingsModal({
               lineHeight: 1.45,
             }}
           >
-            {t('monitoring_settings_desc') ||
-              'Управляйте видимостью и порядком отображения графиков на вкладке мониторинга.'}
+            {t('monitoring_settings_desc')}
           </p>
 
           <div
@@ -268,7 +265,7 @@ export function MonitoringSettingsModal({
                       <button
                         type="button"
                         className="monitoring-settings-reorder-btn"
-                        aria-label={`${t('monitoring_settings_move_up') || 'Выше'}: ${meta.title}`}
+                        aria-label={`${t('monitoring_settings_move_up')}: ${meta.title}`}
                         disabled={isFirst}
                         onClick={() => handleMove(index, 'up')}
                       >
@@ -277,7 +274,7 @@ export function MonitoringSettingsModal({
                       <button
                         type="button"
                         className="monitoring-settings-reorder-btn"
-                        aria-label={`${t('monitoring_settings_move_down') || 'Ниже'}: ${meta.title}`}
+                        aria-label={`${t('monitoring_settings_move_down')}: ${meta.title}`}
                         disabled={isLast}
                         onClick={() => handleMove(index, 'down')}
                       >
@@ -351,7 +348,7 @@ export function MonitoringSettingsModal({
                               flexShrink: 0,
                             }}
                           >
-                            {t('metrics_mod_promo_badge') || 'Мод'}
+                            {t('metrics_mod_promo_badge')}
                           </span>
                         )}
                       </div>
@@ -364,10 +361,8 @@ export function MonitoringSettingsModal({
                           }}
                         >
                           {isModDisabled
-                            ? t('monitoring_settings_mod_disabled') ||
-                              'мод отключен'
-                            : t('monitoring_settings_mod_needed') ||
-                              'требуется мод'}
+                            ? t('monitoring_settings_mod_disabled')
+                            : t('monitoring_settings_mod_needed')}
                         </span>
                       )}
                     </div>
@@ -401,16 +396,12 @@ export function MonitoringSettingsModal({
             onClick={handleReset}
           >
             <IconRotate2 size={16} />
-            <span>{t('monitoring_settings_reset') || 'Сбросить'}</span>
+            <span>{t('monitoring_settings_reset')}</span>
           </button>
 
-          <button
-            type="button"
-            className="btn btn--primary"
-            onClick={onClose}
-          >
+          <button type="button" className="btn btn--primary" onClick={onClose}>
             <IconCheck size={16} />
-            <span>{t('monitoring_settings_close') || 'Готово'}</span>
+            <span>{t('monitoring_settings_close')}</span>
           </button>
         </div>
       </div>

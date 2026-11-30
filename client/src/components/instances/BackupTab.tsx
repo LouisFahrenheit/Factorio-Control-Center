@@ -486,7 +486,7 @@ export function BackupTab({ backup, t }: BackupTabProps) {
                 className="fcc-drop-overlay__text"
                 style={{ fontSize: '0.95rem', fontWeight: 600 }}
               >
-                {t('upload_drop_zone_hint') || 'Перетащите архив бэкапа сюда'}
+                {t('upload_drop_zone_hint')}
               </span>
             </div>
           )}
@@ -502,8 +502,7 @@ export function BackupTab({ backup, t }: BackupTabProps) {
                 <span className="backup-tab__empty-title">
                   {backup.items.length === 0
                     ? t('backup_list_empty')
-                    : t('instances_search_no_results') ||
-                      'Ничего не найдено по заданным фильтрам'}
+                    : t('instances_search_no_results')}
                 </span>
               </div>
             ) : (
@@ -515,7 +514,7 @@ export function BackupTab({ backup, t }: BackupTabProps) {
                 <thead>
                   <tr>
                     <th style={{ textAlign: 'left' }}>
-                      {t('backup_col_name') || 'Название'}
+                      {t('backup_col_name')}
                     </th>
                     {visibleColumns.map((key) => {
                       switch (key) {
@@ -727,7 +726,7 @@ export function BackupTab({ backup, t }: BackupTabProps) {
                 </span>
                 <div className="backup-tab__page-size-picker">
                   <span className="backup-tab__page-size-label">
-                    {t('page_size_label') || 'На странице:'}
+                    {t('page_size_label')}
                   </span>
                   {[10, 15, 20, 50].map((sz) => (
                     <button
@@ -749,7 +748,7 @@ export function BackupTab({ backup, t }: BackupTabProps) {
                     className="backup-tab__page-btn"
                     disabled={safePage <= 1}
                     onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    title={t('previous') || 'Previous'}
+                    title={t('pagination_prev')}
                   >
                     <IconChevronLeft size={16} />
                   </button>
@@ -774,7 +773,7 @@ export function BackupTab({ backup, t }: BackupTabProps) {
                     onClick={() =>
                       setCurrentPage((p) => Math.min(totalPages, p + 1))
                     }
-                    title={t('next') || 'Next'}
+                    title={t('pagination_next')}
                   >
                     <IconChevronRight size={16} />
                   </button>

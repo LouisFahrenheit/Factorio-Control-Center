@@ -255,7 +255,7 @@ export function useInstances(
         const ok = await modConfirm(
           t('confirm_kill_msg'),
           t,
-          t('confirm_kill_title') || t('kill_btn'),
+          t('confirm_kill_title'),
           {
             variant: 'danger',
             confirmLabel: t('kill_btn'),

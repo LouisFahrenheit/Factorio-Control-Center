@@ -557,8 +557,7 @@ export function useProgramSettings(
   const uploadTlsFile = useCallback(
     async (kind: 'cert' | 'key', file: File) => {
       const settingsTitle = t('instances_tab_settings');
-      const uploadTitle =
-        t('upload_progress_title_tls') || 'Загрузка TLS сертификата/ключа';
+      const uploadTitle = t('upload_progress_title_tls');
       try {
         const batchRes = await startUploadBatch<{
           ok?: boolean;

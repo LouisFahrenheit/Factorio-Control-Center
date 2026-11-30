@@ -82,10 +82,7 @@ export function PublicAppearanceModal({
         settings.setPublicPageShowPlayers(showPlayers),
         settings.setPublicPageContactLink(contactLink.trim()),
       ]);
-      notifyOk(
-        t('public_page_appearance_title') || 'Оформление страницы',
-        t('updated_successfully') || 'Настройки сохранены',
-      );
+      notifyOk(t('public_page_appearance_title'), t('updated_successfully'));
       onClose();
     } catch {
       setIsSaving(false);
@@ -113,11 +110,10 @@ export function PublicAppearanceModal({
               id="publicAppearanceModalTitle"
               className="fu-modal__title-text"
             >
-              {t('public_page_appearance_title') || 'Оформление страницы'}
+              {t('public_page_appearance_title')}
             </span>
             <span className="public-settings-modal__subtitle">
-              {t('public_page_appearance_subtitle') ||
-                'Настройка темы оформления, заголовков и текста публичной страницы'}
+              {t('public_page_appearance_subtitle')}
             </span>
           </div>
         </div>
@@ -134,7 +130,7 @@ export function PublicAppearanceModal({
                   size={15}
                   className="public-settings-modal__label-icon"
                 />
-                {t('public_page_theme') || 'Тема страницы'}
+                {t('public_page_theme')}
               </label>
               <select
                 id="selPublicModalTheme"
@@ -142,9 +138,7 @@ export function PublicAppearanceModal({
                 value={theme}
                 onChange={(e) => setTheme(e.target.value)}
               >
-                <option value="">
-                  {t('theme_default') || 'Как в панели (По умолчанию)'}
-                </option>
+                <option value="">{t('theme_default')}</option>
                 {FCC_THEMES.map((th) => (
                   <option key={th.id} value={th.id}>
                     {t('ui_theme_' + th.id) || th.label}
@@ -163,14 +157,12 @@ export function PublicAppearanceModal({
                 </div>
                 <div className="public-settings-modal__toggle-info">
                   <span className="public-settings-modal__toggle-title">
-                    {t('public_page_hide_title') || 'Скрыть заголовок'}
+                    {t('public_page_hide_title')}
                   </span>
                   <span className="public-settings-modal__toggle-hint">
                     {hideTitle
-                      ? t('public_page_title_hidden_hint') ||
-                        'Главный заголовок скрыт с публичной страницы'
-                      : t('public_page_title_visible_hint') ||
-                        'Главный заголовок отображается в шапке'}
+                      ? t('public_page_title_hidden_hint')
+                      : t('public_page_title_visible_hint')}
                   </span>
                 </div>
               </div>
@@ -193,7 +185,7 @@ export function PublicAppearanceModal({
                     size={15}
                     className="public-settings-modal__label-icon"
                   />
-                  {t('public_page_title') || 'Заголовок страницы'}
+                  {t('public_page_title')}
                 </label>
                 <input
                   id="txtPublicModalTitle"
@@ -201,9 +193,7 @@ export function PublicAppearanceModal({
                   className="input public-settings-modal__input"
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder={
-                    t('public_servers_page_title') || 'Серверы Factorio'
-                  }
+                  placeholder={t('public_servers_page_title')}
                 />
               </div>
             )}
@@ -222,14 +212,12 @@ export function PublicAppearanceModal({
                 </div>
                 <div className="public-settings-modal__toggle-info">
                   <span className="public-settings-modal__toggle-title">
-                    {t('public_page_hide_subtitle') || 'Скрыть подзаголовок'}
+                    {t('public_page_hide_subtitle')}
                   </span>
                   <span className="public-settings-modal__toggle-hint">
                     {hideSubtitle
-                      ? t('public_page_subtitle_hidden_hint') ||
-                        'Подзаголовок скрыт с публичной страницы'
-                      : t('public_page_subtitle_visible_hint') ||
-                        'Поясняющий текст отображается под заголовком'}
+                      ? t('public_page_subtitle_hidden_hint')
+                      : t('public_page_subtitle_visible_hint')}
                   </span>
                 </div>
               </div>
@@ -252,7 +240,7 @@ export function PublicAppearanceModal({
                     size={15}
                     className="public-settings-modal__label-icon"
                   />
-                  {t('public_page_subtitle') || 'Подзаголовок страницы'}
+                  {t('public_page_subtitle')}
                 </label>
                 <textarea
                   id="txtPublicModalSubtitle"
@@ -260,10 +248,7 @@ export function PublicAppearanceModal({
                   rows={3}
                   value={subtitle}
                   onChange={(e) => setSubtitle(e.target.value)}
-                  placeholder={
-                    t('public_servers_page_desc') ||
-                    'Выберите сервер, чтобы просмотреть подробности или подключиться.'
-                  }
+                  placeholder={t('public_servers_page_desc')}
                 />
               </div>
             )}
@@ -278,15 +263,12 @@ export function PublicAppearanceModal({
                 </div>
                 <div className="public-settings-modal__toggle-info">
                   <span className="public-settings-modal__toggle-title">
-                    {t('public_page_show_players') ||
-                      'Показывать список игроков'}
+                    {t('public_page_show_players')}
                   </span>
                   <span className="public-settings-modal__toggle-hint">
                     {showPlayers
-                      ? t('public_page_players_visible_hint') ||
-                        'Список онлайн-игроков отображается на карточках серверов'
-                      : t('public_page_players_hidden_hint') ||
-                        'Список игроков скрыт с публичной страницы'}
+                      ? t('public_page_players_visible_hint')
+                      : t('public_page_players_hidden_hint')}
                   </span>
                 </div>
               </div>
@@ -307,8 +289,7 @@ export function PublicAppearanceModal({
                 <span className="public-settings-modal__label-icon">
                   {getContactLinkIcon(contactLink)}
                 </span>
-                {t('public_page_contact_link') ||
-                  'Ссылка на контакты / сообщество'}
+                {t('public_page_contact_link')}
               </label>
               <div className="public-settings-modal__input-with-icon">
                 <span className="public-settings-modal__input-icon">
@@ -328,10 +309,7 @@ export function PublicAppearanceModal({
                   size={14}
                   className="public-settings-modal__field-hint-icon"
                 />
-                <span>
-                  {t('public_page_contact_link_desc') ||
-                    'Ссылка на ваш Discord, Telegram или веб-сайт. Отображается вверху публичной страницы.'}
-                </span>
+                <span>{t('public_page_contact_link_desc')}</span>
               </span>
             </div>
           </div>
@@ -346,12 +324,12 @@ export function PublicAppearanceModal({
               {isSaving ? (
                 <>
                   <IconLoader2 size={16} className="btn-spinner" />
-                  <span>{t('saving') || 'Сохранение...'}</span>
+                  <span>{t('public_saving')}</span>
                 </>
               ) : (
                 <>
                   <IconDeviceFloppy size={16} />
-                  <span>{t('save_btn') || 'Сохранить'}</span>
+                  <span>{t('save_btn')}</span>
                 </>
               )}
             </button>

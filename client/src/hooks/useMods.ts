@@ -487,8 +487,8 @@ export function useMods(
       let lastUploadResult: ModUploadResponse | null = null;
 
       const title = multi
-        ? t('upload_progress_title_mods_plural') || 'Загрузка модов'
-        : t('upload_progress_title_mods') || 'Загрузка мода';
+        ? t('upload_progress_title_mods_plural')
+        : t('upload_progress_title_mods');
 
       try {
         const batchRes = await startUploadBatch<ModUploadResponse>(
@@ -544,10 +544,7 @@ export function useMods(
         );
 
         if (batchRes.cancelled) {
-          setModsMsg(
-            t('upload_progress_cancelled') || 'Загрузка отменена',
-            false,
-          );
+          setModsMsg(t('upload_progress_cancelled'), false);
           await reload();
           return;
         }
@@ -660,9 +657,7 @@ export function useMods(
 
   const previewFromSave = useCallback(
     async (file: File) => {
-      const title =
-        t('upload_progress_title_save_preview') ||
-        'Загрузка сохранения для проверки модов';
+      const title = t('upload_progress_title_save_preview');
       try {
         const batchRes = await startUploadBatch(
           title,

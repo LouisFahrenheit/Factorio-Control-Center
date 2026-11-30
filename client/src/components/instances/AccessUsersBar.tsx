@@ -152,7 +152,7 @@ export function AccessUsersBar({
             onClick={onCreate}
           >
             <IconUserPlus size={17} />
-            <span>{t('web_user_create_btn') || 'Создать пользователя'}</span>
+            <span>{t('web_user_create_btn')}</span>
           </button>
         )}
 

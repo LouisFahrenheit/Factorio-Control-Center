@@ -296,8 +296,7 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
           <div className="fcc-drop-overlay">
             <IconUpload size={36} className="fcc-drop-overlay__icon" />
             <span className="fcc-drop-overlay__text">
-              {t('upload_drop_zone_hint') ||
-                'Перетащите файлы сюда для загрузки'}
+              {t('upload_drop_zone_hint')}
             </span>
           </div>
         )}

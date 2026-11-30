@@ -90,7 +90,7 @@ export function BackupCreateModal({
             </span>
             <span className="backup-create-section__badge">
               <IconCheck size={13} />
-              {t('backup_type_auto') || 'Авто'}
+              {t('backup_type_auto')}
             </span>
           </div>
 

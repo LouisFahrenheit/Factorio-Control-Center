@@ -6,7 +6,10 @@ import { useUploadProgress } from '../context/UploadProgressContext';
 import { uploadWithProgress } from '../api/uploadWithProgress';
 import { downloadWithProgress } from '../api/downloadWithProgress';
 import type { ModJobApi } from './useModJob';
-import { formatModpackFactorioDisplay, formatModpackSizeBytes } from '../lib/modUtils';
+import {
+  formatModpackFactorioDisplay,
+  formatModpackSizeBytes,
+} from '../lib/modUtils';
 import {
   localizeModpackError,
   modpackPayloadImpliesSpaceAge,
@@ -20,7 +23,11 @@ import {
 } from '../lib/modpackUtils';
 import { feedbackMsg } from '../lib/apiFeedback';
 import { invalidateSpaceAgeDependentQueries } from '../lib/spaceAgeQuery';
-import type { ModpackGetResponse, ModpackListResponse, ModpackRow } from '../types/modpack';
+import type {
+  ModpackGetResponse,
+  ModpackListResponse,
+  ModpackRow,
+} from '../types/modpack';
 import type { ModRow } from '../types/mods';
 
 export type ModpackSaveModEntry = {
@@ -39,9 +46,13 @@ function modpackSaveModEntries(rows: ModRow[]): ModpackSaveModEntry[] {
       enabled: m.enabled !== false,
     }))
     .sort((a, b) =>
-      String(a.display_name || a.name).localeCompare(String(b.display_name || b.name), undefined, {
-        sensitivity: 'base',
-      }),
+      String(a.display_name || a.name).localeCompare(
+        String(b.display_name || b.name),
+        undefined,
+        {
+          sensitivity: 'base',
+        },
+      ),
     );
 }
 
@@ -81,7 +92,9 @@ export function useModpacks(
   const saveMods = useMemo(
     () =>
       modpackSaveModEntries(
-        saveIncludeDisabled ? userMods : userMods.filter((m) => m.enabled !== false),
+        saveIncludeDisabled
+          ? userMods
+          : userMods.filter((m) => m.enabled !== false),
       ),
     [userMods, saveIncludeDisabled],
   );
@@ -123,15 +136,23 @@ export function useModpacks(
   });
 
   const rows = useMemo(() => {
-    const list = Array.isArray(listQuery.data?.modpacks) ? listQuery.data!.modpacks!.slice() : [];
-    list.sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+    const list = Array.isArray(listQuery.data?.modpacks)
+      ? listQuery.data!.modpacks!.slice()
+      : [];
+    list.sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || '')),
+    );
     return list;
   }, [listQuery.data]);
 
   const activeName = String(listQuery.data?.active || '').trim();
   const activateUseSymlinks = listQuery.data?.activate_use_symlinks !== false;
-  const existingLower = useMemo(() => new Set(rows.map((r) => String(r.name || '').toLowerCase())), [rows]);
-  const saveFactorioLabel = formatModpackFactorioDisplay(gameVersion, false) || '—';
+  const existingLower = useMemo(
+    () => new Set(rows.map((r) => String(r.name || '').toLowerCase())),
+    [rows],
+  );
+  const saveFactorioLabel =
+    formatModpackFactorioDisplay(gameVersion, false) || '—';
 
   useEffect(() => {
     if (!rows.length) {
@@ -146,7 +167,9 @@ export function useModpacks(
   const detailsQuery = useQuery({
     queryKey: ['modpacks', 'details', selected],
     queryFn: async () => {
-      const j = await api<ModpackGetResponse>(`/api/modpacks/${encodeURIComponent(selected)}`);
+      const j = await api<ModpackGetResponse>(
+        `/api/modpacks/${encodeURIComponent(selected)}`,
+      );
       if (j?.ok === false) throw new Error(String(j.error || 'not_found'));
       return j.modpack ?? null;
     },
@@ -207,16 +230,20 @@ export function useModpacks(
     setSaveError('');
     try {
       setModpackMsg(t('mod_job_phase_preparing'), false);
-      const j = await api<{ ok?: boolean; error?: string; name?: string }>('/api/modpacks', {
-        method: 'POST',
-        body: JSON.stringify({
-          name,
-          description: saveDesc.trim(),
-          include_settings: saveIncludeSettings,
-          include_disabled: saveIncludeDisabled,
-        }),
-      });
-      if (!j || j.ok === false) throw new Error(String(j?.error || 'save_failed'));
+      const j = await api<{ ok?: boolean; error?: string; name?: string }>(
+        '/api/modpacks',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            description: saveDesc.trim(),
+            include_settings: saveIncludeSettings,
+            include_disabled: saveIncludeDisabled,
+          }),
+        },
+      );
+      if (!j || j.ok === false)
+        throw new Error(String(j?.error || 'save_failed'));
       const finalName = String(j.name || name);
       setSelected(finalName);
       closeSaveDialog();
@@ -285,7 +312,10 @@ export function useModpacks(
         parsed = JSON.parse(text);
       } catch (e) {
         setModpackMsg(
-          t('modpack_import_invalid_format', e instanceof Error ? e.message : String(e)),
+          t(
+            'modpack_import_invalid_format',
+            e instanceof Error ? e.message : String(e),
+          ),
           true,
         );
         return;
@@ -293,7 +323,12 @@ export function useModpacks(
       const v = modpackValidateFccFile(parsed);
       if (!v.ok) {
         setModpackMsg(
-          t(v.reason === 'wrong kind' ? 'fcc_import_wrong_kind_map_preset' : 'modpack_import_invalid_format', v.reason || ''),
+          t(
+            v.reason === 'wrong kind'
+              ? 'fcc_import_wrong_kind_map_preset'
+              : 'modpack_import_invalid_format',
+            v.reason || '',
+          ),
           true,
         );
         return;
@@ -312,9 +347,14 @@ export function useModpacks(
         setModpackMsg(t('modpack_import_no_mods'), true);
         return;
       }
-      const hasSettings = typeof payload.mod_settings_b64 === 'string' && payload.mod_settings_b64.length > 0;
+      const hasSettings =
+        typeof payload.mod_settings_b64 === 'string' &&
+        payload.mod_settings_b64.length > 0;
       const factorioLabel =
-        formatModpackFactorioDisplay(payload.factorio_version, modpackPayloadImpliesSpaceAge(payload)) || '—';
+        formatModpackFactorioDisplay(
+          payload.factorio_version,
+          modpackPayloadImpliesSpaceAge(payload),
+        ) || '—';
       const nameInFile = String(payload.name || '').trim();
       setImportState({
         file: f,
@@ -324,7 +364,9 @@ export function useModpacks(
         factorioLabel,
         existingLower: new Set(existingLower),
       });
-      setImportTargetName(nameInFile || modpackSuggestName('imported', existingLower));
+      setImportTargetName(
+        nameInFile || modpackSuggestName('imported', existingLower),
+      );
       setImportApplySettings(hasSettings);
       setImportError('');
       setImportOpen(true);
@@ -349,7 +391,7 @@ export function useModpacks(
       return;
     }
     const applySettings = importApplySettings && st.hasSettings;
-    const title = t('upload_progress_title_modpack') || 'Импорт модпака';
+    const title = t('upload_progress_title_modpack');
 
     setImportSubmitting(true);
     setImportError('');
@@ -362,17 +404,20 @@ export function useModpacks(
         name?: string;
         user_mods_count?: number;
         has_local_zips?: boolean;
-      }>(
-        title,
-        [st.file],
-        async (file, signal, onProgress) => {
-          const fd = new FormData();
-          fd.append('file', file, file.name || (st.isZip ? 'modpack.zip' : 'modpack.fcc'));
-          fd.append('name', name);
-          if (applySettings) fd.append('apply_settings', '1');
-          return await uploadWithProgress('/api/modpacks/import-upload', fd, { signal, onProgress });
-        },
-      );
+      }>(title, [st.file], async (file, signal, onProgress) => {
+        const fd = new FormData();
+        fd.append(
+          'file',
+          file,
+          file.name || (st.isZip ? 'modpack.zip' : 'modpack.fcc'),
+        );
+        fd.append('name', name);
+        if (applySettings) fd.append('apply_settings', '1');
+        return await uploadWithProgress('/api/modpacks/import-upload', fd, {
+          signal,
+          onProgress,
+        });
+      });
 
       if (batchRes.cancelled || !batchRes.results.length) {
         return;
@@ -384,7 +429,9 @@ export function useModpacks(
 
       const j = batchRes.results[0];
       const finalName = String(j?.name || name);
-      const modsToDownload = Number(j?.user_mods_count || st.userMods?.length || 0);
+      const modsToDownload = Number(
+        j?.user_mods_count || st.userMods?.length || 0,
+      );
       setSelected(finalName);
       await reload();
 
@@ -403,17 +450,25 @@ export function useModpacks(
       const plan = await api<{ dependencies?: string[] }>(
         `/api/modpacks/${encodeURIComponent(finalName)}/import-download-plan`,
       );
-      const extraDeps = Array.isArray(plan?.dependencies) ? plan.dependencies : [];
+      const extraDeps = Array.isArray(plan?.dependencies)
+        ? plan.dependencies
+        : [];
       if (extraDeps.length) {
         const appended = await api<{ ok?: boolean; error?: string }>(
           `/api/modpacks/${encodeURIComponent(finalName)}/import-download-append-deps`,
           { method: 'POST', body: JSON.stringify({}) },
         );
-        if (!appended?.ok) throw new Error(String(appended?.error || 'modpack_import_deps_append_failed'));
+        if (!appended?.ok)
+          throw new Error(
+            String(appended?.error || 'modpack_import_deps_append_failed'),
+          );
       }
-      await modJob.start(`/api/modpacks/${encodeURIComponent(finalName)}/import-download`, {
-        remove_old_zips: removeOldZips,
-      });
+      await modJob.start(
+        `/api/modpacks/${encodeURIComponent(finalName)}/import-download`,
+        {
+          remove_old_zips: removeOldZips,
+        },
+      );
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
       const text = localizeModpackError(raw, t);
@@ -461,8 +516,8 @@ export function useModpacks(
     const defaultFilename = `${name}.${format}`;
     const title =
       format === 'zip'
-        ? t('modpack_export_progress_zip') || 'Экспорт архива модпака'
-        : t('modpack_export_progress_fcc') || 'Экспорт манифеста модпака';
+        ? t('modpack_export_progress_zip')
+        : t('modpack_export_progress_fcc');
 
     try {
       const res = await startDownload(
@@ -491,7 +546,10 @@ export function useModpacks(
         setModpackMsg(t('modpack_export_done_msg', res.filename), false);
       }
     } catch (e) {
-      setModpackMsg(localizeModpackError(e instanceof Error ? e.message : String(e), t), true);
+      setModpackMsg(
+        localizeModpackError(e instanceof Error ? e.message : String(e), t),
+        true,
+      );
     }
   }, [
     closeExportDialog,
@@ -518,7 +576,9 @@ export function useModpacks(
       setSelected(trimmed);
       setActivateName(trimmed);
       const row = rows.find((r) => r.name === trimmed);
-      setActivateModCount(row?.mods_count != null ? String(row.mods_count) : '?');
+      setActivateModCount(
+        row?.mods_count != null ? String(row.mods_count) : '?',
+      );
       setActivateBackup(modsCount > 0);
       setActivateOpen(true);
     },
@@ -550,21 +610,30 @@ export function useModpacks(
         `/api/modpacks/${encodeURIComponent(name)}/activate`,
         {
           method: 'POST',
-          body: JSON.stringify({ create_backup: activateBackup && modsCount > 0 }),
+          body: JSON.stringify({
+            create_backup: activateBackup && modsCount > 0,
+          }),
         },
       );
-      if (!j || j.ok === false) throw new Error((j && j.error) || 'activate_failed');
+      if (!j || j.ok === false)
+        throw new Error((j && j.error) || 'activate_failed');
       closeActivateDialog();
       const backup = String(j.backup || '').trim();
       if (backup) {
-        setModpackMsg(t('modpack_activate_done_with_backup', name, backup), false);
+        setModpackMsg(
+          t('modpack_activate_done_with_backup', name, backup),
+          false,
+        );
       } else {
         setModpackMsg(t('modpack_activate_done', name), false);
       }
       await reload();
       await qc.invalidateQueries({ queryKey: ['mods'] });
     } catch (e) {
-      setModpackMsg(localizeModpackError(e instanceof Error ? e.message : String(e), t), true);
+      setModpackMsg(
+        localizeModpackError(e instanceof Error ? e.message : String(e), t),
+        true,
+      );
     } finally {
       setActivateSubmitting(false);
     }
@@ -633,7 +702,8 @@ export function useModpacks(
           body: JSON.stringify({ new: nextName }),
         },
       );
-      if (!j || j.ok === false) throw new Error(String(j?.error || 'rename_failed'));
+      if (!j || j.ok === false)
+        throw new Error(String(j?.error || 'rename_failed'));
       const finalName = String(j.name || nextName);
       if (selected === oldName) setSelected(finalName);
       closeRenameDialog();
@@ -672,12 +742,16 @@ export function useModpacks(
               `/api/modpacks/${encodeURIComponent(name)}`,
               { method: 'DELETE' },
             );
-            if (j?.ok === false) throw new Error(String(j.error || 'delete_failed'));
+            if (j?.ok === false)
+              throw new Error(String(j.error || 'delete_failed'));
             setModpackMsg(t('updated_successfully'), false);
             await reload();
           } catch (e) {
             const raw = e instanceof Error ? e.message : String(e);
-            setModpackMsg(t('modpack_delete_failed', localizeModpackError(raw, t)), true);
+            setModpackMsg(
+              t('modpack_delete_failed', localizeModpackError(raw, t)),
+              true,
+            );
           }
         },
       });
@@ -710,7 +784,12 @@ export function useModpacks(
 
   const formatFactorio = useCallback((p: ModpackRow) => {
     let fv = String(p.factorio_version_label || '').trim();
-    if (!fv) fv = formatModpackFactorioDisplay(p.factorio_version, p.requires_space_age) || '—';
+    if (!fv)
+      fv =
+        formatModpackFactorioDisplay(
+          p.factorio_version,
+          p.requires_space_age,
+        ) || '—';
     return fv;
   }, []);
 
@@ -724,7 +803,8 @@ export function useModpacks(
     detailsLoading:
       !!selected &&
       enabled &&
-      (detailsQuery.isPending || (detailsQuery.isFetching && detailsQuery.data === undefined)),
+      (detailsQuery.isPending ||
+        (detailsQuery.isFetching && detailsQuery.data === undefined)),
     loading: listQuery.isLoading,
     serverBusy,
     reload,

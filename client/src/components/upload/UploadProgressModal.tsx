@@ -62,7 +62,7 @@ export function UploadProgressModal() {
         role="region"
         aria-live="polite"
         onClick={maximize}
-        title={t('upload_progress_maximize_tip') || 'Click to expand'}
+        title={t('upload_progress_maximize_tip')}
       >
         <div className="upload-floating-widget__head">
           <div className="upload-floating-widget__info">
@@ -77,7 +77,11 @@ export function UploadProgressModal() {
               }
               style={{ width: 22, height: 22 }}
             >
-              {operationKind === 'download' ? <IconDownload size={14} /> : <IconUpload size={14} />}
+              {operationKind === 'download' ? (
+                <IconDownload size={14} />
+              ) : (
+                <IconUpload size={14} />
+              )}
             </span>
             <span className="upload-floating-widget__name">
               {currentFile?.name || modalTitle}
@@ -94,11 +98,11 @@ export function UploadProgressModal() {
             }
           >
             {isCurrentError
-              ? t('error_title') || 'Ошибка'
+              ? t('error_title')
               : isServerProcessing
                 ? operationKind === 'download'
-                  ? t('download_progress_preparing_badge') || 'Подготовка'
-                  : t('upload_progress_processing_badge') || 'Обработка'
+                  ? t('download_progress_preparing_badge')
+                  : t('upload_progress_processing_badge')
                 : isMulti
                   ? `${overallPercent}%`
                   : `${currentPercent}%`}
@@ -111,7 +115,7 @@ export function UploadProgressModal() {
               type="button"
               className="upload-modal__head-btn"
               onClick={maximize}
-              title={t('upload_progress_maximize_tip') || 'Expand'}
+              title={t('upload_progress_maximize_tip')}
               aria-label="Expand"
             >
               <IconMaximize size={14} />
@@ -121,7 +125,7 @@ export function UploadProgressModal() {
                 type="button"
                 className="upload-modal__head-btn"
                 onClick={cancelUpload}
-                title={t('upload_progress_cancel_btn') || 'Cancel'}
+                title={t('upload_progress_cancel_btn')}
                 aria-label="Cancel"
               >
                 <IconX size={14} />
@@ -164,18 +168,19 @@ export function UploadProgressModal() {
         <div className="upload-floating-widget__meta">
           <span>
             {isCurrentError
-              ? currentErrorText || t('mod_upload_failed') || 'Ошибка загрузки'
+              ? currentErrorText || t('upload_progress_failed')
               : isServerProcessing
                 ? operationKind === 'download'
-                  ? t('download_progress_preparing') || 'Подготовка файла…'
-                  : t('upload_progress_processing') || 'Processing…'
+                  ? t('download_progress_preparing')
+                  : t('upload_progress_processing')
                 : isMulti
                   ? `${currentIndex + 1}/${files.length} • ${formatBytes(overallLoaded)}/${formatBytes(overallTotal)}`
                   : `${formatBytes(currentLoaded)} / ${formatBytes(currentTotal)}`}
           </span>
-          {!isCurrentError && !isServerProcessing && isUploading && currentSpeed > 0 && (
-            <span>{formatSpeed(currentSpeed)}</span>
-          )}
+          {!isCurrentError &&
+            !isServerProcessing &&
+            isUploading &&
+            currentSpeed > 0 && <span>{formatSpeed(currentSpeed)}</span>}
         </div>
       </div>
     );
@@ -208,7 +213,11 @@ export function UploadProgressModal() {
                   : '')
               }
             >
-              {operationKind === 'download' ? <IconDownload size={17} /> : <IconUpload size={17} />}
+              {operationKind === 'download' ? (
+                <IconDownload size={17} />
+              ) : (
+                <IconUpload size={17} />
+              )}
             </span>
             <span className="upload-modal__title" id="uploadModalTitle">
               {modalTitle}
@@ -219,7 +228,7 @@ export function UploadProgressModal() {
               type="button"
               className="upload-modal__head-btn"
               onClick={minimize}
-              title={t('upload_progress_minimize_btn') || 'Minimize'}
+              title={t('upload_progress_minimize_btn')}
               aria-label="Minimize"
             >
               <IconMinus size={16} />
@@ -229,7 +238,7 @@ export function UploadProgressModal() {
                 type="button"
                 className="upload-modal__head-btn"
                 onClick={cancelUpload}
-                title={t('upload_progress_cancel_btn') || 'Cancel'}
+                title={t('upload_progress_cancel_btn')}
                 aria-label="Cancel"
               >
                 <IconX size={16} />
@@ -297,11 +306,11 @@ export function UploadProgressModal() {
                 }
               >
                 {isCurrentError
-                  ? t('error_title') || 'Ошибка'
+                  ? t('error_title')
                   : isServerProcessing
                     ? operationKind === 'download'
-                      ? t('download_progress_preparing_badge') || 'Подготовка'
-                      : t('upload_progress_processing_badge') || 'Обработка'
+                      ? t('download_progress_preparing_badge')
+                      : t('upload_progress_processing_badge')
                     : `${currentPercent}%`}
               </span>
             </div>
@@ -321,7 +330,10 @@ export function UploadProgressModal() {
                           : '')
                 }
                 style={{
-                  width: isCurrentError || isServerProcessing ? '100%' : `${currentPercent}%`,
+                  width:
+                    isCurrentError || isServerProcessing
+                      ? '100%'
+                      : `${currentPercent}%`,
                 }}
               />
             </div>
@@ -331,14 +343,16 @@ export function UploadProgressModal() {
                 {isCurrentError ? (
                   <span className="upload-modal__error-desc">
                     <IconAlertTriangle size={15} style={{ flexShrink: 0 }} />
-                    <span>{currentErrorText || t('mod_upload_failed') || 'Ошибка загрузки'}</span>
+                    <span>
+                      {currentErrorText || t('upload_progress_failed')}
+                    </span>
                   </span>
                 ) : isServerProcessing ? (
                   <span className="upload-modal__processing-indicator">
                     <span className="spinner spinner--sm" />
                     {operationKind === 'download'
-                      ? t('download_progress_preparing') || 'Подготовка файла…'
-                      : t('upload_progress_processing') || 'Processing on server…'}
+                      ? t('download_progress_preparing')
+                      : t('upload_progress_processing')}
                   </span>
                 ) : (
                   <span>
@@ -382,7 +396,10 @@ export function UploadProgressModal() {
                       'upload-modal__queue-item' + (isCur ? ' is-current' : '')
                     }
                   >
-                    <span className="upload-modal__queue-name" title={item.name}>
+                    <span
+                      className="upload-modal__queue-name"
+                      title={item.name}
+                    >
                       {item.name} ({formatBytes(item.size)})
                       {item.status === 'error' && item.error && (
                         <span className="upload-modal__queue-error">
@@ -396,7 +413,7 @@ export function UploadProgressModal() {
                       {item.status === 'done' && (
                         <>
                           <IconCheck size={14} />
-                          {t('done') || 'Done'}
+                          {t('upload_progress_status_done')}
                         </>
                       )}
                       {item.status === 'uploading' && (
@@ -408,19 +425,19 @@ export function UploadProgressModal() {
                       {item.status === 'processing' && (
                         <>
                           <span className="spinner spinner--sm" />
-                          {t('processing') || 'Processing…'}
+                          {t('upload_progress_status_processing')}
                         </>
                       )}
                       {item.status === 'pending' && (
                         <>
                           <IconClock size={14} />
-                          {t('pending') || 'Queued'}
+                          {t('upload_progress_status_queued')}
                         </>
                       )}
                       {item.status === 'error' && (
                         <>
                           <IconAlertTriangle size={14} />
-                          {t('error_title') || 'Error'}
+                          {t('error_title')}
                         </>
                       )}
                     </span>
@@ -437,7 +454,7 @@ export function UploadProgressModal() {
             className="btn btn--secondary btn--compact"
             onClick={minimize}
           >
-            {t('upload_progress_minimize_btn') || 'Minimize'}
+            {t('upload_progress_minimize_btn')}
           </button>
           {isUploading ? (
             <button
@@ -445,7 +462,7 @@ export function UploadProgressModal() {
               className="btn btn--danger btn--compact"
               onClick={cancelUpload}
             >
-              {t('upload_progress_cancel_btn') || 'Cancel'}
+              {t('upload_progress_cancel_btn')}
             </button>
           ) : (
             <button

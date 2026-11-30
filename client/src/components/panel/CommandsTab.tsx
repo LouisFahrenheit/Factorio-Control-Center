@@ -185,8 +185,8 @@ export function CommandsTab({ commands, commandEditor, t }: CommandsTabProps) {
               <RefreshButton
                 className="btn btn--toolbar-icon"
                 id="btnCmdRefresh"
-                title={t('update_list_btn') || t('saves_manager_refresh')}
-                aria-label={t('update_list_btn') || t('saves_manager_refresh')}
+                title={t('update_list_btn')}
+                aria-label={t('update_list_btn')}
                 onClick={() => {
                   commands.setSearch('');
                   void commands.reload();

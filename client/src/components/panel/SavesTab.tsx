@@ -226,7 +226,7 @@ export function SavesTab({ saves, t }: SavesTabProps) {
         <div className="fcc-drop-overlay">
           <IconUpload size={36} className="fcc-drop-overlay__icon" />
           <span className="fcc-drop-overlay__text">
-            {t('upload_drop_zone_hint') || 'Перетащите файлы сюда для загрузки'}
+            {t('upload_drop_zone_hint')}
           </span>
         </div>
       )}
@@ -381,19 +381,13 @@ export function SavesTab({ saves, t }: SavesTabProps) {
                             {s.is_running_active && (
                               <span
                                 className="instance-run-dot instance-run-dot--on"
-                                title={
-                                  t('saves_manager_active_save_running') ||
-                                  'Активное сохранение (сервер запущен)'
-                                }
+                                title={t('saves_manager_active_save_running')}
                               />
                             )}
                             {s.is_launch && (
                               <span
                                 className="save-launch-icon"
-                                title={
-                                  t('saves_manager_launch_save') ||
-                                  'Выбрано для запуска сервера'
-                                }
+                                title={t('saves_manager_launch_save')}
                               >
                                 <AppIcon name="start_save" size={14} />
                               </span>

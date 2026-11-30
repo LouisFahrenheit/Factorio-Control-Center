@@ -111,7 +111,7 @@ export function InstanceServersBar({
           className="input access-users-bar__select"
           value={statusFilter}
           onChange={(e) => onStatusFilterChange(e.target.value)}
-          aria-label={t('instances_filter_status_label') || 'Фильтр по статусу'}
+          aria-label={t('instances_filter_status_label')}
         >
           <option value="all">{t('instances_filter_all_status')}</option>
           <option value="running">{t('instances_status_running')}</option>

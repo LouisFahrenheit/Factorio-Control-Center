@@ -189,39 +189,39 @@ export function MaintenanceTaskTable({
               {visibleColumns.map((key) => {
                 const width = `${(COLUMN_WEIGHT[key] / totalWeight) * 100}%`;
                 switch (key) {
-                    case 'status':
-                      return (
-                        <th
-                          key={key}
-                          style={{ width }}
-                          className={`access-sort-th ${sortCol === 'status' ? 'access-sort-th--active' : ''} ${sortCol === 'status' && sortAsc ? 'access-sort-th--asc' : ''}`}
-                          onClick={() => handleSort('status')}
-                        >
-                          {t('maintenance_col_status')}
-                        </th>
-                      );
-                    case 'next_fire':
-                      return (
-                        <th
-                          key={key}
-                          style={{ width }}
-                          className={`access-sort-th ${sortCol === 'next_fire' ? 'access-sort-th--active' : ''} ${sortCol === 'next_fire' && sortAsc ? 'access-sort-th--asc' : ''}`}
-                          onClick={() => handleSort('next_fire')}
-                        >
-                          {t('maintenance_col_next_fire')}
-                        </th>
-                      );
-                    case 'servers':
-                      return (
-                        <th
-                          key={key}
-                          style={{ width }}
-                          className={`access-sort-th ${sortCol === 'servers' ? 'access-sort-th--active' : ''} ${sortCol === 'servers' && sortAsc ? 'access-sort-th--asc' : ''}`}
-                          onClick={() => handleSort('servers')}
-                        >
-                          {t('maintenance_col_servers')}
-                        </th>
-                      );
+                  case 'status':
+                    return (
+                      <th
+                        key={key}
+                        style={{ width }}
+                        className={`access-sort-th ${sortCol === 'status' ? 'access-sort-th--active' : ''} ${sortCol === 'status' && sortAsc ? 'access-sort-th--asc' : ''}`}
+                        onClick={() => handleSort('status')}
+                      >
+                        {t('maintenance_col_status')}
+                      </th>
+                    );
+                  case 'next_fire':
+                    return (
+                      <th
+                        key={key}
+                        style={{ width }}
+                        className={`access-sort-th ${sortCol === 'next_fire' ? 'access-sort-th--active' : ''} ${sortCol === 'next_fire' && sortAsc ? 'access-sort-th--asc' : ''}`}
+                        onClick={() => handleSort('next_fire')}
+                      >
+                        {t('maintenance_col_next_fire')}
+                      </th>
+                    );
+                  case 'servers':
+                    return (
+                      <th
+                        key={key}
+                        style={{ width }}
+                        className={`access-sort-th ${sortCol === 'servers' ? 'access-sort-th--active' : ''} ${sortCol === 'servers' && sortAsc ? 'access-sort-th--asc' : ''}`}
+                        onClick={() => handleSort('servers')}
+                      >
+                        {t('maintenance_col_servers')}
+                      </th>
+                    );
                   case 'actions':
                     return (
                       <th key={key} style={{ width }}>
@@ -334,7 +334,10 @@ export function MaintenanceTaskTable({
                         );
                       case 'next_fire':
                         return (
-                          <td key={key} className="maintenance-table__col-next-fire">
+                          <td
+                            key={key}
+                            className="maintenance-table__col-next-fire"
+                          >
                             <span className="maintenance-table-next-fire-cell">
                               {task.manual_only
                                 ? t('maintenance_card_next_manual')
@@ -344,7 +347,10 @@ export function MaintenanceTaskTable({
                         );
                       case 'servers':
                         return (
-                          <td key={key} className="maintenance-table__col-servers">
+                          <td
+                            key={key}
+                            className="maintenance-table__col-servers"
+                          >
                             <AccessSummaryList
                               items={
                                 isAllServers
@@ -366,11 +372,18 @@ export function MaintenanceTaskTable({
                         );
                       case 'actions':
                         return (
-                          <td key={key} className="maintenance-table__col-options">
+                          <td
+                            key={key}
+                            className="maintenance-table__col-options"
+                          >
                             <AccessSummaryList
                               items={[
-                                ...(isServer ? [t('maintenance_card_tag_server')] : []),
-                                ...(isMods ? [t('maintenance_card_tag_mods')] : []),
+                                ...(isServer
+                                  ? [t('maintenance_card_tag_server')]
+                                  : []),
+                                ...(isMods
+                                  ? [t('maintenance_card_tag_mods')]
+                                  : []),
                                 ...(isMaint
                                   ? [t('maintenance_card_tag_maintenance')]
                                   : []),
@@ -409,7 +422,7 @@ export function MaintenanceTaskTable({
 
             <div className="access-users-page-size-picker">
               <span className="access-users-page-size-label">
-                {t('page_size_label') || 'На странице:'}
+                {t('page_size_label')}
               </span>
               {[10, 15, 20, 50].map((sz) => (
                 <button
@@ -433,7 +446,7 @@ export function MaintenanceTaskTable({
                 className="access-users-page-btn"
                 disabled={safePage <= 1}
                 onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                title={t('previous') || 'Previous'}
+                title={t('pagination_prev')}
               >
                 <IconChevronLeft size={16} />
               </button>
@@ -458,7 +471,7 @@ export function MaintenanceTaskTable({
                 onClick={() =>
                   setCurrentPage((p) => Math.min(totalPages, p + 1))
                 }
-                title={t('next') || 'Next'}
+                title={t('pagination_next')}
               >
                 <IconChevronRight size={16} />
               </button>

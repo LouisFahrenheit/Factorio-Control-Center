@@ -87,14 +87,8 @@ export function SettingsPasswordField({
             <button
               type="button"
               className="settings-input-action-btn settings-input-dice-btn"
-              title={
-                t('server_settings_generate_password_title') ||
-                'Generate random password'
-              }
-              aria-label={
-                t('server_settings_generate_password_title') ||
-                'Generate random password'
-              }
+              title={t('server_settings_generate_password_title')}
+              aria-label={t('server_settings_generate_password_title')}
               disabled={disabled}
               onClick={handleGenerate}
             >

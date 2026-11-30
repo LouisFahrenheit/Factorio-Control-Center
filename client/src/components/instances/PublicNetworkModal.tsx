@@ -64,10 +64,7 @@ export function PublicNetworkModal({
         settings.setPublicHost(host.trim()),
         settings.setPublicPageAllowModDownloads(allowModDownloads),
       ]);
-      notifyOk(
-        t('public_page_network_title') || 'Сеть',
-        t('updated_successfully') || 'Настройки сохранены',
-      );
+      notifyOk(t('public_page_network_title'), t('updated_successfully'));
       onClose();
     } catch {
       setIsSaving(false);
@@ -92,11 +89,10 @@ export function PublicNetworkModal({
           </div>
           <div className="public-settings-modal__title-wrap">
             <span id="publicNetworkModalTitle" className="fu-modal__title-text">
-              {t('public_page_network_title') || 'Сеть'}
+              {t('public_page_network_title')}
             </span>
             <span className="public-settings-modal__subtitle">
-              {t('public_page_network_subtitle') ||
-                'Маршрут страницы, адрес подключения и скачивание модов'}
+              {t('public_page_network_subtitle')}
             </span>
           </div>
         </div>
@@ -113,7 +109,7 @@ export function PublicNetworkModal({
                   size={15}
                   className="public-settings-modal__label-icon"
                 />
-                {t('public_page_route') || 'Маршрут публичной страницы'}
+                {t('public_page_route')}
               </label>
               <input
                 id="txtPublicModalRoute"
@@ -128,10 +124,7 @@ export function PublicNetworkModal({
                   size={14}
                   className="public-settings-modal__field-hint-icon"
                 />
-                <span>
-                  {t('public_page_route_hint') ||
-                    'Относительный путь, по которому будет доступна страница (например: /servers или /public)'}
-                </span>
+                <span>{t('public_page_route_hint')}</span>
               </span>
             </div>
 
@@ -145,8 +138,7 @@ export function PublicNetworkModal({
                   size={15}
                   className="public-settings-modal__label-icon"
                 />
-                {t('default_connection_address') ||
-                  'Общий IP-адрес для подключения'}
+                {t('default_connection_address')}
               </label>
               <input
                 id="txtPublicModalHost"
@@ -154,17 +146,14 @@ export function PublicNetworkModal({
                 className="input public-settings-modal__input"
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
-                placeholder={t('auto') || 'auto'}
+                placeholder={t('public_network_auto_placeholder')}
               />
               <span className="public-settings-modal__field-hint">
                 <IconInfoCircle
                   size={14}
                   className="public-settings-modal__field-hint-icon"
                 />
-                <span>
-                  {t('default_connection_address_desc') ||
-                    'Будет использоваться, если локальный IP-адрес сервера 0.0.0.0. Оставьте пустым, чтобы подставлялся адрес, по которому открыта текущая страница.'}
-                </span>
+                <span>{t('default_connection_address_desc')}</span>
               </span>
             </div>
 
@@ -178,15 +167,12 @@ export function PublicNetworkModal({
                 </div>
                 <div className="public-settings-modal__toggle-info">
                   <span className="public-settings-modal__toggle-title">
-                    {t('public_page_allow_mod_downloads') ||
-                      'Разрешить скачивание модов'}
+                    {t('public_page_allow_mod_downloads')}
                   </span>
                   <span className="public-settings-modal__toggle-hint">
                     {allowModDownloads
-                      ? t('public_page_mod_downloads_enabled_hint') ||
-                        'Посетители могут скачивать сборки модов серверов'
-                      : t('public_page_mod_downloads_disabled_hint') ||
-                        'Прямое скачивание модов с публичной страницы отключено'}
+                      ? t('public_page_mod_downloads_enabled_hint')
+                      : t('public_page_mod_downloads_disabled_hint')}
                   </span>
                 </div>
               </div>
@@ -209,12 +195,12 @@ export function PublicNetworkModal({
               {isSaving ? (
                 <>
                   <IconLoader2 size={16} className="btn-spinner" />
-                  <span>{t('saving') || 'Сохранение...'}</span>
+                  <span>{t('public_saving')}</span>
                 </>
               ) : (
                 <>
                   <IconDeviceFloppy size={16} />
-                  <span>{t('save_btn') || 'Сохранить'}</span>
+                  <span>{t('save_btn')}</span>
                 </>
               )}
             </button>

@@ -457,7 +457,7 @@ export function InstanceScreen({
             >
               <span className="sub-tabs__tab-inner">
                 <AppIcon name="public_page" size={18} />
-                {t('instances_tab_public') || 'Public Page'}
+                {t('instances_tab_public')}
               </span>
             </button>
           )}
