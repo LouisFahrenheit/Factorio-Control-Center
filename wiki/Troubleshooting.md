@@ -8,7 +8,7 @@
   <img src="https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/docs/images/troubleshooting_banner.svg" alt="FCC Troubleshooting">
 </p>
 
-This section is updated with solutions to common issues as they arise. If you encounter a problem not covered here, feel free to open an [Issue](https://github.com/LouisFahrenheit/Factorio-Control-Center/issues).
+This section is updated with solutions to common issues as they arise. If you encounter a problem not covered here, open an [Issue](https://github.com/LouisFahrenheit/Factorio-Control-Center/issues).
 
 ---
 

@@ -25,11 +25,11 @@ Instructions for local development, running tests, and building release packages
 
 ## Project Structure
 
-- `src/` — Backend (NestJS, TypeORM, SQLite, WebSockets)
-- `client/` — Frontend (React, Vite)
-- `locale/` — Localization files (`server_lang_*.json`, `server_commands_*.json`)
-- `scripts/` — Packaging and systemd service scripts
-- `wiki/` — Documentation source files for GitHub Wiki
+- `src/` - Backend (NestJS, TypeORM, SQLite, WebSockets)
+- `client/` - Frontend (React, Vite)
+- `locale/` - Localization files (`server_lang_*.json`, `server_commands_*.json`)
+- `scripts/` - Packaging and systemd service scripts
+- `wiki/` - Documentation source files for GitHub Wiki
 
 ---
 
@@ -66,7 +66,7 @@ The launcher can install dependencies, start dev servers, run tests, and pack re
 
 ## API Documentation (Swagger)
 
-FCC has a built-in interactive Swagger UI.
+FCC has a built-in Swagger UI.
 
 1. Add to your `.env` file:
    ```env

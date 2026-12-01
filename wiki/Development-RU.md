@@ -25,17 +25,17 @@
 
 ## Структура проекта
 
-- `src/` — бэкенд (NestJS, TypeORM, SQLite, WebSockets)
-- `client/` — фронтенд (React, Vite)
-- `locale/` — файлы локализации (`server_lang_*.json`, `server_commands_*.json`)
-- `scripts/` — скрипты сборки релизов и установки служб
-- `wiki/` — исходники документации для GitHub Wiki
+- `src/` - бэкенд (NestJS, TypeORM, SQLite, WebSockets)
+- `client/` - фронтенд (React, Vite)
+- `locale/` - файлы локализации (`server_lang_*.json`, `server_commands_*.json`)
+- `scripts/` - скрипты сборки релизов и установки служб
+- `wiki/` - исходники документации для GitHub Wiki
 
 ---
 
 ## Запуск для разработки
 
-Самый простой способ — интерактивное меню разработки:
+Самый простой способ - интерактивное меню разработки:
 
 - **Windows:** запустите **`StartDEV.bat`**
 - **Linux:** запустите **`./StartDEV.sh`**
@@ -66,7 +66,7 @@
 
 ## Документация API (Swagger)
 
-У панели есть встроенный интерактивный Swagger UI.
+У панели есть встроенный Swagger UI.
 
 1. В файле `.env` укажите:
    ```env

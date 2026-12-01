@@ -4,10 +4,14 @@
 
 # Contributing Translations to the Wiki
 
-This repository supports multilingual documentation in the GitHub Wiki. Anyone can add new language translations, add new pages, or update existing ones. Thank you for your contribution to the project!
+<p align="center">
+  <img src="https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/docs/images/translating_wiki_banner.svg" alt="FCC Translating the Wiki">
+</p>
+
+This repository supports multilingual documentation in the GitHub Wiki. You can add translations for new languages, add new pages, or update existing ones.
 
 > [!NOTE]
-> Looking to translate the web panel interface itself? See [Translating the App UI](Translating-App).
+> For panel interface translations, see [Translating the App UI](Translating-App).
 
 
 ---

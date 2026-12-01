@@ -82,18 +82,18 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/LouisFahrenheit/Factorio
 1. Запустите **`Start.bat`** от имени администратора.
 2. Выберите пункт меню **`3. Install service`**.
 3. Управление службой выполняется прямо в меню **`Start.bat`**:
-   - **`5. Start service`** — запуск службы;
-   - **`6. Stop service`** — остановка службы;
-   - **`4. Remove service`** — удаление службы.
+   - **`5. Start service`** - запуск службы;
+   - **`6. Stop service`** - остановка службы;
+   - **`4. Remove service`** - удаление службы.
 
 ### Служба Linux systemd
 1. Запустите `./Start.sh` и выберите **`3. Install service`**.
    - При запуске от `root`: служба регистрируется как общесистемная в `/etc/systemd/system/factorio-control-center.service`.
    - При запуске от обычного пользователя: служба регистрируется как пользовательская в `~/.config/systemd/user/factorio-control-center.service`.
 2. Управление службой доступно через меню **`Start.sh`**:
-   - **`5. Start service`** — запуск службы;
-   - **`6. Stop service`** — остановка службы;
-   - **`4. Remove service`** — удаление службы.
+   - **`5. Start service`** - запуск службы;
+   - **`6. Stop service`** - остановка службы;
+   - **`4. Remove service`** - удаление службы.
    Либо стандартными командами `systemctl`:
    - Для системной службы: `sudo systemctl [start|stop|restart|status] factorio-control-center`
    - Для пользовательской службы: `systemctl --user [start|stop|restart|status] factorio-control-center`

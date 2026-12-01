@@ -1,41 +1,82 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80" viewBox="0 0 200 80" role="img" aria-label="Download for Linux">
+<svg xmlns="http://www.w3.org/2000/svg" width="276" height="68" viewBox="0 0 276 68" role="img" aria-label="Download for Linux">
   <defs>
-    <clipPath id="left-cell-linux">
-      <rect width="72" height="80" rx="6"/>
+    <clipPath id="dll-shell">
+      <rect x="1" y="1" width="274" height="66" rx="10"/>
     </clipPath>
+    <clipPath id="dll-left">
+      <rect x="1" y="1" width="60" height="66" rx="10"/>
+    </clipPath>
+
+    <linearGradient id="dll-bg" x1="0%" y1="0%" x2="15%" y2="100%">
+      <stop offset="0%" stop-color="#222124"/>
+      <stop offset="52%" stop-color="#161618"/>
+      <stop offset="100%" stop-color="#1b1a1d"/>
+    </linearGradient>
+
+    <radialGradient id="dll-aura" cx="55%" cy="0%" r="65%" fx="55%" fy="0%">
+      <stop offset="0%" stop-color="#da8216" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#da8216" stop-opacity="0"/>
+    </radialGradient>
+
+    <linearGradient id="dll-rule" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#da8216" stop-opacity="0.34"/>
+      <stop offset="70%" stop-color="#da8216" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#da8216" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="dll-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="1.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
 
-  <!-- Button background -->
-  <rect width="200" height="80" rx="6" fill="#282828"/>
+  <g clip-path="url(#dll-shell)">
+    <rect x="1" y="1" width="274" height="66" fill="url(#dll-bg)"/>
+    <rect x="1" y="1" width="274" height="66" fill="url(#dll-aura)"/>
 
-  <!-- Left icon cell -->
-  <rect width="72" height="80" fill="#1e1e1e" clip-path="url(#left-cell-linux)"/>
+    <!-- Left icon cell -->
+    <rect x="1" y="1" width="68" height="66" fill="#111113" clip-path="url(#dll-left)"/>
+    <line x1="60.5" y1="1" x2="60.5" y2="67" stroke="#332f2b" stroke-width="1"/>
+    <line x1="10" y1="2" x2="266" y2="2" stroke="#ffffff" stroke-opacity="0.04" stroke-width="1"/>
 
-  <!-- Divider -->
-  <line x1="72.5" y1="0" x2="72.5" y2="80" stroke="#3e3e3e" stroke-width="1"/>
+    <!-- Download icon -->
+    <g transform="translate(31,34)" stroke="#da8216" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" filter="url(#dll-glow)">
+      <line x1="0" y1="-11" x2="0" y2="2"/>
+      <polyline points="-5.5,-3 0,3 5.5,-3"/>
+      <path d="M-9,7 L-9,11 L9,11 L9,7"/>
+    </g>
 
-  <!-- Download icon, centered at (36, 40) — IDENTICAL to Windows badge -->
-  <g transform="translate(36,40)" stroke="#e8a640" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <line x1="0" y1="-14" x2="0" y2="1"/>
-    <polyline points="-7,-5 0,3 7,-5"/>
-    <path d="M-10,9 L-10,14 L10,14 L10,9"/>
+    <!-- Mini top HUD header -->
+    <circle cx="76" cy="15.5" r="2.3" fill="#da8216"/>
+    <text x="85" y="19" font-family="Consolas,'JetBrains Mono','Cascadia Code','SFMono-Regular',Menlo,monospace" font-size="9" font-weight="700" letter-spacing="1.4" fill="#c99b63">STANDALONE // RELEASE</text>
+    <rect x="74" y="25" width="186" height="1" fill="url(#dll-rule)"/>
+
+    <!-- Terminal icon -->
+    <g stroke="#e6e2dc" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="74" y="36" width="20" height="18" rx="2.5"/>
+      <polyline points="78.5,42.5 82,45.5 78.5,48.5"/>
+      <line x1="85" y1="48.5" x2="89.5" y2="48.5"/>
+    </g>
+
+    <!-- OS Name -->
+    <text x="103" y="50.5" font-family="'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif" font-size="16" font-weight="700" letter-spacing="0.4" fill="#f3f1ed">Linux</text>
+
+    <!-- Archive badge -->
+    <rect x="190" y="34.5" width="68" height="21" rx="4" fill="#da8216" fill-opacity="0.12" stroke="#da8216" stroke-opacity="0.34" stroke-width="1"/>
+    <text x="224" y="48.5" text-anchor="middle" font-family="Consolas,'JetBrains Mono','Cascadia Code','SFMono-Regular',Menlo,monospace" font-size="9.5" font-weight="700" letter-spacing="0.6" fill="#f1be64">.TAR.GZ</text>
   </g>
 
-  <!-- Terminal icon, centered at (96, 40) -->
-  <!-- Window frame: 26x22px -->
-  <rect x="83" y="29" width="26" height="22" rx="2" fill="none" stroke="white" stroke-width="1.5"/>
-  <!-- Title bar separator -->
-  <line x1="83" y1="34.5" x2="109" y2="34.5" stroke="white" stroke-width="1"/>
-  <!-- Chevron prompt > -->
-  <polyline points="87,40 92,43.5 87,47" stroke="white" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-  <!-- Cursor _ -->
-  <line x1="94" y1="47" x2="100" y2="47" stroke="white" stroke-width="1.5" stroke-linecap="round"/>
+  <!-- Outer frame -->
+  <rect x="1" y="1" width="274" height="66" rx="10" fill="none" stroke="#473f36" stroke-width="1"/>
 
-  <!-- OS name -->
-  <text x="117" y="38" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="15" font-weight="700" fill="#cccccc">Linux</text>
-  <!-- File extension -->
-  <text x="117" y="54" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="11" fill="#666666">.tar.gz</text>
-
-  <!-- Outer frame — drawn LAST so it renders on top of the icon cell -->
-  <rect x="0.75" y="0.75" width="198.5" height="78.5" rx="5.5" fill="none" stroke="#555555" stroke-width="1.5"/>
+  <!-- Cyber corner brackets -->
+  <g stroke="#da8216" stroke-width="1.4" fill="none" stroke-linecap="square" filter="url(#dll-glow)">
+    <path d="M 5.5 12.5 L 5.5 5.5 L 12.5 5.5"/>
+    <path d="M 263.5 5.5 L 270.5 5.5 L 270.5 12.5"/>
+    <path d="M 5.5 55.5 L 5.5 62.5 L 12.5 62.5"/>
+    <path d="M 263.5 62.5 L 270.5 62.5 L 270.5 55.5"/>
+  </g>
 </svg>

@@ -1,17 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="600" height="120" viewBox="0 0 600 120" role="img" aria-label="FACTORIO CONTROL CENTER">
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="192" viewBox="0 0 760 192" role="img" aria-label="FACTORIO CONTROL CENTER">
+  <defs>
+    <!-- Signature FCC 24x24 technical grid -->
+    <pattern id="logo-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#96918a" stroke-width="1" stroke-opacity="0.28"/>
+    </pattern>
+
+    <!-- Radial mask fading grid smoothly to full transparency before edges -->
+    <radialGradient id="logo-grid-fade" cx="50%" cy="50%" r="50%" fx="50%" fy="50%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="46%" stop-color="#ffffff" stop-opacity="0.82"/>
+      <stop offset="74%" stop-color="#ffffff" stop-opacity="0.28"/>
+      <stop offset="92%" stop-color="#ffffff" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+
+    <mask id="logo-grid-mask">
+      <rect x="0" y="0" width="760" height="192" fill="url(#logo-grid-fade)"/>
+    </mask>
+
+    <!-- Subtle ambient amber glow behind logo dissolving to full transparency -->
+    <radialGradient id="logo-ambient-glow" cx="50%" cy="48%" r="45%" fx="50%" fy="48%">
+      <stop offset="0%" stop-color="#da8216" stop-opacity="0.11"/>
+      <stop offset="48%" stop-color="#da8216" stop-opacity="0.03"/>
+      <stop offset="100%" stop-color="#da8216" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Subtle radial amber aura + fading signature grid (no hard frame) -->
+  <rect x="0" y="0" width="760" height="192" fill="url(#logo-ambient-glow)"/>
+  <rect x="0" y="0" width="760" height="192" fill="url(#logo-grid)" mask="url(#logo-grid-mask)"/>
+
   <!-- FACTORIO 3D Shadow -->
-  <text x="304" y="74" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
-  <text x="303" y="73" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
-  <text x="302" y="72" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
-  <text x="301" y="71" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
-  
+  <text x="384" y="106" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
+  <text x="383" y="105" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
+  <text x="382" y="104" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
+  <text x="381" y="103" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#180e02" letter-spacing="12">FACTORIO</text>
+
   <!-- FACTORIO Main -->
-  <text x="300" y="70" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#da8216" letter-spacing="12">FACTORIO</text>
+  <text x="380" y="102" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="64" font-weight="900" fill="#da8216" letter-spacing="12">FACTORIO</text>
 
   <!-- CONTROL CENTER 3D Shadow -->
-  <text x="302" y="106" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="22" font-weight="700" fill="#180e02" letter-spacing="10">CONTROL CENTER</text>
-  <text x="301" y="105" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="22" font-weight="700" fill="#180e02" letter-spacing="10">CONTROL CENTER</text>
-  
+  <text x="382" y="138" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="22" font-weight="700" fill="#180e02" letter-spacing="10">CONTROL CENTER</text>
+  <text x="381" y="137" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="22" font-weight="700" fill="#180e02" letter-spacing="10">CONTROL CENTER</text>
+
   <!-- CONTROL CENTER Main -->
-  <text x="300" y="104" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="22" font-weight="700" fill="#e0ddd8" letter-spacing="10">CONTROL CENTER</text>
+  <text x="380" y="136" text-anchor="middle" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="22" font-weight="700" fill="#e0ddd8" letter-spacing="10">CONTROL CENTER</text>
 </svg>

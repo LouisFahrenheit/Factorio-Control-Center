@@ -8,7 +8,7 @@
   <img src="https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/docs/images/configuration_banner.svg" alt="FCC Configuration">
 </p>
 
-Справочник настроек Factorio Control Center (FCC): переменные окружения, сетевые порты, фаервол и токены безопасности.
+Справочник настроек Factorio Control Center (FCC): переменные окружения, сетевые порты, брандмауэр и токены безопасности.
 
 ---
 
@@ -26,7 +26,7 @@
 
 | Переменная | По умолчанию | Описание |
 | :--- | :--- | :--- |
-| `HOST` | `0.0.0.0` | Сетевой интерфейс для прослушивания веб-сервером. |
+| `HOST` | `0.0.0.0` | IP-адрес или сетевой интерфейс, на котором слушает веб-сервер. |
 | `PORT` | `8080` | Порт веб-интерфейса. |
 | `PUBLIC_HOST` | _Пусто_ | Внешний домен или IP для ссылок при работе за прокси. |
 | `PUBLIC_PORT` | _Пусто_ | Внешний порт, если он отличается от `PORT`. |
@@ -41,7 +41,7 @@
 | `TELEGRAM_BOT_TOKEN` | _Пусто_ | Токен Telegram-бота от `@BotFather` для оповещений. |
 | `TELEGRAM_CHAT_ID` | _Пусто_ | ID чата Telegram для отправки уведомлений. |
 | `DEBUG_LOGS` | `false` | Включение подробных логов приложения. |
-| `SWAGGER_ENABLED` | `false` | Включение интерактивного Swagger UI по адресу `/api/docs`. |
+| `SWAGGER_ENABLED` | `false` | Включение Swagger UI по адресу `/api/docs`. |
 
 ---
 

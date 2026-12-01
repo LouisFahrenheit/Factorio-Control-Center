@@ -75,16 +75,16 @@ Web panel for managing Factorio servers. Install on your PC or VPS - add servers
 **Access and UI**
 
 - Roles: administrator, engineer, moderator - per-tab and per-server permissions
-- Two-factor authentication (2FA / TOTP)
+- Two-factor authentication (TOTP)
 - Administrator account creation on first launch in browser or via `.env`
 - Public status page with server list and mod downloads
 - Full desktop UI and a simplified mobile view
 - English and Russian UI
-- Several themes — all dark
+- Several themes - all dark. Help
 
 ---
 
-## Quick Start
+<h2 id="quick-start"><img src="docs/images/quickstart_banner.svg" alt="FCC Quick Start"></h2>
 
 Detailed installation guides, system service setup, and Docker instructions are available in the [Documentation](https://github.com/LouisFahrenheit/Factorio-Control-Center/wiki/Installation-Guide).
 
@@ -93,7 +93,7 @@ Detailed installation guides, system service setup, and Docker instructions are 
 2. Extract the archive and launch **`Start.bat`**.
 3. Select **`1. Start panel`** and open `http://127.0.0.1:8080/` in your browser.
 
-### Linux (One-Line Installer)
+### Linux
 ```bash
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/install.sh)"
 ```

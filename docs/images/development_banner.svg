@@ -1,31 +1,102 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="240" height="60" viewBox="0 0 240 60" role="img" aria-label="FCC Development">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="104" viewBox="0 0 1024 104" role="img" aria-label="FCC Development">
   <defs>
-    <clipPath id="left-cell-dev">
-      <rect width="60" height="60" rx="6"/>
+    <clipPath id="dev-shell">
+      <rect x="1" y="1" width="1022" height="102" rx="14"/>
     </clipPath>
+    <clipPath id="dev-well-left">
+      <rect x="24" y="40" width="52" height="48" rx="8"/>
+    </clipPath>
+
+    <linearGradient id="dev-bg" x1="0%" y1="0%" x2="12%" y2="100%">
+      <stop offset="0%" stop-color="#222124"/>
+      <stop offset="52%" stop-color="#161618"/>
+      <stop offset="100%" stop-color="#1b1a1d"/>
+    </linearGradient>
+
+    <radialGradient id="dev-aura" cx="50%" cy="0%" r="55%" fx="50%" fy="0%">
+      <stop offset="0%" stop-color="#da8216" stop-opacity="0.17"/>
+      <stop offset="45%" stop-color="#da8216" stop-opacity="0.04"/>
+      <stop offset="100%" stop-color="#da8216" stop-opacity="0"/>
+    </radialGradient>
+
+    <pattern id="dev-grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#ffffff" stroke-width="1" stroke-opacity="0.03"/>
+    </pattern>
+
+    <linearGradient id="dev-grid-fade" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="1"/>
+      <stop offset="68%" stop-color="#ffffff" stop-opacity="0.32"/>
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+
+    <mask id="dev-grid-mask">
+      <rect x="0" y="0" width="1024" height="104" fill="url(#dev-grid-fade)"/>
+    </mask>
+
+    <linearGradient id="dev-head-line" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#da8216" stop-opacity="0.36"/>
+      <stop offset="55%" stop-color="#da8216" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#da8216" stop-opacity="0"/>
+    </linearGradient>
+
+    <filter id="dev-glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="1.8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
   </defs>
 
-  <!-- Button background -->
-  <rect width="240" height="60" rx="6" fill="#282828"/>
+  <g clip-path="url(#dev-shell)">
+    <rect x="1" y="1" width="1022" height="102" fill="url(#dev-bg)"/>
+    <rect x="1" y="1" width="1022" height="102" fill="url(#dev-aura)"/>
+    <rect x="1" y="1" width="1022" height="102" fill="url(#dev-grid)" mask="url(#dev-grid-mask)"/>
 
-  <!-- Left icon cell -->
-  <rect width="60" height="60" fill="#1e1e1e" clip-path="url(#left-cell-dev)"/>
+    <!-- Top HUD bar -->
+    <rect x="1" y="1" width="1022" height="30" fill="#292725" fill-opacity="0.34"/>
+    <line x1="1" y1="31" x2="1023" y2="31" stroke="#3b352f" stroke-width="1"/>
+    <line x1="1" y1="32" x2="1023" y2="32" stroke="#ffffff" stroke-opacity="0.025" stroke-width="1"/>
 
-  <!-- Divider -->
-  <line x1="60.5" y1="0" x2="60.5" y2="60" stroke="#3e3e3e" stroke-width="1"/>
+    <circle cx="28" cy="16" r="6" fill="#da8216" fill-opacity="0.18"/>
+    <circle cx="28" cy="16" r="2.8" fill="#da8216" filter="url(#dev-glow)"/>
+    <text x="41" y="20" font-family="Consolas,'JetBrains Mono','Cascadia Code','SFMono-Regular',Menlo,monospace" font-size="10.5" font-weight="700" letter-spacing="1.7" fill="#c99b63">FCC // WORKSPACE</text>
+    <rect x="196" y="15.5" width="400" height="1" fill="url(#dev-head-line)"/>
+    <text x="996" y="20" text-anchor="end" font-family="Consolas,'JetBrains Mono','Cascadia Code','SFMono-Regular',Menlo,monospace" font-size="10.5" font-weight="600" letter-spacing="1.3" fill="#8b8781">TYPESCRIPT · NESTJS · REACT</text>
 
-  <!-- Code icon </>, centered at (30, 30) -->
-  <g transform="translate(30,30)" stroke="#e8a640" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
-    <polyline points="-4,-6 -10,0 -4,6" />
-    <polyline points="4,-6 10,0 4,6" />
-    <line x1="2" y1="-8" x2="-2" y2="8" />
+    <!-- Clean inset well with icon cell -->
+    <rect x="24" y="40" width="976" height="48" rx="8" fill="#111113"/>
+    <rect x="24" y="40" width="60" height="48" fill="#171618" clip-path="url(#dev-well-left)"/>
+    <line x1="76" y1="41" x2="76" y2="87" stroke="#2d2a27" stroke-width="1"/>
+    <line x1="32" y1="41" x2="992" y2="41" stroke="#ffffff" stroke-opacity="0.035" stroke-width="1"/>
+    <rect x="24" y="40" width="976" height="48" rx="8" fill="none" stroke="#35322e" stroke-width="1"/>
+
+    <!-- Left icon (code </>) -->
+    <g transform="translate(50,64)" stroke="#da8216" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+      <polyline points="-4.5,-5.5 -10,0 -4.5,5.5"/>
+      <polyline points="4.5,-5.5 10,0 4.5,5.5"/>
+      <line x1="2" y1="-7.5" x2="-2" y2="7.5"/>
+    </g>
+
+    <!-- Diamond mark -->
+    <rect x="92" y="61" width="6" height="6" transform="rotate(45 95 64)" fill="#da8216" filter="url(#dev-glow)"/>
+
+    <!-- Title + description -->
+    <text x="112" y="69.5" font-family="'Segoe UI',-apple-system,BlinkMacSystemFont,Roboto,Helvetica,Arial,sans-serif">
+      <tspan font-size="16" font-weight="700" letter-spacing="2.4" fill="#f3f1ed">DEVELOPMENT</tspan>
+      <tspan dx="14" font-family="Consolas,'JetBrains Mono','Cascadia Code',monospace" font-size="13" font-weight="700" fill="#da8216" fill-opacity="0.78">//</tspan>
+      <tspan dx="14" font-size="13.5" font-weight="400" fill="#aba7a0">Local setup, architecture, tests, and release builds</tspan>
+    </text>
   </g>
 
-  <!-- Title -->
-  <text x="80" y="28" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="14" font-weight="700" fill="#cccccc">FCC</text>
-  <!-- Subtitle -->
-  <text x="80" y="44" font-family="system-ui,-apple-system,'Segoe UI',Roboto,Arial,sans-serif" font-size="12" fill="#888888">Development</text>
-
   <!-- Outer frame -->
-  <rect x="0.75" y="0.75" width="238.5" height="58.5" rx="5.5" fill="none" stroke="#555555" stroke-width="1.5"/>
+  <rect x="1" y="1" width="1022" height="102" rx="14" fill="none" stroke="#473f36" stroke-width="1"/>
+
+  <!-- Cyber corner brackets -->
+  <g stroke="#da8216" stroke-width="1.6" fill="none" stroke-linecap="square" filter="url(#dev-glow)">
+    <path d="M 7 16 L 7 7 L 16 7"/>
+    <path d="M 1008 7 L 1017 7 L 1017 16"/>
+    <path d="M 7 88 L 7 97 L 16 97"/>
+    <path d="M 1008 97 L 1017 97 L 1017 88"/>
+  </g>
 </svg>

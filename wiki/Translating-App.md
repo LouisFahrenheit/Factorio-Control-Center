@@ -4,10 +4,14 @@
 
 # Translating Factorio Control Center (App UI)
 
-If you would like to help translate the panel interface, command presets, or fix existing translations, this guide explains how the locale system works. Thank you for your contribution to the project!
+<p align="center">
+  <img src="https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/docs/images/translating_app_banner.svg" alt="FCC Translating the App">
+</p>
+
+This guide explains how the locale system works if you want to translate the panel interface, command presets, or fix existing translations.
 
 > [!NOTE]
-> Looking to translate the documentation instead? See [Contributing Translations to the Wiki](Translating-Wiki).
+> For documentation translations, see [Contributing Translations to the Wiki](Translating-Wiki).
 
 ---
 
@@ -34,7 +38,7 @@ If your language is not listed, open an issue or PR to request a picker label (`
    locale/server_lang_en.json  →  locale/server_lang_XX.json
    ```
 
-2. Translate **values only** — keep every **key** identical to English.
+2. Translate **values only** - keep every **key** identical to English.
 
 3. Verify locally:
    ```bash
@@ -55,7 +59,7 @@ The panel merges `server_commands.json` with `server_commands_<code>.json` for t
 ### Translating Command Text
 
 1. Copy `server_commands_en.json` → `server_commands_XX.json`.
-2. Translate **values** in `categories` and `commands` — keep every **key** identical.
+2. Translate **values** in `categories` and `commands` - keep every **key** identical.
 3. Do not edit RCON templates in `server_commands.json` unless you are changing the commands themselves.
 
 ### Adding a New Preset Command
@@ -84,8 +88,8 @@ You can propose new built-in RCON presets:
 | `web_error_*` | Network and panel connectivity errors |
 
 **Placeholders:** keep the same style as in English:
-- `{0}`, `{1}`, … — Indexed args (UI strings)
-- `{}` — Sequential args (server and log strings)
+- `{0}`, `{1}`, … - Indexed args (UI strings)
+- `{}` - Sequential args (server and log strings)
 
 ---
 
@@ -100,7 +104,7 @@ You can propose new built-in RCON presets:
 
 ## Tips for Translators
 
-- Keep UI labels concise — many appear in compact tables and buttons.
+- Keep UI labels concise - many appear in compact tables and buttons.
 - Preserve `\n` line breaks where present; they are intentional in dialogs and error popups.
 - Do not translate product names: **Factorio**, **FCC**, **RCON**, **Space Age**, or file extensions (`.fcc`).
 - Quoted game or mod names in messages stay as `{0}` placeholders.

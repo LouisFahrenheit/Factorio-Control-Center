@@ -8,7 +8,7 @@
   <img src="https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/docs/images/requirements_banner.svg" alt="FCC Installation Overview">
 </p>
 
-System prerequisites and installation options for Factorio Control Center (FCC): standalone or Docker container.
+System prerequisites and installation options.
 
 ---
 
