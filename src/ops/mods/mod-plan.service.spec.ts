@@ -457,4 +457,135 @@ describe('ModPlanService', () => {
       expect(res).toEqual([]);
     });
   });
+
+  describe('dependency-aware release fallback for older server versions', () => {
+    it('falls back to older mod release whose required dependency tree is compatible with server', async () => {
+      mockHasSpaceAge.mockReturnValue(true);
+      mockGameVersion.mockReturnValue('2.0.10');
+      mockInstalledModVersions.mockReturnValue([]);
+
+      const parentMeta = {
+        title: 'Parent Mod',
+        releases: [
+          {
+            version: '2.0.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.0', 'dep-lib >= 1.5.0'],
+            },
+          },
+          {
+            version: '1.9.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.0', 'dep-lib >= 1.0.0'],
+            },
+          },
+        ],
+      };
+
+      const depMeta = {
+        title: 'Dep Lib',
+        releases: [
+          {
+            version: '1.5.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.42'],
+            },
+          },
+          {
+            version: '1.2.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.0'],
+            },
+          },
+        ],
+      };
+
+      const realPortal = new ModPortalService();
+      const planService = new ModPlanService(realPortal);
+      jest
+        .spyOn(realPortal, 'fetchFull')
+        .mockImplementation((modName: string) => {
+          if (modName === 'parent-mod') return Promise.resolve(parentMeta);
+          if (modName === 'dep-lib') return Promise.resolve(depMeta);
+          return Promise.reject(new Error('not_found'));
+        });
+
+      const plan = await planService.planInstall(
+        '/mock/server',
+        '/mock/server/mods',
+        'parent-mod',
+      );
+      expect(plan.map((p) => `${p.name}@${p.version}`)).toEqual([
+        'parent-mod@1.9.0',
+        'dep-lib@1.2.0',
+      ]);
+    });
+
+    it('installs compatible dependency version matching parent upper version constraint', async () => {
+      mockHasSpaceAge.mockReturnValue(true);
+      mockGameVersion.mockReturnValue('2.0.10');
+      mockInstalledModVersions.mockReturnValue([]);
+
+      const parentMeta = {
+        title: 'Constrained Mod',
+        releases: [
+          {
+            version: '1.0.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: [
+                'base >= 2.0.0',
+                'dep-lib >= 1.0.0',
+                'dep-lib < 2.0.0',
+              ],
+            },
+          },
+        ],
+      };
+
+      const depMeta = {
+        title: 'Dep Lib',
+        releases: [
+          {
+            version: '2.0.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.0'],
+            },
+          },
+          {
+            version: '1.4.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.0'],
+            },
+          },
+        ],
+      };
+
+      const realPortal = new ModPortalService();
+      const planService = new ModPlanService(realPortal);
+      jest
+        .spyOn(realPortal, 'fetchFull')
+        .mockImplementation((modName: string) => {
+          if (modName === 'constrained-mod') return Promise.resolve(parentMeta);
+          if (modName === 'dep-lib') return Promise.resolve(depMeta);
+          return Promise.reject(new Error('not_found'));
+        });
+
+      const plan = await planService.planInstall(
+        '/mock/server',
+        '/mock/server/mods',
+        'constrained-mod',
+      );
+      expect(plan.map((p) => `${p.name}@${p.version}`)).toEqual([
+        'constrained-mod@1.0.0',
+        'dep-lib@1.4.0',
+      ]);
+    });
+  });
 });

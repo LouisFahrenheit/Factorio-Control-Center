@@ -4,7 +4,10 @@ import {
   formatUptime,
   instanceMaintenanceManualMode,
 } from '../../lib/instanceUtils';
-import type { InstanceSortColumn } from '../../lib/instanceListUtils';
+import {
+  resolveInstanceDisplaySave,
+  type InstanceSortColumn,
+} from '../../lib/instanceListUtils';
 import {
   DEFAULT_SERVER_LIST_COLUMN_ORDER,
   type ServerListColumnKey,
@@ -207,16 +210,14 @@ export function InstanceTable({
             );
             const isMaintRow = isMaintLocked || isMaintManual;
             const nameText = String(it.name || '');
-            const saveNameRaw = it.activeSave || it.launchSave || '';
+            const saveNameRaw = resolveInstanceDisplaySave(it);
             const isConfiguredLatest = it.launchSave === 'latest';
-            const isSaveLatest = saveNameRaw === 'latest';
-            const saveDisplayName = isSaveLatest
-              ? t('latest')
-              : saveDisplayLabel(saveNameRaw);
-            const saveFullTitle = isSaveLatest
-              ? t('latest')
-              : isConfiguredLatest && it.activeSave
-                ? `${it.activeSave} (${t('latest')})`
+            const saveDisplayName = saveNameRaw
+              ? saveDisplayLabel(saveNameRaw)
+              : '';
+            const saveFullTitle =
+              saveNameRaw && isConfiguredLatest
+                ? `${saveNameRaw} (${t('latest')})`
                 : saveNameRaw;
             const uptimeText =
               typeof it.uptimeSeconds === 'number' && it.uptimeSeconds >= 0

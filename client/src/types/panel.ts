@@ -7,6 +7,12 @@ export type StatusKind =
   | 'maintenance'
   | 'maintenance_manual';
 
+export interface IncompatibleStartupMod {
+  name: string;
+  current_factorio: string;
+  required_factorio: string;
+}
+
 export interface PanelStatus {
   server_running?: boolean;
   server_starting?: boolean;
@@ -22,10 +28,13 @@ export interface PanelStatus {
   last_exit_code?: number;
   last_start_failed?: boolean;
   missing_startup_dependencies?: string[];
+  incompatible_startup_mods?: IncompatibleStartupMod[];
   mod_job_running?: boolean;
 }
 
-export function resolveStatusKind(s: PanelStatus | null | undefined): StatusKind {
+export function resolveStatusKind(
+  s: PanelStatus | null | undefined,
+): StatusKind {
   const k = String(s?.status_kind || '').trim();
   if (
     k === 'running' ||
@@ -44,7 +53,10 @@ export function resolveStatusKind(s: PanelStatus | null | undefined): StatusKind
   return 'stopped';
 }
 
-export function formatDashboardGameVersion(raw: string | undefined, placeholder: string): string {
+export function formatDashboardGameVersion(
+  raw: string | undefined,
+  placeholder: string,
+): string {
   const src = String(raw || '').trim();
   if (!src) return placeholder;
   const hasSpaceAge = /space\s*age/i.test(src);
@@ -91,6 +103,14 @@ export function statusTooltip(
     ) {
       parts.push(
         `${t('server_start_missing_deps_title')}: ${s.missing_startup_dependencies.join(', ')}`,
+      );
+    }
+    if (
+      Array.isArray(s.incompatible_startup_mods) &&
+      s.incompatible_startup_mods.length > 0
+    ) {
+      parts.push(
+        `${t('server_start_incompatible_mods_tooltip')}: ${s.incompatible_startup_mods.map((m) => m.name).join(', ')}`,
       );
     }
     return parts.join('\n');

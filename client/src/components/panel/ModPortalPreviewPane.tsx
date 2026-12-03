@@ -983,7 +983,9 @@ export function ModPortalPreviewPane({
               title={
                 !canUseBookmarks
                   ? t('mod_list_portal_credentials_missing')
-                  : undefined
+                  : blockUpdates
+                    ? t('updates_blocked_by_instance_setting')
+                    : undefined
               }
               disabled={
                 (Boolean(localVersion) && !effectiveHasUpdate) ||

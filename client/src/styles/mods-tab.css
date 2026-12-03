@@ -496,6 +496,106 @@
   );
 }
 
+/* ── Incompatible Factorio Version Indicators & Banner ── */
+
+#tabPanelMods .mods-name-cell {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+#tabPanelMods .mods-name-cell__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#tabPanelMods .mods-incompat-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.35;
+  white-space: nowrap;
+  color: color-mix(in srgb, var(--error, #e05030) 90%, #ffffff 10%);
+  background: color-mix(in srgb, var(--error, #e05030) 15%, transparent);
+  border: 1px solid color-mix(in srgb, var(--error, #e05030) 42%, transparent);
+  flex-shrink: 0;
+}
+
+#tabPanelMods .mods-incompat-badge__icon {
+  color: currentColor;
+  flex-shrink: 0;
+}
+
+#tabPanelMods table.data--mods tbody tr.mods-row--incompatible {
+  background: color-mix(in srgb, var(--error, #e05030) 6%, var(--bg-data) 94%);
+}
+
+#tabPanelMods .mods-incompat-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: color-mix(
+    in srgb,
+    var(--error, #e05030) 10%,
+    var(--bg-widget) 90%
+  );
+  border: 1px solid color-mix(in srgb, var(--error, #e05030) 40%, transparent);
+  flex: 0 0 auto;
+}
+
+#tabPanelMods .mods-incompat-banner__info {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+#tabPanelMods .mods-incompat-banner__icon {
+  color: color-mix(in srgb, var(--error, #e05030) 90%, #ffffff 10%);
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+#tabPanelMods .mods-incompat-banner__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+#tabPanelMods .mods-incompat-banner__title {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+#tabPanelMods .mods-incompat-banner__desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+#tabPanelMods .mods-incompat-banner__actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
 /* Responsive */
 @media (max-width: 900px) {
   #tabPanelMods .mods-tab__body {

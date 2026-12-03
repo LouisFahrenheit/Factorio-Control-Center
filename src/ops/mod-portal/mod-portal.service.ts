@@ -9,8 +9,16 @@ import {
 } from 'fs';
 import { join } from 'path';
 import { PathManager } from '../path-manager';
-import { gameVersion } from '../ops-utils';
-import { gameBelowModFactorioReq } from '../mods/mod-game-req';
+import { gameVersion, hasSpaceAge } from '../ops-utils';
+import {
+  gameBelowModFactorioReq,
+  releaseViolatesServerUpperEngineBounds,
+} from '../mods/mod-game-req';
+import {
+  releaseRequiresSpaceAge,
+  satisfiesAllModVersionConstraints,
+  type ModVersionConstraint,
+} from '../mod-deps';
 import { safeStr, safeTrim } from '../../common/trim.util';
 
 const BASE = 'https://mods.factorio.com';
@@ -399,12 +407,88 @@ export class ModPortalService {
     return this.factorioMajorMinor(safeStr(raw));
   }
 
+  private compareReleasesDesc(
+    a: Record<string, unknown>,
+    b: Record<string, unknown>,
+  ): number {
+    const va = safeStr(a.version);
+    const vb = safeStr(b.version);
+    if (this.versionNewer(va, vb)) return -1;
+    if (this.versionNewer(vb, va)) return 1;
+    return 0;
+  }
+
+  isReleaseCompatibleWithServer(
+    release: Record<string, unknown>,
+    options?: {
+      gameVersion?: string;
+      serverPath?: string;
+      checkSpaceAge?: boolean;
+    },
+  ): boolean {
+    const serverPath = options?.serverPath || '';
+    const gv =
+      options?.gameVersion || (serverPath ? gameVersion(serverPath) : '');
+    const targetFv = this.factorioMajorMinor(gv);
+    if (targetFv) {
+      const relFv = this.releaseFactorioVersion(release);
+      if (relFv !== targetFv) return false;
+    }
+    if (serverPath || gv) {
+      const check = gameBelowModFactorioReq(serverPath, release, gv);
+      if (check?.below) return false;
+      if (releaseViolatesServerUpperEngineBounds(serverPath, release, gv)) {
+        return false;
+      }
+    }
+    if (
+      options?.checkSpaceAge !== false &&
+      serverPath &&
+      !hasSpaceAge(serverPath) &&
+      releaseRequiresSpaceAge(release)
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  listCompatibleReleases(
+    meta: Record<string, unknown>,
+    options?: {
+      gameVersion?: string;
+      serverPath?: string;
+      versionConstraints?: readonly ModVersionConstraint[];
+      checkSpaceAge?: boolean;
+    },
+  ): Record<string, unknown>[] {
+    const rels = Array.isArray(meta.releases)
+      ? (meta.releases as Record<string, unknown>[])
+      : [];
+    if (!rels.length) return [];
+
+    const constraints = options?.versionConstraints;
+    return rels
+      .filter((r) => {
+        if (!this.isReleaseCompatibleWithServer(r, options)) return false;
+        if (constraints && constraints.length > 0) {
+          return satisfiesAllModVersionConstraints(
+            safeTrim(r.version),
+            constraints,
+          );
+        }
+        return true;
+      })
+      .sort((a, b) => this.compareReleasesDesc(a, b));
+  }
+
   resolveRelease(
     meta: Record<string, unknown>,
     options?: {
       version?: string;
       gameVersion?: string;
       serverPath?: string;
+      versionConstraints?: readonly ModVersionConstraint[];
+      checkSpaceAge?: boolean;
     },
   ): Record<string, unknown> | null {
     const rels = Array.isArray(meta.releases)
@@ -422,6 +506,8 @@ export class ModPortalService {
       options?.gameVersion ||
       (options?.serverPath ? gameVersion(options.serverPath) : '');
     const targetFv = this.factorioMajorMinor(gv);
+    const constraints = options?.versionConstraints;
+    const hasConstraints = Boolean(constraints && constraints.length > 0);
 
     if (targetFv) {
       const matchingFv = rels.filter(
@@ -429,35 +515,63 @@ export class ModPortalService {
       );
       if (matchingFv.length > 0) {
         if (options?.serverPath || gv) {
-          const compatible = matchingFv.filter((r) => {
-            const check = gameBelowModFactorioReq(
-              options?.serverPath || '',
-              r,
-              gv,
+          const compatible = matchingFv.filter((r) =>
+            this.isReleaseCompatibleWithServer(r, options),
+          );
+          if (hasConstraints) {
+            const compatConstrained = compatible.filter((r) =>
+              satisfiesAllModVersionConstraints(
+                safeTrim(r.version),
+                constraints,
+              ),
             );
-            return !check?.below;
-          });
+            if (compatConstrained.length > 0) {
+              return compatConstrained.sort((a, b) =>
+                this.compareReleasesDesc(a, b),
+              )[0];
+            }
+            const fvConstrained = matchingFv.filter((r) =>
+              satisfiesAllModVersionConstraints(
+                safeTrim(r.version),
+                constraints,
+              ),
+            );
+            if (fvConstrained.length > 0) {
+              return fvConstrained.sort((a, b) =>
+                this.compareReleasesDesc(a, b),
+              )[0];
+            }
+          }
           if (compatible.length > 0) {
-            return compatible.sort((a, b) =>
-              this.versionNewer(safeStr(a.version), safeStr(b.version))
-                ? -1
-                : 1,
+            return compatible.sort((a, b) => this.compareReleasesDesc(a, b))[0];
+          }
+        } else if (hasConstraints) {
+          const fvConstrained = matchingFv.filter((r) =>
+            satisfiesAllModVersionConstraints(safeTrim(r.version), constraints),
+          );
+          if (fvConstrained.length > 0) {
+            return fvConstrained.sort((a, b) =>
+              this.compareReleasesDesc(a, b),
             )[0];
           }
         }
-        return matchingFv.sort((a, b) =>
-          this.versionNewer(safeStr(a.version), safeStr(b.version)) ? -1 : 1,
-        )[0];
+        return matchingFv.sort((a, b) => this.compareReleasesDesc(a, b))[0];
+      }
+    }
+
+    if (hasConstraints) {
+      const anyConstrained = rels.filter((r) =>
+        satisfiesAllModVersionConstraints(safeTrim(r.version), constraints),
+      );
+      if (anyConstrained.length > 0) {
+        return anyConstrained.sort((a, b) => this.compareReleasesDesc(a, b))[0];
       }
     }
 
     // Fallback: highest version overall
     return (
-      rels
-        .slice()
-        .sort((a, b) =>
-          this.versionNewer(safeStr(a.version), safeStr(b.version)) ? -1 : 1,
-        )[0] || rels[rels.length - 1]
+      rels.slice().sort((a, b) => this.compareReleasesDesc(a, b))[0] ||
+      rels[rels.length - 1]
     );
   }
 
@@ -494,8 +608,11 @@ export class ModPortalService {
       let isComp = true;
       if (targetFv) {
         isComp = fv === targetFv;
-        if (isComp && serverPath) {
-          isComp = !gameBelowModFactorioReq(serverPath, r).below;
+        if (isComp && (serverPath || gv)) {
+          isComp = this.isReleaseCompatibleWithServer(r, {
+            serverPath,
+            gameVersion: gv,
+          });
         }
       }
       return {

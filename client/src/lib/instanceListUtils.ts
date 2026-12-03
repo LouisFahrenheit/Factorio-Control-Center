@@ -39,6 +39,15 @@ function statusSortKey(status: string): number {
   return STATUS_SORT_ORDER[status] ?? 99;
 }
 
+export function resolveInstanceDisplaySave(it: InstanceItem): string {
+  const active = String(it.activeSave ?? '').trim();
+  if (it.activeSave !== undefined) {
+    return active && active !== 'latest' ? active : '';
+  }
+  const launch = String(it.launchSave ?? '').trim();
+  return launch && launch !== 'latest' ? launch : '';
+}
+
 export function filterInstanceRows(
   rows: InstanceItem[],
   query: string,
@@ -46,8 +55,12 @@ export function filterInstanceRows(
   t: (key: string) => string,
   statusFilter = 'all',
 ): InstanceItem[] {
-  const q = String(query || '').trim().toLowerCase();
-  const filter = String(statusFilter || 'all').trim().toLowerCase();
+  const q = String(query || '')
+    .trim()
+    .toLowerCase();
+  const filter = String(statusFilter || 'all')
+    .trim()
+    .toLowerCase();
 
   return rows.filter((it) => {
     const rawStatus = String(getEffectiveStatus(it) || 'ready').toLowerCase();
@@ -67,13 +80,13 @@ export function filterInstanceRows(
     if (!q) return true;
 
     const statusText = t('instances_status_' + rawStatus).toLowerCase();
+    const resolvedSave = resolveInstanceDisplaySave(it);
     const haystack = [
       it.name,
       it.port,
       it.rconPort,
       it.gameVersion,
-      it.activeSave,
-      it.launchSave,
+      resolvedSave,
       it.serverPath,
       it.ip,
       rawStatus,
@@ -106,11 +119,14 @@ export function sortInstanceRows(
         cmp = compareNumber(Number(a.rconPort) || 0, Number(b.rconPort) || 0);
         break;
       case 'version':
-        cmp = compareText(String(a.gameVersion || ''), String(b.gameVersion || ''));
+        cmp = compareText(
+          String(a.gameVersion || ''),
+          String(b.gameVersion || ''),
+        );
         break;
       case 'save': {
-        const as = String(a.activeSave || a.launchSave || '');
-        const bs = String(b.activeSave || b.launchSave || '');
+        const as = resolveInstanceDisplaySave(a);
+        const bs = resolveInstanceDisplaySave(b);
         cmp = compareText(as, bs);
         break;
       }
@@ -118,7 +134,10 @@ export function sortInstanceRows(
         cmp = compareNumber(Number(a.modsCount) || 0, Number(b.modsCount) || 0);
         break;
       case 'online':
-        cmp = compareNumber(Number(a.onlineCount) || 0, Number(b.onlineCount) || 0);
+        cmp = compareNumber(
+          Number(a.onlineCount) || 0,
+          Number(b.onlineCount) || 0,
+        );
         break;
       case 'uptime': {
         const au = typeof a.uptimeSeconds === 'number' ? a.uptimeSeconds : -1;
@@ -135,7 +154,8 @@ export function sortInstanceRows(
       default:
         cmp = 0;
     }
-    if (cmp === 0) cmp = compareText(String(a.name || ''), String(b.name || ''));
+    if (cmp === 0)
+      cmp = compareText(String(a.name || ''), String(b.name || ''));
     return cmp * dir;
   });
   return sorted;

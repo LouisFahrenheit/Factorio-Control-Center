@@ -316,6 +316,7 @@ describe('ModsOpsService', () => {
         is_builtin: false,
         pinned_version: '0.14.0',
         author: 'raiguard',
+        incompatible_game_version: false,
       });
 
       const spaceAge = mods.find((m) => m.name === 'space-age');
@@ -323,6 +324,47 @@ describe('ModsOpsService', () => {
         name: 'space-age',
         is_builtin: true,
         installed_by: '__builtin__',
+      });
+    });
+
+    it('flags non-builtin mods whose factorio_version mismatches server game version', async () => {
+      mockGameVersion.mockReturnValue('2.1.0');
+      mockReadModList.mockReturnValue({
+        mods: [
+          { name: 'base', enabled: true },
+          { name: 'space-age', enabled: true },
+          { name: 'old-mod', enabled: true },
+          { name: 'fresh-mod', enabled: true },
+        ],
+      });
+      mockInstalledModVersions.mockImplementation(
+        (_dir: string, name: string) =>
+          name === 'old-mod' || name === 'fresh-mod' ? ['1.0.0'] : [],
+      );
+      mockLatestVersion.mockImplementation((versions: string[]) => {
+        return versions[versions.length - 1] || '';
+      });
+      mockExistsSync.mockReturnValue(true);
+      mockReadModManifest.mockImplementation((zipPath: string) => {
+        if (zipPath.includes('old-mod')) {
+          return { name: 'old-mod', factorio_version: '2.0' };
+        }
+        return { name: 'fresh-mod', factorio_version: '2.1' };
+      });
+
+      const res = await service.list('en');
+      expect(res.ok).toBe(true);
+      const mods = res.mods as Array<Record<string, unknown>>;
+      expect(mods.find((m) => m.name === 'old-mod')).toMatchObject({
+        factorio_version: '2.0',
+        incompatible_game_version: true,
+      });
+      expect(mods.find((m) => m.name === 'fresh-mod')).toMatchObject({
+        factorio_version: '2.1',
+        incompatible_game_version: false,
+      });
+      expect(mods.find((m) => m.name === 'space-age')).toMatchObject({
+        incompatible_game_version: false,
       });
     });
   });

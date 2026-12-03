@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   IconCheck,
   IconCopy,
@@ -6,6 +7,8 @@ import {
   IconSparkles,
 } from '@tabler/icons-react';
 import { fetchAppHealth } from '../../hooks/useLoginScreen';
+import { toggleDemoMode } from '../../lib/demoMode';
+import { notifyOk } from '../../lib/notify';
 import { formatUptimeDuration } from '../../lib/datetimeUtils';
 import {
   FACTORIO_ABOUT_URL,
@@ -46,6 +49,7 @@ function isNewerVersion(latest: string, current: string): boolean {
 }
 
 export function AboutModal({ open, onClose, t }: AboutModalProps) {
+  const qc = useQueryClient();
   const effectsDisabled = useUserWebDisableEffects();
   const [version, setVersion] = useState('—');
   const [build, setBuild] = useState('—');
@@ -59,6 +63,36 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
   const [isClosing, setIsClosing] = useState(false);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const demoClicksRef = useRef(0);
+  const demoResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleSysOkClick = useCallback(() => {
+    if (demoResetTimerRef.current) {
+      clearTimeout(demoResetTimerRef.current);
+      demoResetTimerRef.current = null;
+    }
+    demoClicksRef.current += 1;
+    if (demoClicksRef.current >= 10) {
+      demoClicksRef.current = 0;
+      const enabled = toggleDemoMode();
+      void qc.invalidateQueries();
+      notifyOk(
+        t('about_title'),
+        enabled ? t('demo_mode_enabled') : t('demo_mode_disabled'),
+      );
+      return;
+    }
+    demoResetTimerRef.current = setTimeout(() => {
+      demoClicksRef.current = 0;
+      demoResetTimerRef.current = null;
+    }, 3000);
+  }, [qc, t]);
+
+  useEffect(() => {
+    return () => {
+      if (demoResetTimerRef.current) clearTimeout(demoResetTimerRef.current);
+    };
+  }, []);
 
   const handleRequestClose = useCallback(() => {
     if (isClosing) return;
@@ -613,7 +647,11 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
 
         {/* Bottom Telemetry Strip Footer */}
         <div className="about-modal__footer">
-          <span className="about-modal__footer-status">
+          <span
+            className="about-modal__footer-status"
+            style={{ userSelect: 'none' }}
+            onClick={handleSysOkClick}
+          >
             <span>FCC CORE // SYS_OK</span>
           </span>
           <a

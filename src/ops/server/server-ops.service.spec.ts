@@ -145,6 +145,7 @@ describe('ServerOpsService', () => {
         lastStartFailed: false,
         lastExitCode: 0,
         missingStartupDependencies: [],
+        incompatibleStartupMods: [],
         sessionRawLines: [],
         bind: '0.0.0.0:34197',
         startedAt,
@@ -168,6 +169,59 @@ describe('ServerOpsService', () => {
       expect(res.ok).toBe(true);
       expect(res.status_kind).toBe('maintenance');
       inst.maintenanceLock = false;
+    });
+
+    it('returns only still-enabled incompatible startup mods on failed start', () => {
+      const modsDir = path.join(serverDir, 'mods');
+      fs.mkdirSync(modsDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(modsDir, 'mod-list.json'),
+        JSON.stringify({
+          mods: [
+            { name: 'base', enabled: true },
+            { name: 'large-storage-tank', enabled: true },
+            { name: 'laser_rifle', enabled: false },
+          ],
+        }),
+        'utf-8',
+      );
+      (mockRuntime.get as jest.Mock).mockReturnValue({
+        proc: null,
+        inGame: false,
+        stopping: false,
+        lastStartFailed: true,
+        lastExitCode: 1,
+        missingStartupDependencies: [],
+        incompatibleStartupMods: [
+          {
+            name: 'large-storage-tank',
+            current_factorio: '2.1',
+            required_factorio: '2.0',
+          },
+          {
+            name: 'laser_rifle',
+            current_factorio: '2.1',
+            required_factorio: '2.0',
+          },
+        ],
+        sessionRawLines: [],
+        bind: '0.0.0.0:34197',
+        startedAt: 0,
+        onlinePlayers: {},
+        serverPath: serverDir,
+        gameVersion: '2.1.0',
+      });
+
+      const res = service.status();
+      expect(res.ok).toBe(true);
+      expect(res.status_kind).toBe('error');
+      expect(res.incompatible_startup_mods).toEqual([
+        {
+          name: 'large-storage-tank',
+          current_factorio: '2.1',
+          required_factorio: '2.0',
+        },
+      ]);
     });
   });
 

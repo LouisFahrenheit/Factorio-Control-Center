@@ -9,6 +9,7 @@ import {
   unsubscribeInstance,
 } from '../api/socket';
 import { getToken } from '../api/client';
+import { isDemoModeEnabled } from '../lib/demoMode';
 import type { PanelStatus } from '../types/panel';
 
 /**
@@ -16,10 +17,7 @@ import type { PanelStatus } from '../types/panel';
  * subscribe to the selected instance, and dispatch incoming WS events
  * to the React Query cache for real-time updates.
  */
-export function useSocket(
-  loggedIn: boolean,
-  selectedInstanceId: string,
-) {
+export function useSocket(loggedIn: boolean, selectedInstanceId: string) {
   const qc = useQueryClient();
   const [connected, setConnected] = useState(false);
   const prevInstanceRef = useRef('');
@@ -73,28 +71,36 @@ export function useSocket(
     const socket = getSocket();
 
     const onStatusUpdate = (data: Record<string, unknown>) => {
+      if (isDemoModeEnabled()) return;
       const iid = String(data.instanceId || '').trim();
       if (!iid) return;
       // Update the panel status cache directly
-      qc.setQueryData(['panel', 'status', iid], (old: PanelStatus | undefined) => {
-        if (!old) return data as PanelStatus;
-        return { ...old, ...data } as PanelStatus;
-      });
+      qc.setQueryData(
+        ['panel', 'status', iid],
+        (old: PanelStatus | undefined) => {
+          if (!old) return data as PanelStatus;
+          return { ...old, ...data } as PanelStatus;
+        },
+      );
     };
 
     const onPlayersUpdate = (data: Record<string, unknown>) => {
+      if (isDemoModeEnabled()) return;
       // Invalidate players summary so the UI re-fetches
       void qc.invalidateQueries({ queryKey: ['players', 'summary'] });
       // Also update online_players in status cache
       const iid = String(data.instanceId || '').trim();
       if (iid) {
-        qc.setQueryData(['panel', 'status', iid], (old: PanelStatus | undefined) => {
-          if (!old) return old;
-          return {
-            ...old,
-            online_players: data.online_players as unknown[],
-          } as PanelStatus;
-        });
+        qc.setQueryData(
+          ['panel', 'status', iid],
+          (old: PanelStatus | undefined) => {
+            if (!old) return old;
+            return {
+              ...old,
+              online_players: data.online_players as unknown[],
+            } as PanelStatus;
+          },
+        );
       }
     };
 

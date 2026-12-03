@@ -11,6 +11,7 @@ import {
 import type { FactorioUpdateApi } from '../../hooks/useFactorioUpdate';
 import type { ServerLogHistoryApi } from '../../hooks/useServerLogHistory';
 import type { useServerControl } from '../../hooks/useServerControl';
+import type { IncompatibleStartupMod } from '../../types/panel';
 import {
   ensureLogStickyFollow,
   formatManagerLogHtml,
@@ -89,6 +90,10 @@ interface ControlTabProps {
   colorizeLog?: boolean;
   blockUpdates: boolean;
   canCommands: boolean;
+  canMods?: boolean;
+  incompatibleStartupMods?: IncompatibleStartupMod[];
+  onOpenModsTab?: () => void;
+  onDisableIncompatibleMods?: (names: string[]) => void | Promise<unknown>;
   enterDelay?: number;
   instanceId?: string;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -102,6 +107,10 @@ export function ControlTab({
   colorizeLog = true,
   blockUpdates,
   canCommands,
+  canMods = false,
+  incompatibleStartupMods = [],
+  onOpenModsTab,
+  onDisableIncompatibleMods,
   enterDelay = 0,
   instanceId,
   t,
@@ -288,6 +297,15 @@ export function ControlTab({
   const showPortError = portTouched && control.portError === 'invalid_port';
   const ipErrorMsg = t('control_invalid_ip');
   const portErrorMsg = t('instances_error_invalid_port');
+  const showStartupIncompatBanner =
+    control.kind === 'error' && incompatibleStartupMods.length > 0;
+  const startupCurrentFactorio =
+    incompatibleStartupMods[0]?.current_factorio || '?';
+  const startupModChips = incompatibleStartupMods.slice(0, 8);
+  const startupModOverflow = Math.max(
+    0,
+    incompatibleStartupMods.length - startupModChips.length,
+  );
 
   return (
     <motion.div
@@ -603,6 +621,81 @@ export function ControlTab({
             </div>
           </div>
         </motion.section>
+
+        {showStartupIncompatBanner && (
+          <motion.section
+            className="control-tab__startup-alert"
+            role="alert"
+            variants={blockVariants}
+          >
+            <div className="control-tab__startup-alert-main">
+              <AppIcon
+                name="warning"
+                size={18}
+                className="control-tab__startup-alert-icon"
+              />
+              <div className="control-tab__startup-alert-body">
+                <div className="control-tab__startup-alert-title">
+                  {t(
+                    'server_start_incompatible_mods_title',
+                    incompatibleStartupMods.length,
+                    startupCurrentFactorio,
+                  )}
+                </div>
+                <div className="control-tab__startup-alert-desc">
+                  {t('server_start_incompatible_mods_desc')}
+                </div>
+                <div className="control-tab__startup-alert-list">
+                  {startupModChips.map((item) => (
+                    <span
+                      key={item.name}
+                      className="control-tab__startup-alert-chip"
+                    >
+                      {item.name}
+                      {item.required_factorio
+                        ? ` (${item.required_factorio})`
+                        : ''}
+                    </span>
+                  ))}
+                  {startupModOverflow > 0 ? (
+                    <span className="control-tab__startup-alert-chip control-tab__startup-alert-chip--more">
+                      +{startupModOverflow}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+            </div>
+            {canMods && (
+              <div className="control-tab__startup-alert-actions">
+                {onOpenModsTab ? (
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--with-icon"
+                    onClick={onOpenModsTab}
+                  >
+                    <AppIcon name="packages" size={14} />
+                    {t('server_start_incompatible_open_mods_btn')}
+                  </button>
+                ) : null}
+                {onDisableIncompatibleMods ? (
+                  <button
+                    type="button"
+                    className="btn btn--sm btn--danger btn--with-icon"
+                    disabled={control.busy || control.maintLocked}
+                    onClick={() =>
+                      void onDisableIncompatibleMods(
+                        incompatibleStartupMods.map((item) => item.name),
+                      )
+                    }
+                  >
+                    <AppIcon name="mode_off_on" size={14} />
+                    {t('mod_list_disable_incompatible_btn')}
+                  </button>
+                ) : null}
+              </div>
+            )}
+          </motion.section>
+        )}
 
         <motion.section
           className="panel panel--control-log control-tab__log"

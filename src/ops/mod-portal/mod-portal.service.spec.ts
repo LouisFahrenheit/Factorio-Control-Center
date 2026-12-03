@@ -310,6 +310,66 @@ describe('ModPortalService', () => {
       expect(rel?.['version']).toBe('1.9.0');
     });
 
+    it('respects dependency version constraints when selecting compatible release', () => {
+      mockOpsUtils.gameVersion.mockReturnValue('2.0.10');
+      mockModGameReq.gameBelowModFactorioReq.mockReturnValue({
+        below: false,
+        current: 'base 2.0.10',
+        required: '',
+      });
+
+      const depMeta = {
+        releases: [
+          { version: '0.15.0', info_json: { factorio_version: '2.0' } },
+          { version: '0.16.5', info_json: { factorio_version: '2.0' } },
+          { version: '0.17.0', info_json: { factorio_version: '2.0' } },
+        ],
+      };
+
+      const rel = service.resolveRelease(depMeta, {
+        serverPath: '/factorio/server',
+        versionConstraints: [
+          { operator: '>=', version: '0.15.0' },
+          { operator: '<', version: '0.17.0' },
+        ],
+      });
+      expect(rel?.['version']).toBe('0.16.5');
+    });
+
+    it('skips Space Age releases when server lacks Space Age and older vanilla release exists', () => {
+      mockOpsUtils.gameVersion.mockReturnValue('2.0.10');
+      mockModGameReq.gameBelowModFactorioReq.mockReturnValue({
+        below: false,
+        current: 'base 2.0.10',
+        required: '',
+      });
+      mockFs.existsSync.mockReturnValue(false);
+
+      const meta = {
+        releases: [
+          {
+            version: '1.0.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.0'],
+            },
+          },
+          {
+            version: '2.0.0',
+            info_json: {
+              factorio_version: '2.0',
+              dependencies: ['base >= 2.0.0', 'space-age >= 2.0.0'],
+            },
+          },
+        ],
+      };
+
+      const rel = service.resolveRelease(meta, {
+        serverPath: '/factorio/vanilla',
+      });
+      expect(rel?.['version']).toBe('1.0.0');
+    });
+
     it('falls back to newest release overall if no match or empty meta', () => {
       expect(service.resolveRelease({ releases: [] })).toBeNull();
       const rel = service.resolveRelease(sampleMeta, { gameVersion: '0.18.0' });

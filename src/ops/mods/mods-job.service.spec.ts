@@ -195,10 +195,22 @@ describe('ModsJobService', () => {
       expect(res).toEqual({ ok: false, error: 'instance_not_found' });
     });
 
-    it('blocks update modes when instance has blockUpdates flag set', () => {
+    it('blocks install and update modes when instance has blockUpdates flag set', () => {
       mockSelectedInstance.mockReturnValue({
         item: { ...sampleInstance, blockUpdates: true },
         pm: samplePm,
+      });
+
+      const resInstall = service.start('install', { mod: 'flib' });
+      expect(resInstall).toEqual({
+        ok: false,
+        error: 'updates_blocked_by_instance_setting',
+      });
+
+      const resInstallMany = service.start('install_many', { mods: ['flib'] });
+      expect(resInstallMany).toEqual({
+        ok: false,
+        error: 'updates_blocked_by_instance_setting',
       });
 
       const resUpdateOne = service.start('update', { mod: 'flib' });

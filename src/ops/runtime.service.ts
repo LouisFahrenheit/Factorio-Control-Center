@@ -30,8 +30,10 @@ import {
   hasSpaceAge,
 } from './ops-utils';
 import {
+  parseIncompatibleStartupMods,
   parseMissingStartupDependencies,
   recordMissingStartupDepLine,
+  type IncompatibleStartupMod,
 } from './mod-deps';
 import { InstanceHistoryService } from './instance-history.service';
 import { panelLogLineTimestamp, panelTimestamp } from '../common/datetime.util';
@@ -71,6 +73,7 @@ export interface InstanceRuntime {
   lastStartFailed: boolean;
   missingStartupDependencies: string[];
   missingStartupDepsSeen: Set<string>;
+  incompatibleStartupMods: IncompatibleStartupMod[];
   gameVersion: string;
   sawShutdownMarker: boolean;
   sawSaveProgress100: boolean;
@@ -337,6 +340,7 @@ export class RuntimeService implements OnModuleDestroy {
       lastStartFailed: false,
       missingStartupDependencies: [],
       missingStartupDepsSeen: new Set<string>(),
+      incompatibleStartupMods: [],
       gameVersion: gameVersion(item.serverPath),
       sawShutdownMarker: false,
       sawSaveProgress100: false,
@@ -370,6 +374,11 @@ export class RuntimeService implements OnModuleDestroy {
         rt.missingStartupDependencies = parseMissingStartupDependencies(
           rt.sessionRawLines,
           hasSpaceAge(rt.serverPath),
+        );
+      }
+      if (rt.lastStartFailed) {
+        rt.incompatibleStartupMods = parseIncompatibleStartupMods(
+          rt.sessionRawLines,
         );
       }
       if (rt.lastStartFailed) {
@@ -1141,6 +1150,7 @@ export class RuntimeService implements OnModuleDestroy {
       rt.lastStartFailed = false;
       rt.missingStartupDependencies = [];
       rt.missingStartupDepsSeen.clear();
+      rt.incompatibleStartupMods = [];
       if (!wasInGame) {
         // Push status change: server is now in-game
         this.emitRuntimeStatus(rt);

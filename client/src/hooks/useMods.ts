@@ -62,6 +62,7 @@ interface ModsResponse {
   ok?: boolean;
   error?: string;
   mods?: ModRow[];
+  game_version?: string;
   remove_old_zips?: boolean;
   active_modpack?: string;
   portal_username?: string;
@@ -192,6 +193,20 @@ export function useMods(
   const rawRows = useMemo(
     () => (Array.isArray(query.data?.mods) ? query.data.mods : []),
     [query.data],
+  );
+  const gameVersion = useMemo(() => {
+    const raw = String(
+      query.data?.game_version || status?.game_version || '',
+    ).trim();
+    const m = /(\d+\.\d+)/.exec(raw);
+    return m ? m[1] : raw;
+  }, [query.data?.game_version, status?.game_version]);
+  const incompatibleEnabledMods = useMemo(
+    () =>
+      rawRows.filter(
+        (m) => m && !m.is_builtin && m.enabled && m.incompatible_game_version,
+      ),
+    [rawRows],
   );
   const hasPortalMods = useMemo(() => modListHasPortalMods(rawRows), [rawRows]);
   const allNonBuiltinDisabled = useMemo(() => {
@@ -330,6 +345,10 @@ export function useMods(
         setModsMsg(t('server_running_mutate_blocked'), true);
         return;
       }
+      if (blockUpdates) {
+        setModsMsg(t('updates_blocked_by_instance_setting'), true);
+        return;
+      }
       const raw = (rawModUrl ?? installInput).trim();
       const parsed = parseModInput(raw);
       const mod = parsed.modName;
@@ -416,11 +435,23 @@ export function useMods(
         );
       }
     },
-    [installInput, modJob, removeOldZips, serverBusy, setModsMsg, t],
+    [
+      blockUpdates,
+      installInput,
+      modJob,
+      removeOldZips,
+      serverBusy,
+      setModsMsg,
+      t,
+    ],
   );
 
   const uploadArchives = useCallback(
     async (fileList: FileList | null) => {
+      if (blockUpdates) {
+        setModsMsg(t('updates_blocked_by_instance_setting'), true);
+        return;
+      }
       if (!fileList?.length) {
         setModsMsg(t('mod_list_upload_select_file'), true);
         return;
@@ -644,6 +675,7 @@ export function useMods(
       }
     },
     [
+      blockUpdates,
       confirmPortalGameVersion,
       modJob,
       rawRows,
@@ -710,6 +742,10 @@ export function useMods(
   const confirmFromSaveDialog = useCallback(async () => {
     const st = fromSaveState;
     if (!st) return;
+    if (blockUpdates) {
+      setModsMsg(t('updates_blocked_by_instance_setting'), true);
+      return;
+    }
     const names = st.mods
       .filter((m) => m?.name && !m.installed)
       .map((m) => String(m.name || '').trim())
@@ -736,11 +772,13 @@ export function useMods(
       allow_requires_game_update: gvOk.allow_requires_game_update,
     });
   }, [
+    blockUpdates,
     closeFromSaveDialog,
     confirmPortalGameVersion,
     fromSaveState,
     modJob,
     removeOldZips,
+    setModsMsg,
     t,
   ]);
 
@@ -1050,6 +1088,106 @@ export function useMods(
     t,
   ]);
 
+  const disableIncompatibleMods = useCallback(
+    async (explicitNames?: string[]) => {
+      if (serverProcessBusy) {
+        setModsMsg(t('server_running_mutate_blocked'), true);
+        return false;
+      }
+      const names = (
+        explicitNames?.length
+          ? explicitNames
+          : incompatibleEnabledMods.map((m) => m.name)
+      )
+        .map((n) => String(n || '').trim())
+        .filter(Boolean);
+      if (!names.length) return false;
+
+      const labels = names.map((name) => {
+        const hit = rawRows.find(
+          (r) => r.name.toLowerCase() === name.toLowerCase(),
+        );
+        const title = hit?.display_name || name;
+        return hit?.factorio_version
+          ? `${title} (Factorio ${hit.factorio_version})`
+          : title;
+      });
+
+      const confirmed = await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const done = (val: boolean) => {
+          if (settled) return;
+          settled = true;
+          resolve(val);
+        };
+        openFccConfirmModal({
+          title: t('mod_list_disable_incompatible_confirm_title'),
+          message: [
+            t(
+              'mod_list_disable_incompatible_confirm_lead',
+              names.length,
+              gameVersion || '?',
+            ),
+            labels.join('\n'),
+            t('mod_list_disable_incompatible_save_warning'),
+          ].join('\n\n'),
+          confirmLabel: t('mod_list_disable_incompatible_btn'),
+          cancelLabel: t('cancel'),
+          variant: 'danger',
+          confirmIconName: 'mode_off_on',
+          onConfirm: () => done(true),
+          onCancel: () => done(false),
+        });
+      });
+
+      if (!confirmed) return false;
+
+      try {
+        const j = await api<{
+          ok?: boolean;
+          error?: string;
+          disabled?: string[];
+        }>('/api/mods/disable-conflicts', {
+          method: 'POST',
+          body: JSON.stringify({ names }),
+        });
+        if (!j?.ok) {
+          throw new Error(String(j?.error || 'disable_incompatible_failed'));
+        }
+        await reload();
+        void qc.invalidateQueries({ queryKey: ['status'] });
+        void qc.invalidateQueries({ queryKey: ['players'] });
+        const count = Array.isArray(j.disabled)
+          ? j.disabled.length
+          : names.length;
+        if (count > 0) {
+          setModsMsg(t('mod_list_disable_incompatible_ok', count), false);
+        }
+        return true;
+      } catch (e) {
+        setModsMsg(
+          localizeModError(
+            e instanceof Error ? e.message : String(e),
+            undefined,
+            t,
+          ),
+          true,
+        );
+        return false;
+      }
+    },
+    [
+      gameVersion,
+      incompatibleEnabledMods,
+      qc,
+      rawRows,
+      reload,
+      serverProcessBusy,
+      setModsMsg,
+      t,
+    ],
+  );
+
   const setVersion = useCallback(
     async (name: string, version: string) => {
       if (serverProcessBusy) {
@@ -1249,9 +1387,12 @@ export function useMods(
     removeOldZips,
     setRemoveOldZipsPref,
     activeModpack,
+    gameVersion,
+    incompatibleEnabledMods,
     reload,
     toggleEnabled,
     toggleAllEnabled,
+    disableIncompatibleMods,
     setVersion,
     downloadMod,
     downloadAll,

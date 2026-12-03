@@ -1,6 +1,6 @@
 import { Injectable, OnModuleDestroy } from '@nestjs/common';
 import { existsSync, readFileSync, statSync, statfsSync } from 'fs';
-import { join } from 'path';
+import { basename, join } from 'path';
 import * as os from 'os';
 import {
   getModDetailsCached,
@@ -390,14 +390,17 @@ export class InstanceSummaryService implements OnModuleDestroy {
     if (isRunning && rt?.saveName) {
       activeSave = rt.saveName;
     } else {
+      const pm = new PathManager(sp);
       const configuredSave =
         String(item.launchSave || 'latest').trim() || 'latest';
       if (configuredSave !== 'latest') {
-        activeSave = configuredSave;
+        activeSave =
+          basename(configuredSave) === configuredSave &&
+          existsSync(join(pm.savesDir, configuredSave))
+            ? configuredSave
+            : '';
       } else {
-        const pm = new PathManager(sp);
-        const latest = pm.latestSave();
-        activeSave = latest || configuredSave;
+        activeSave = pm.latestSave() || '';
       }
     }
 

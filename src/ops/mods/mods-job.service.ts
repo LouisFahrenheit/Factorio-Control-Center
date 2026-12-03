@@ -115,7 +115,9 @@ export class ModsJobService {
 
     const normalized = this.normalizeMode(mode);
     if (
-      ['update_one', 'update_all'].includes(normalized) &&
+      ['install', 'install_many', 'update_one', 'update_all'].includes(
+        normalized,
+      ) &&
       sel.item.blockUpdates
     ) {
       return { ok: false, error: 'updates_blocked_by_instance_setting' };

@@ -10,6 +10,8 @@ export interface ModRow {
   enabled?: boolean;
   is_builtin?: boolean;
   install_source?: 'portal' | 'local';
+  factorio_version?: string;
+  incompatible_game_version?: boolean;
   local_version?: string;
   portal_version?: string;
   pinned_version?: string;

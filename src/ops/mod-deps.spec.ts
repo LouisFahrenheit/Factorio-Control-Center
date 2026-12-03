@@ -21,12 +21,18 @@ import {
   releaseDependencies,
   modListRequiresSpaceAge,
   portalDependencyNames,
+  portalDependencySpecs,
+  parseDependencyVersionConstraint,
+  satisfiesAllModVersionConstraints,
   portalRecommendedDependencyNames,
   seedSpaceAgeModList,
   ensureSaOfficialExpansionRows,
   missingDepNamesFromLogLine,
   parseMissingStartupDependencies,
   logShowsModLoadFailure,
+  extractFactorioMajorMinor,
+  isModFactorioVersionIncompatible,
+  parseIncompatibleStartupMods,
 } from './mod-deps';
 
 describe('mod-deps', () => {
@@ -393,6 +399,114 @@ describe('mod-deps', () => {
 
       expect(parseMissingStartupDependencies(lines, true)).toEqual([]);
       expect(logShowsModLoadFailure(lines)).toBe(false);
+    });
+  });
+
+  describe('incompatible Factorio version detection and log parsing', () => {
+    it('extracts major.minor and checks incompatibility', () => {
+      expect(extractFactorioMajorMinor('2.1.4')).toBe('2.1');
+      expect(extractFactorioMajorMinor('2.0')).toBe('2.0');
+      expect(extractFactorioMajorMinor('')).toBe('');
+
+      expect(isModFactorioVersionIncompatible('2.0', '2.1.0')).toBe(true);
+      expect(isModFactorioVersionIncompatible('2.0', '2.0.72')).toBe(false);
+      expect(isModFactorioVersionIncompatible('2.1', '2.0.72')).toBe(true);
+      expect(isModFactorioVersionIncompatible('', '2.1.0')).toBe(false);
+    });
+
+    it('parses multi-mod incompatible Factorio version error block from startup log', () => {
+      const lines = [
+        '2026-12-02 23:31:23.002  0.000 2026-12-02 23:31:23; Factorio 2.1.0 (build 81000, win64, headless)',
+        '2026-12-02 23:31:23.168  Error Util.cpp:81: Failed to load mod "large-storage-tank":',
+        '• large-storage-tank',
+        '• Incompatible Factorio version (current: 2.1, required: 2.0)',
+        '• laser_rifle',
+        '• Incompatible Factorio version (current: 2.1, required: 2.0)',
+        '• no-wall-repair',
+        '• Incompatible Factorio version (current: 2.1, required: 2.0)',
+        '------------- Error -------------',
+        'Failed to load mod "large-storage-tank":',
+        '• large-storage-tank',
+        '• Incompatible Factorio version (current: 2.1, required: 2.0)',
+        '• laser_rifle',
+        '• Incompatible Factorio version (current: 2.1, required: 2.0)',
+        '• no-wall-repair',
+        '• Incompatible Factorio version (current: 2.1, required: 2.0)',
+        '---------------------------------',
+      ];
+
+      expect(parseIncompatibleStartupMods(lines)).toEqual([
+        {
+          name: 'large-storage-tank',
+          current_factorio: '2.1',
+          required_factorio: '2.0',
+        },
+        {
+          name: 'laser_rifle',
+          current_factorio: '2.1',
+          required_factorio: '2.0',
+        },
+        {
+          name: 'no-wall-repair',
+          current_factorio: '2.1',
+          required_factorio: '2.0',
+        },
+      ]);
+    });
+
+    it('returns empty for incompatible mods once session reaches InGame', () => {
+      const lines = [
+        '0.000 2026-12-02 23:31:23; Factorio 2.1.0',
+        'Failed to load mod "old-mod":',
+        '• old-mod',
+        '• Incompatible Factorio version (current: 2.1, required: 2.0)',
+        'changing state from(CreatingGame) to(InGame)',
+      ];
+      expect(parseIncompatibleStartupMods(lines)).toEqual([]);
+    });
+  });
+
+  describe('dependency version constraints and specs', () => {
+    it('parses operators and versions from dependency strings', () => {
+      expect(parseDependencyVersionConstraint('flib >= 0.15.0')).toEqual({
+        operator: '>=',
+        version: '0.15.0',
+      });
+      expect(parseDependencyVersionConstraint('~ flib < 0.17.0')).toEqual({
+        operator: '<',
+        version: '0.17.0',
+      });
+      expect(parseDependencyVersionConstraint('flib')).toBeNull();
+      expect(
+        parseDependencyVersionConstraint('! conflict-mod >= 1.0'),
+      ).toBeNull();
+    });
+
+    it('groups multiple constraints for the same required dependency', () => {
+      const specs = portalDependencySpecs({
+        dependencies: [
+          'base >= 2.0.0',
+          'flib >= 0.15.0',
+          'flib < 0.17.0',
+          '? optional-mod >= 1.0.0',
+          '! conflict-mod',
+        ],
+      });
+      expect(specs).toEqual([
+        {
+          name: 'flib',
+          constraints: [
+            { operator: '>=', version: '0.15.0' },
+            { operator: '<', version: '0.17.0' },
+          ],
+        },
+      ]);
+      expect(
+        satisfiesAllModVersionConstraints('0.16.5', specs[0].constraints),
+      ).toBe(true);
+      expect(
+        satisfiesAllModVersionConstraints('0.17.0', specs[0].constraints),
+      ).toBe(false);
     });
   });
 });

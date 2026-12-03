@@ -117,23 +117,24 @@ function installedMeetsVersionOp(
 ): boolean {
   if (!req.length) return true;
   if (!inst.length) return false;
-  if (op === '>=') return tupleGePadded(inst, req);
-  if (op === '=') {
-    const n = Math.max(inst.length, req.length);
-    for (let i = 0; i < n; i++)
-      if ((inst[i] ?? 0) !== (req[i] ?? 0)) return false;
-    return true;
-  }
-  if (op === '>') {
-    const n = Math.max(inst.length, req.length);
-    for (let i = 0; i < n; i++) {
-      const av = inst[i] ?? 0;
-      const bv = req[i] ?? 0;
-      if (av !== bv) return av > bv;
-    }
-    return false;
-  }
+  const cmp = compareVersionTuples(inst, req);
+  if (op === '>=') return cmp >= 0;
+  if (op === '=') return cmp === 0;
+  if (op === '>') return cmp > 0;
+  if (op === '<=') return cmp <= 0;
+  if (op === '<') return cmp < 0;
+  if (op === '!=') return cmp !== 0;
   return true;
+}
+
+function compareVersionTuples(a: number[], b: number[]): number {
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const av = a[i] ?? 0;
+    const bv = b[i] ?? 0;
+    if (av !== bv) return av > bv ? 1 : -1;
+  }
+  return 0;
 }
 
 function summarizeEngineBounds(
@@ -269,6 +270,7 @@ export function gameBelowModFactorioReq(
 
   let below = false;
   for (const { op, ver } of baseBounds) {
+    if (op !== '>=' && op !== '>' && op !== '=') continue;
     const reqT = versionTuple(stripFactorioVersionSpecPrefix(ver));
     if (!reqT.length) continue;
     if (!installedMeetsVersionOp(baseCurT, op, reqT)) {
@@ -279,6 +281,7 @@ export function gameBelowModFactorioReq(
 
   if (!below && hasSpaceAge(serverPath)) {
     for (const { op, ver } of saBounds) {
+      if (op !== '>=' && op !== '>' && op !== '=') continue;
       const reqT = versionTuple(stripFactorioVersionSpecPrefix(ver));
       if (!reqT.length) continue;
       if (!saCurT.length || !installedMeetsVersionOp(saCurT, op, reqT)) {
@@ -300,6 +303,47 @@ export function gameBelowModFactorioReq(
   const required = reqParts.join('; ') || fv || '?';
 
   return { below, current: cur, required };
+}
+
+/** True if a portal release defines an upper/exclusion engine bound (`<=`, `<`, `!=`) violated by this server. */
+export function releaseViolatesServerUpperEngineBounds(
+  serverPath: string,
+  release: Record<string, unknown>,
+  fallbackGameVersion?: string,
+): boolean {
+  const info = releaseInfoJson(release);
+  const deps = info?.dependencies;
+  if (!Array.isArray(deps) || deps.length === 0) return false;
+
+  const { base: baseInstalled, spaceAge: saCur } = serverPath
+    ? installedBaseSpaceAgeVersions(serverPath)
+    : { base: '', spaceAge: '' };
+  let baseCur = baseInstalled;
+  if (!baseCur && fallbackGameVersion) {
+    baseCur = fallbackGameVersion;
+  } else if (!baseCur && serverPath) {
+    baseCur = gameVersion(serverPath);
+  }
+  const baseCurT = versionTuple(baseCur);
+  const saCurT = versionTuple(saCur);
+
+  for (const raw of deps) {
+    const parsed = parseRequiredGameEngineDep(String(raw || ''));
+    if (!parsed) continue;
+    if (parsed.op !== '<=' && parsed.op !== '<' && parsed.op !== '!=') continue;
+    const reqT = versionTuple(stripFactorioVersionSpecPrefix(parsed.ver));
+    if (!reqT.length) continue;
+    if (parsed.name === 'base' && baseCurT.length) {
+      if (!installedMeetsVersionOp(baseCurT, parsed.op, reqT)) return true;
+    } else if (
+      parsed.name === 'space-age' &&
+      hasSpaceAge(serverPath) &&
+      saCurT.length
+    ) {
+      if (!installedMeetsVersionOp(saCurT, parsed.op, reqT)) return true;
+    }
+  }
+  return false;
 }
 
 export function firstPlanItemRequiringNewerGame(

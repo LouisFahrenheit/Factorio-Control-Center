@@ -69,6 +69,35 @@ const OPTIONAL_DEP_PREFIX_RE = /^(?:~\s*)*(?:\(\?\)|\(optional\)|\?|\+)/i;
 
 const MISSING_DEP_RE =
   /Missing\s+required\s+dependency\s+(.+?)(?:\s*>=|\s*$|\s*\()/i;
+const FAILED_TO_LOAD_MOD_RE = /Failed\s+to\s+load\s+mod\s+"([^"]+)"/i;
+const INCOMPATIBLE_FACTORIO_VER_RE =
+  /Incompatible\s+Factorio\s+version\s*\(\s*current:\s*([^,\s)]+)\s*,\s*required:\s*([^)\s]+)\s*\)/i;
+const LOG_TIMESTAMP_PREFIX_RE =
+  /^(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?|\d+\.\d+)\s+/;
+const BULLET_MOD_NAME_RE = /^[•*-]\s*([A-Za-z0-9][A-Za-z0-9._ -]{0,120})$/;
+
+export interface IncompatibleStartupMod {
+  name: string;
+  current_factorio: string;
+  required_factorio: string;
+}
+
+export function extractFactorioMajorMinor(raw: unknown): string {
+  const s = safeTrim(raw);
+  if (!s) return '';
+  const m = /(\d+)\.(\d+)/.exec(s);
+  return m ? `${m[1]}.${m[2]}` : '';
+}
+
+export function isModFactorioVersionIncompatible(
+  modFactorioVersion: unknown,
+  serverGameVersion: unknown,
+): boolean {
+  const modMm = extractFactorioMajorMinor(modFactorioVersion);
+  const serverMm = extractFactorioMajorMinor(serverGameVersion);
+  if (!modMm || !serverMm) return false;
+  return modMm !== serverMm;
+}
 
 export function isConflictDependencyName(raw: string): boolean {
   return String(raw || '')
@@ -396,19 +425,111 @@ export function modpackActivateNeedsSpaceAge(packDir: string): boolean {
   );
 }
 
-export function portalDependencyNames(
+export interface ModVersionConstraint {
+  operator: string;
+  version: string;
+}
+
+export interface PortalDependencySpec {
+  name: string;
+  constraints: ModVersionConstraint[];
+}
+
+export function parseDependencyVersionConstraint(
+  raw: string,
+): ModVersionConstraint | null {
+  let s = String(raw || '').trim();
+  if (!s || isConflictDependencyName(s)) return null;
+  for (let i = 0; i < 16; i++) {
+    const prev = s;
+    s = s
+      .replace(/^\(optional\)\s*/i, '')
+      .replace(/^\(\?\)\s*/, '')
+      .replace(/^\?\s*/, '')
+      .replace(/^~\s*/, '')
+      .replace(/^\+\s*/, '');
+    if (s === prev) break;
+  }
+  const m = DEP_NAME_VER_RE.exec(s);
+  if (!m?.groups?.op || !m.groups.ver) return null;
+  const operator = safeTrim(m.groups.op);
+  const version = safeTrim(m.groups.ver);
+  if (!operator || !version) return null;
+  return { operator, version };
+}
+
+export function satisfiesModVersionConstraint(
+  version: string,
+  constraint: ModVersionConstraint,
+): boolean {
+  const v = safeTrim(version);
+  const req = safeTrim(constraint.version);
+  const op = safeTrim(constraint.operator);
+  if (!op || !req) return true;
+  if (!v) return false;
+  const cmp = compareVersions(v, req);
+  switch (op) {
+    case '>=':
+      return cmp >= 0;
+    case '<=':
+      return cmp <= 0;
+    case '!=':
+      return cmp !== 0;
+    case '>':
+      return cmp > 0;
+    case '<':
+      return cmp < 0;
+    case '=':
+      return cmp === 0;
+    default:
+      return true;
+  }
+}
+
+export function satisfiesAllModVersionConstraints(
+  version: string,
+  constraints: readonly ModVersionConstraint[] | undefined,
+): boolean {
+  if (!constraints || constraints.length === 0) return true;
+  return constraints.every((c) => satisfiesModVersionConstraint(version, c));
+}
+
+export function portalDependencySpecs(
   release: Record<string, unknown> | null | undefined,
-): string[] {
+): PortalDependencySpec[] {
   if (!release) return [];
-  const out: string[] = [];
+  const byKey = new Map<string, PortalDependencySpec>();
+  const order: string[] = [];
   for (const dep of releaseDependencies(release)) {
     if (isOptionalDependencyString(dep)) continue;
     const name = parseDependencyModName(dep);
     if (!name || isBuiltinModName(name)) continue;
-    if (!out.some((x) => x.toLowerCase() === name.toLowerCase()))
-      out.push(name);
+    const key = name.toLowerCase();
+    let spec = byKey.get(key);
+    if (!spec) {
+      spec = { name, constraints: [] };
+      byKey.set(key, spec);
+      order.push(key);
+    }
+    const constraint = parseDependencyVersionConstraint(dep);
+    if (
+      constraint &&
+      !spec.constraints.some(
+        (c) =>
+          c.operator === constraint.operator &&
+          c.version === constraint.version,
+      )
+    ) {
+      spec.constraints.push(constraint);
+    }
   }
-  return out;
+  return order.map((k) => byKey.get(k)!);
+}
+
+export function portalDependencyNames(
+  release: Record<string, unknown> | null | undefined,
+): string[] {
+  return portalDependencySpecs(release).map((s) => s.name);
 }
 
 export function portalRecommendedDependencyNames(
@@ -614,4 +735,75 @@ export function logShowsModLoadFailure(lines: string[]): boolean {
   const session = currentLogSessionLines(lines);
   if (logSessionReachedInGame(session)) return false;
   return logBlockStartIndex(session) >= 0;
+}
+
+function stripLogTimestampPrefix(line: string): string {
+  return String(line || '')
+    .trim()
+    .replace(LOG_TIMESTAMP_PREFIX_RE, '')
+    .trim();
+}
+
+export function parseIncompatibleStartupMods(
+  lines: string[],
+): IncompatibleStartupMod[] {
+  const session = currentLogSessionLines(lines);
+  if (logSessionReachedInGame(session)) return [];
+
+  const start = logBlockStartIndex(session);
+  if (start < 0) return [];
+
+  const seen = new Set<string>();
+  const out: IncompatibleStartupMod[] = [];
+  let pendingMod = '';
+
+  for (let i = start; i < session.length; i++) {
+    const clean = stripLogTimestampPrefix(session[i]);
+    if (!clean) continue;
+
+    const failedMatch = FAILED_TO_LOAD_MOD_RE.exec(clean);
+    if (failedMatch?.[1]) {
+      pendingMod = safeTrim(failedMatch[1]);
+      continue;
+    }
+
+    const incompatMatch = INCOMPATIBLE_FACTORIO_VER_RE.exec(clean);
+    if (incompatMatch) {
+      const currentFv = safeTrim(incompatMatch[1]);
+      const requiredFv = safeTrim(incompatMatch[2]);
+      const modName = pendingMod;
+      pendingMod = '';
+      if (!modName || isBuiltinModName(modName)) continue;
+      const key = normalizeModListName(modName);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({
+        name: modName,
+        current_factorio: currentFv,
+        required_factorio: requiredFv,
+      });
+      continue;
+    }
+
+    if (/^-{3,}/.test(clean)) {
+      pendingMod = '';
+      continue;
+    }
+
+    const bulletMatch = BULLET_MOD_NAME_RE.exec(clean);
+    if (
+      bulletMatch?.[1] &&
+      !MISSING_DEP_RE.test(clean) &&
+      !clean.includes(':') &&
+      !clean.includes('(')
+    ) {
+      const candidate = safeTrim(bulletMatch[1]).replace(
+        /\s+\d+\.\d+(?:\.\d+)*$/,
+        '',
+      );
+      if (candidate) pendingMod = candidate;
+    }
+  }
+
+  return out;
 }

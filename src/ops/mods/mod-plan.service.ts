@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import { existsSync } from 'fs';
+import { join } from 'path';
 import {
   readModList,
+  readModManifest,
   installedModVersions,
   latestVersion,
   hasSpaceAge,
@@ -14,13 +17,17 @@ import {
 import {
   normalizeModListName,
   portalDependencyNames,
+  portalDependencySpecs,
   portalRecommendedDependencyNames,
   releaseConflictNames,
   releaseRequiresSpaceAge,
   disableModListEntriesByName,
   buildInstallConflictInfo,
   isBuiltinModName,
+  isModFactorioVersionIncompatible,
+  satisfiesAllModVersionConstraints,
   type ModInstallConflictInfo,
+  type ModVersionConstraint,
 } from '../mod-deps';
 import { PathManager } from '../path-manager';
 import {
@@ -80,12 +87,131 @@ export class ModPlanService {
     return !hasSpaceAge(serverPath) && releaseRequiresSpaceAge(release);
   }
 
+  private localModIncompatibleWithServer(
+    modsDir: string,
+    modName: string,
+    localVer: string,
+    serverPath: string,
+  ): boolean {
+    if (!localVer || !modsDir || !serverPath) return false;
+    const gv = gameVersion(serverPath);
+    if (!gv) return false;
+    const zipPath = join(modsDir, `${modName}_${localVer}.zip`);
+    if (!existsSync(zipPath)) return false;
+    const manifest = readModManifest(zipPath);
+    return isModFactorioVersionIncompatible(manifest?.factorio_version, gv);
+  }
+
+  private async hasCompatibleReleaseTree(
+    modName: string,
+    constraints: readonly ModVersionConstraint[],
+    options: { serverPath?: string; gameVersion?: string },
+    depth: number,
+    visited: Set<string>,
+  ): Promise<boolean> {
+    const key = modName.toLowerCase();
+    if (!key || this.portal.isBuiltin(modName) || visited.has(key)) return true;
+    if (typeof this.portal.listCompatibleReleases !== 'function') return true;
+
+    let meta: Record<string, unknown>;
+    try {
+      meta = await this.portal.fetchFull(modName);
+    } catch {
+      return true;
+    }
+
+    const candidates = this.portal
+      .listCompatibleReleases(meta, {
+        serverPath: options.serverPath,
+        gameVersion: options.gameVersion,
+        versionConstraints: constraints,
+      })
+      .slice(0, 12);
+
+    if (candidates.length === 0) return false;
+    if (depth >= 4) return true;
+
+    const nextVisited = new Set(visited);
+    nextVisited.add(key);
+
+    for (const cand of candidates) {
+      const depSpecs = portalDependencySpecs(cand).filter(
+        (d) => d.name && !this.portal.isBuiltin(d.name),
+      );
+      if (depSpecs.length === 0) return true;
+      let allOk = true;
+      for (const dep of depSpecs) {
+        const ok = await this.hasCompatibleReleaseTree(
+          dep.name,
+          dep.constraints,
+          options,
+          depth + 1,
+          nextVisited,
+        );
+        if (!ok) {
+          allOk = false;
+          break;
+        }
+      }
+      if (allOk) return true;
+    }
+    return false;
+  }
+
+  private async resolveCompatibleReleaseForTree(
+    modName: string,
+    meta: Record<string, unknown>,
+    options: {
+      serverPath?: string;
+      gameVersion?: string;
+      versionConstraints?: readonly ModVersionConstraint[];
+    },
+  ): Promise<Record<string, unknown> | null> {
+    if (typeof this.portal.listCompatibleReleases !== 'function') return null;
+    if (!options.serverPath && !options.gameVersion) return null;
+
+    const candidates = this.portal
+      .listCompatibleReleases(meta, {
+        serverPath: options.serverPath,
+        gameVersion: options.gameVersion,
+        versionConstraints: options.versionConstraints,
+      })
+      .slice(0, 12);
+
+    if (candidates.length <= 1) return candidates[0] ?? null;
+
+    const visited = new Set<string>([modName.toLowerCase()]);
+    for (const cand of candidates) {
+      const depSpecs = portalDependencySpecs(cand).filter(
+        (d) => d.name && !this.portal.isBuiltin(d.name),
+      );
+      if (depSpecs.length === 0) return cand;
+      let allOk = true;
+      for (const dep of depSpecs) {
+        const ok = await this.hasCompatibleReleaseTree(
+          dep.name,
+          dep.constraints,
+          options,
+          1,
+          visited,
+        );
+        if (!ok) {
+          allOk = false;
+          break;
+        }
+      }
+      if (allOk) return cand;
+    }
+    return null;
+  }
+
   async portalVersionsForMod(
     name: string,
     options?: {
       version?: string;
       serverPath?: string;
       gameVersion?: string;
+      versionConstraints?: readonly ModVersionConstraint[];
     },
   ): Promise<
     | {
@@ -99,7 +225,13 @@ export class ModPlanService {
   > {
     try {
       const meta = await this.portal.fetchFull(name);
-      const rel = this.portal.resolveRelease(meta, options);
+      let rel: Record<string, unknown> | null = null;
+      if (!options?.version && (options?.serverPath || options?.gameVersion)) {
+        rel = await this.resolveCompatibleReleaseForTree(name, meta, options);
+      }
+      if (!rel) {
+        rel = this.portal.resolveRelease(meta, options);
+      }
       if (!rel) return { ok: false, error: 'no_release' };
       const title =
         typeof meta.title === 'string' && meta.title.trim()
@@ -131,7 +263,11 @@ export class ModPlanService {
     const seen = new Set<string>();
     const plan: ModPlanItem[] = [];
 
-    const walk = async (name: string, isRoot = false): Promise<void> => {
+    const walk = async (
+      name: string,
+      isRoot = false,
+      constraints?: readonly ModVersionConstraint[],
+    ): Promise<void> => {
       const n = String(name || '').trim();
       const key = n.toLowerCase();
       if (!n || seen.has(key) || this.portal.isBuiltin(n)) return;
@@ -140,6 +276,7 @@ export class ModPlanService {
       const pv = await this.portalVersionsForMod(n, {
         version: isRoot ? targetVersion : undefined,
         serverPath,
+        versionConstraints: !isRoot ? constraints : undefined,
       });
       if (!pv.ok) {
         const isInstalled = installedModVersions(modsDir, n).length > 0;
@@ -162,10 +299,22 @@ export class ModPlanService {
       }
 
       const localVer = latestVersion(installedModVersions(modsDir, n)) || '';
+      const localIncompatible =
+        Boolean(localVer) &&
+        (this.localModIncompatibleWithServer(
+          modsDir,
+          n,
+          localVer,
+          serverPath,
+        ) ||
+          (Boolean(constraints?.length) &&
+            !satisfiesAllModVersionConstraints(localVer, constraints)));
       const need =
         isRoot && targetVersion
           ? localVer !== targetVersion
-          : !localVer || this.portal.versionNewer(pv.version, localVer);
+          : !localVer ||
+            this.portal.versionNewer(pv.version, localVer) ||
+            (localIncompatible && localVer !== pv.version);
       if (need) {
         plan.push({
           name: n,
@@ -175,11 +324,13 @@ export class ModPlanService {
         });
       }
 
-      const depList = portalDependencyNames(pv.release)
-        .map((d) => String(d || '').trim())
-        .filter((d) => d && !this.portal.isBuiltin(d));
+      const depSpecs = portalDependencySpecs(pv.release).filter(
+        (d) => d.name && !this.portal.isBuiltin(d.name),
+      );
 
-      await Promise.all(depList.map((dep) => walk(dep, false)));
+      await Promise.all(
+        depSpecs.map((dep) => walk(dep.name, false, dep.constraints)),
+      );
     };
 
     await walk(rootModId, true);
@@ -265,6 +416,7 @@ export class ModPlanService {
     const walk = async (
       name: string,
       isRoot = false,
+      constraints?: readonly ModVersionConstraint[],
     ): Promise<{ ok: true } | { ok: false; error: string; mod?: string }> => {
       const n = String(name || '').trim();
       const key = n.toLowerCase();
@@ -275,6 +427,7 @@ export class ModPlanService {
       const pv = await this.portalVersionsForMod(n, {
         version: isRoot ? targetVersion : undefined,
         serverPath: pm.serverPath,
+        versionConstraints: !isRoot ? constraints : undefined,
       });
       if (!pv.ok) {
         const isInstalled = installedModVersions(pm.modsDir, n).length > 0;
@@ -301,10 +454,22 @@ export class ModPlanService {
       }
 
       const localVer = latestVersion(installedModVersions(pm.modsDir, n)) || '';
+      const localIncompatible =
+        Boolean(localVer) &&
+        (this.localModIncompatibleWithServer(
+          pm.modsDir,
+          n,
+          localVer,
+          pm.serverPath,
+        ) ||
+          (Boolean(constraints?.length) &&
+            !satisfiesAllModVersionConstraints(localVer, constraints)));
       const need =
         isRoot && targetVersion
           ? localVer !== targetVersion
-          : !localVer || this.portal.versionNewer(pv.version, localVer);
+          : !localVer ||
+            this.portal.versionNewer(pv.version, localVer) ||
+            (localIncompatible && localVer !== pv.version);
       if (need) {
         const { below, current, required } = gameBelowModFactorioReq(
           pm.serverPath,
@@ -324,11 +489,12 @@ export class ModPlanService {
         });
       }
 
-      const depList = portalDependencyNames(pv.release)
-        .map((dep) => String(dep || '').trim())
-        .filter((dep) => dep && !this.portal.isBuiltin(dep));
+      const depSpecs = portalDependencySpecs(pv.release).filter(
+        (dep) => dep.name && !this.portal.isBuiltin(dep.name),
+      );
 
-      for (const d of depList) {
+      for (const dep of depSpecs) {
+        const d = dep.name;
         if (
           d.toLowerCase() !== id.toLowerCase() &&
           !depsRequired.some((x) => x.toLowerCase() === d.toLowerCase())
@@ -338,7 +504,7 @@ export class ModPlanService {
       }
 
       const depResults = await Promise.all(
-        depList.map((dep) => walk(dep, false)),
+        depSpecs.map((dep) => walk(dep.name, false, dep.constraints)),
       );
       for (const dr of depResults) {
         if (!dr.ok) return dr;

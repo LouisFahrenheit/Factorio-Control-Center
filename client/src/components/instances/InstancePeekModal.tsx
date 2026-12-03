@@ -16,6 +16,8 @@ import {
 import { AppIcon } from '../AppIcon';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
 import { formatUptime } from '../../lib/instanceUtils';
+import { resolveInstanceDisplaySave } from '../../lib/instanceListUtils';
+import { saveDisplayLabel } from '../../lib/saveUtils';
 import type { InstanceItem } from '../../types/instance';
 
 export type InstancePeekModalType = 'players' | 'mods' | 'info';
@@ -65,12 +67,15 @@ export function InstancePeekModal({
   }, [mods, modFilter]);
 
   const handleCopy = (text: string, key: string) => {
-    navigator.clipboard.writeText(text).then(() => {
-      setCopiedKey(key);
-      window.setTimeout(() => setCopiedKey(null), 1800);
-    }).catch(() => {
-      // ignore
-    });
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setCopiedKey(key);
+        window.setTimeout(() => setCopiedKey(null), 1800);
+      })
+      .catch(() => {
+        // ignore
+      });
   };
 
   if (!open || !item) return null;
@@ -81,6 +86,12 @@ export function InstancePeekModal({
     typeof item.uptimeSeconds === 'number' && item.uptimeSeconds >= 0
       ? formatUptime(item.uptimeSeconds, placeholder)
       : placeholder;
+  const peekSaveName = resolveInstanceDisplaySave(item);
+  const peekSaveLabel = peekSaveName ? saveDisplayLabel(peekSaveName) : '';
+  const peekSaveTitle =
+    peekSaveName && item.launchSave === 'latest'
+      ? `${peekSaveName} (${t('latest')})`
+      : peekSaveName;
 
   return (
     <ModalBackdrop open id="instancePeekBackdrop" onClose={onClose}>
@@ -110,8 +121,13 @@ export function InstancePeekModal({
                 {type === 'info' && t('instances_peek_server_details')}
               </h3>
               <div className="instance-peek-modal__subtitle">
-                <IconServer size={13} className="instance-peek-modal__sub-icon" />
-                <span className="instance-peek-modal__sub-name">{serverName}</span>
+                <IconServer
+                  size={13}
+                  className="instance-peek-modal__sub-icon"
+                />
+                <span className="instance-peek-modal__sub-name">
+                  {serverName}
+                </span>
                 {type === 'players' && (
                   <span className="instance-peek-modal__count-pill">
                     {players.length} {t('instances_metric_players')}
@@ -144,7 +160,10 @@ export function InstancePeekModal({
             <div className="instance-peek-modal__players-list">
               {players.length === 0 ? (
                 <div className="instance-peek-modal__empty">
-                  <IconUsers size={32} className="instance-peek-modal__empty-icon" />
+                  <IconUsers
+                    size={32}
+                    className="instance-peek-modal__empty-icon"
+                  />
                   <span>{t('instances_peek_no_players')}</span>
                 </div>
               ) : (
@@ -153,8 +172,13 @@ export function InstancePeekModal({
                     <div className="instance-peek-modal__player-avatar">
                       <IconUser size={15} />
                     </div>
-                    <span className="instance-peek-modal__player-name">{name}</span>
-                    <span className="instance-peek-modal__player-dot" title="Online" />
+                    <span className="instance-peek-modal__player-name">
+                      {name}
+                    </span>
+                    <span
+                      className="instance-peek-modal__player-dot"
+                      title="Online"
+                    />
                   </div>
                 ))
               )}
@@ -166,7 +190,10 @@ export function InstancePeekModal({
             <div className="instance-peek-modal__mods-content">
               {mods.length > 5 && (
                 <div className="instance-peek-modal__search-bar">
-                  <IconSearch size={15} className="instance-peek-modal__search-icon" />
+                  <IconSearch
+                    size={15}
+                    className="instance-peek-modal__search-icon"
+                  />
                   <input
                     type="text"
                     className="instance-peek-modal__search-input"
@@ -190,7 +217,10 @@ export function InstancePeekModal({
               <div className="instance-peek-modal__mods-list">
                 {mods.length === 0 ? (
                   <div className="instance-peek-modal__empty">
-                    <IconPackage size={32} className="instance-peek-modal__empty-icon" />
+                    <IconPackage
+                      size={32}
+                      className="instance-peek-modal__empty-icon"
+                    />
                     <span>{t('instances_peek_no_mods')}</span>
                   </div>
                 ) : filteredMods.length === 0 ? (
@@ -199,7 +229,10 @@ export function InstancePeekModal({
                   </div>
                 ) : (
                   filteredMods.map((mod) => (
-                    <div key={mod.name} className="instance-peek-modal__mod-row">
+                    <div
+                      key={mod.name}
+                      className="instance-peek-modal__mod-row"
+                    >
                       <div className="instance-peek-modal__mod-main">
                         <span className="instance-peek-modal__mod-title">
                           {mod.title || mod.name}
@@ -228,7 +261,10 @@ export function InstancePeekModal({
               {/* SECTION 1: Среда и файлы */}
               <div className="instance-peek-modal__section">
                 <div className="instance-peek-modal__section-header">
-                  <IconFolder size={15} className="instance-peek-modal__section-icon" />
+                  <IconFolder
+                    size={15}
+                    className="instance-peek-modal__section-icon"
+                  />
                   <span>{t('instances_peek_sec_env')}</span>
                 </div>
                 <div className="instance-peek-modal__info-grid">
@@ -261,8 +297,16 @@ export function InstancePeekModal({
                     <span className="instance-peek-modal__info-label">
                       {t('instances_peek_launch_save')}
                     </span>
-                    <span className="instance-peek-modal__info-val">
-                      {item.launchSave || 'latest'}
+                    <span
+                      className={
+                        'instance-peek-modal__info-val' +
+                        (!peekSaveLabel
+                          ? ' instance-peek-modal__info-val--muted'
+                          : '')
+                      }
+                      title={peekSaveTitle || undefined}
+                    >
+                      {peekSaveLabel || placeholder}
                     </span>
                   </div>
 
@@ -275,7 +319,9 @@ export function InstancePeekModal({
                         <button
                           type="button"
                           className="instance-peek-modal__copy-btn"
-                          onClick={() => handleCopy(String(item.serverPath), 'path')}
+                          onClick={() =>
+                            handleCopy(String(item.serverPath), 'path')
+                          }
                           title={t('instances_peek_copy_path')}
                         >
                           {copiedKey === 'path' ? (
@@ -302,7 +348,10 @@ export function InstancePeekModal({
               {/* SECTION 2: Сеть и порты */}
               <div className="instance-peek-modal__section">
                 <div className="instance-peek-modal__section-header">
-                  <IconNetwork size={15} className="instance-peek-modal__section-icon" />
+                  <IconNetwork
+                    size={15}
+                    className="instance-peek-modal__section-icon"
+                  />
                   <span>{t('instances_peek_sec_network')}</span>
                 </div>
                 <div className="instance-peek-modal__info-grid">
@@ -343,7 +392,10 @@ export function InstancePeekModal({
                           type="button"
                           className="instance-peek-modal__copy-btn"
                           onClick={() =>
-                            handleCopy(String(item.publicConnectionAddress), 'addr')
+                            handleCopy(
+                              String(item.publicConnectionAddress),
+                              'addr',
+                            )
                           }
                         >
                           {copiedKey === 'addr' ? (
@@ -363,7 +415,8 @@ export function InstancePeekModal({
                     <span className="status-flags status-flags--side">
                       <span
                         className={
-                          'status-flag' + (item.visibilityLan ? ' status-flag--on' : '')
+                          'status-flag' +
+                          (item.visibilityLan ? ' status-flag--on' : '')
                         }
                       >
                         LAN
@@ -379,7 +432,9 @@ export function InstancePeekModal({
                       <span
                         className={
                           'status-flag' +
-                          (item.requireUserVerification ? ' status-flag--on' : '')
+                          (item.requireUserVerification
+                            ? ' status-flag--on'
+                            : '')
                         }
                       >
                         RUV
@@ -392,7 +447,10 @@ export function InstancePeekModal({
               {/* SECTION 3: Управление и автоматизация */}
               <div className="instance-peek-modal__section">
                 <div className="instance-peek-modal__section-header">
-                  <IconShield size={15} className="instance-peek-modal__section-icon" />
+                  <IconShield
+                    size={15}
+                    className="instance-peek-modal__section-icon"
+                  />
                   <span>{t('instances_peek_sec_automation')}</span>
                 </div>
                 <div className="instance-peek-modal__info-grid">
@@ -471,7 +529,11 @@ export function InstancePeekModal({
                     <span className="instance-peek-modal__info-val">
                       <IconClock
                         size={13}
-                        style={{ marginRight: 5, verticalAlign: 'middle', opacity: 0.7 }}
+                        style={{
+                          marginRight: 5,
+                          verticalAlign: 'middle',
+                          opacity: 0.7,
+                        }}
                       />
                       {uptimeText}
                     </span>

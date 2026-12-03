@@ -1032,7 +1032,9 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                   title={
                     !canUseBookmarks
                       ? t('mod_list_portal_credentials_missing')
-                      : undefined
+                      : mods.blockUpdates
+                        ? t('updates_blocked_by_instance_setting')
+                        : undefined
                   }
                 >
                   <input
@@ -1223,7 +1225,9 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                   title={
                     !canUseBookmarks
                       ? t('mod_list_portal_credentials_missing')
-                      : undefined
+                      : mods.blockUpdates
+                        ? t('updates_blocked_by_instance_setting')
+                        : undefined
                   }
                   onClick={() => saveInputRef.current?.click()}
                 >
@@ -1240,6 +1244,11 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                     type="button"
                     className="btn btn--with-icon mod-install-sidebar__action-btn"
                     disabled={mods.serverBusy || mods.blockUpdates}
+                    title={
+                      mods.blockUpdates
+                        ? t('updates_blocked_by_instance_setting')
+                        : undefined
+                    }
                     onClick={() => archiveInputRef.current?.click()}
                   >
                     <AppIcon name="upload" size={15} />
@@ -1310,6 +1319,13 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
             <div className="mod-install-dialog__busy-banner" role="status">
               <AppIcon name="warning" size={16} />
               <span>{t('mod_install_modal_server_busy_banner')}</span>
+            </div>
+          ) : null}
+
+          {mods.blockUpdates ? (
+            <div className="mod-install-dialog__busy-banner" role="status">
+              <AppIcon name="update_disabled" size={16} />
+              <span>{t('mod_install_modal_block_updates_banner')}</span>
             </div>
           ) : null}
 
@@ -1473,6 +1489,11 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                           mods.serverBusy ||
                           mods.blockUpdates
                         }
+                        title={
+                          mods.blockUpdates
+                            ? t('updates_blocked_by_instance_setting')
+                            : undefined
+                        }
                         onClick={() => {
                           const names = Array.from(selectedUpdates);
                           void mods.updateMany(names);
@@ -1491,6 +1512,11 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                           visibleMatchedNames.length === 0 ||
                           mods.serverBusy ||
                           mods.blockUpdates
+                        }
+                        title={
+                          mods.blockUpdates
+                            ? t('updates_blocked_by_instance_setting')
+                            : undefined
                         }
                         onClick={() =>
                           void mods.updateMany(visibleMatchedNames)
@@ -1805,11 +1831,7 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                                 aria-label={t(
                                   'mod_install_search_pick_version_btn',
                                 )}
-                                disabled={
-                                  mods.serverBusy ||
-                                  mods.blockUpdates ||
-                                  !canUseBookmarks
-                                }
+                                disabled={mods.serverBusy || !canUseBookmarks}
                                 onClick={() =>
                                   mods.openVersionPicker(item.name)
                                 }
@@ -1828,7 +1850,9 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                                 title={
                                   !canUseBookmarks
                                     ? t('mod_list_portal_credentials_missing')
-                                    : undefined
+                                    : mods.blockUpdates
+                                      ? t('updates_blocked_by_instance_setting')
+                                      : undefined
                                 }
                                 disabled={
                                   (Boolean(localVer) && !hasUpdate) ||

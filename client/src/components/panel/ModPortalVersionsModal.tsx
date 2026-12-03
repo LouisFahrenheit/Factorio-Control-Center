@@ -18,6 +18,7 @@ interface ModPortalVersionsModalProps {
   onInstall: (modName: string, version: string) => void;
   onModListChange?: () => void;
   serverBusy: boolean;
+  blockUpdates?: boolean;
   jobRunning?: boolean;
   refreshTrigger?: unknown;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -30,6 +31,7 @@ export function ModPortalVersionsModal({
   onInstall,
   onModListChange,
   serverBusy,
+  blockUpdates = false,
   jobRunning,
   refreshTrigger,
   t,
@@ -223,6 +225,12 @@ export function ModPortalVersionsModal({
           </div>
 
           <div className="mod-update-all-flow__panel mod-portal-versions-dialog__panel">
+            {blockUpdates ? (
+              <div className="mod-install-dialog__busy-banner" role="status">
+                <AppIcon name="update_disabled" size={16} />
+                <span>{t('mod_install_modal_block_updates_banner')}</span>
+              </div>
+            ) : null}
             {data ? (
               <div className="mods-from-save-dialog__stats mod-portal-versions__stats">
                 <div className="mods-from-save-dialog__stat mod-portal-versions__stat">
@@ -483,13 +491,19 @@ export function ModPortalVersionsModal({
                                       <button
                                         type="button"
                                         className="btn mod-portal-versions__activate-btn"
-                                        title={t(
-                                          'mod_portal_versions_activate_btn',
-                                        )}
+                                        title={
+                                          blockUpdates
+                                            ? t(
+                                                'updates_blocked_by_instance_setting',
+                                              )
+                                            : t(
+                                                'mod_portal_versions_activate_btn',
+                                              )
+                                        }
                                         aria-label={t(
                                           'mod_portal_versions_activate_btn',
                                         )}
-                                        disabled={serverBusy}
+                                        disabled={serverBusy || blockUpdates}
                                         onClick={() =>
                                           handleActivateVersion(
                                             data.name || cleanName,
@@ -533,7 +547,14 @@ export function ModPortalVersionsModal({
                                     <button
                                       type="button"
                                       className="btn btn--with-icon mod-portal-versions__action-btn mod-portal-versions__install-btn"
-                                      disabled={serverBusy}
+                                      disabled={serverBusy || blockUpdates}
+                                      title={
+                                        blockUpdates
+                                          ? t(
+                                              'updates_blocked_by_instance_setting',
+                                            )
+                                          : undefined
+                                      }
                                       onClick={() => {
                                         onInstall(
                                           data.name || cleanName,

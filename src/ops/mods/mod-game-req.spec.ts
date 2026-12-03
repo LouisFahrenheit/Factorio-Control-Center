@@ -5,6 +5,7 @@ import {
   firstPlanItemRequiringNewerGame,
   gameBelowModFactorioReq,
   installedBaseSpaceAgeVersions,
+  releaseViolatesServerUpperEngineBounds,
 } from './mod-game-req';
 
 describe('mod-game-req', () => {
@@ -225,6 +226,27 @@ describe('mod-game-req', () => {
         current: 'base 2.0.20',
         required: 'base ≥ 2.0.28',
       });
+    });
+  });
+
+  describe('releaseViolatesServerUpperEngineBounds', () => {
+    it('detects <=, <, and != engine upper bounds without marking below', () => {
+      writeDataModInfo('base', { version: '2.0.50' });
+      const upperRel = {
+        info_json: {
+          factorio_version: '2.0',
+          dependencies: ['base <= 2.0.20'],
+        },
+      };
+      expect(gameBelowModFactorioReq(tempDir, upperRel).below).toBe(false);
+      expect(releaseViolatesServerUpperEngineBounds(tempDir, upperRel)).toBe(
+        true,
+      );
+
+      writeDataModInfo('base', { version: '2.0.15' });
+      expect(releaseViolatesServerUpperEngineBounds(tempDir, upperRel)).toBe(
+        false,
+      );
     });
   });
 });

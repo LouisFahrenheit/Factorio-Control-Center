@@ -170,6 +170,7 @@ describe('RuntimeService', () => {
       lastStartFailed: false,
       missingStartupDependencies: [],
       missingStartupDepsSeen: new Set(),
+      incompatibleStartupMods: [],
       gameVersion: '2.0.0',
       sawShutdownMarker: false,
       sawSaveProgress100: false,

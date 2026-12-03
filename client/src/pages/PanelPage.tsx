@@ -72,7 +72,11 @@ export default function PanelPage() {
   const canMods = userHasTab(user, 'mods');
   const canModpacks = userHasTab(user, 'modpacks');
 
-  const statusQuery = usePanelStatus(ready && !!selectedId, activeTab, selectedId);
+  const statusQuery = usePanelStatus(
+    ready && !!selectedId,
+    activeTab,
+    selectedId,
+  );
   const status = statusQuery.data;
   const panelKind = resolveStatusKind(status);
   const panelServerBusy =
@@ -87,9 +91,11 @@ export default function PanelPage() {
     enabled: ready,
     staleTime: 60_000,
   });
-  const reformatLogTimestamps = programSettingsQuery.data?.log_reformat_timestamps !== false;
+  const reformatLogTimestamps =
+    programSettingsQuery.data?.log_reformat_timestamps !== false;
   const colorizeLog = useUserServerLogColorize();
-  const autoDownloadMissingDeps = programSettingsQuery.data?.auto_download_missing_startup_deps !== false;
+  const autoDownloadMissingDeps =
+    programSettingsQuery.data?.auto_download_missing_startup_deps !== false;
 
   const onModJobComplete = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['mods'] });
@@ -114,9 +120,20 @@ export default function PanelPage() {
     selectedId,
     t,
   );
-  const logHistory = useServerLogHistory(selectedId, t, { colorize: colorizeLog });
-  const saves = useSaves(activeTab === 'saves' && !!selectedId, selectedId, statusQuery.data, t);
-  const commands = useCommands(activeTab === 'commands' && !!selectedId, statusQuery.data, t);
+  const logHistory = useServerLogHistory(selectedId, t, {
+    colorize: colorizeLog,
+  });
+  const saves = useSaves(
+    activeTab === 'saves' && !!selectedId,
+    selectedId,
+    statusQuery.data,
+    t,
+  );
+  const commands = useCommands(
+    activeTab === 'commands' && !!selectedId,
+    statusQuery.data,
+    t,
+  );
   const reloadCommandsCatalog = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['commands', 'catalog'] });
     void qc.invalidateQueries({ queryKey: ['players'] });
@@ -173,8 +190,16 @@ export default function PanelPage() {
 
   const serverRunning = panelKind === 'running';
   const maintenanceLocked = panelKind === 'maintenance';
-  const onlineCount = Array.isArray(status?.online_players) ? status.online_players.length : 0;
-  const announcements = useAnnouncements(!!selectedId, selectedId, serverRunning, onlineCount, t);
+  const onlineCount = Array.isArray(status?.online_players)
+    ? status.online_players.length
+    : 0;
+  const announcements = useAnnouncements(
+    !!selectedId,
+    selectedId,
+    serverRunning,
+    onlineCount,
+    t,
+  );
 
   useEffect(() => {
     document.body.classList.remove('instance-mode');
@@ -225,56 +250,83 @@ export default function PanelPage() {
                 subSelector="#tabPanelHistory .history-tab__sub-tabs .sub-tabs__tab--active"
               />
             )}
-            <PanelTabBar user={user} active={activeTab} onChange={setActiveTab} t={t} />
+            <PanelTabBar
+              user={user}
+              active={activeTab}
+              onChange={setActiveTab}
+              t={t}
+            />
             <TabPanelsTransition activeKey={activeTab} className="tab-panels">
-            {activeTab === 'main' && (
-              <ControlTab
-                instanceId={selectedId}
-                control={control}
-                factorioUpdate={factorioUpdate}
-                logHistory={logHistory}
-                reformatLogTimestamps={reformatLogTimestamps}
-                colorizeLog={colorizeLog}
-                blockUpdates={blockUpdates}
-                canCommands={userHasTab(user, 'commands')}
-                t={t}
-              />
-            )}
-            {activeTab === 'serverSettings' && (
-              <ServerSettingsTab settings={serverSettings} canRevealSecrets={isAdmin(user)} t={t} />
-            )}
-            {activeTab === 'saves' && <SavesTab saves={saves} t={t} />}
-            {activeTab === 'commands' && (
-              <CommandsTab commands={commands} commandEditor={commandEditor} t={t} />
-            )}
-            {activeTab === 'mods' && <ModsTab mods={mods} t={t} />}
-            {activeTab === 'modpacks' && <ModpacksTab modpacks={modpacks} t={t} />}
-            {activeTab === 'stats' && (
-              <StatsTab
-                players={players}
-                announcements={announcements}
-                canAnnounce={userHasTab(user, 'players')}
-                announceDisabled={maintenanceLocked}
-                serverRunning={serverRunning}
-                maintenanceLocked={maintenanceLocked}
-                t={t}
-              />
-            )}
-            {activeTab === 'history' && <HistoryTab players={players} t={t} />}
-            {activeTab === 'monitoring' && (
-              <MonitoringTab
-                instanceId={selectedId}
-                serverRunning={serverRunning}
-                collectGameMetrics={selectedInstance?.collectGameMetrics}
-                t={t}
-              />
-            )}
+              {activeTab === 'main' && (
+                <ControlTab
+                  instanceId={selectedId}
+                  control={control}
+                  factorioUpdate={factorioUpdate}
+                  logHistory={logHistory}
+                  reformatLogTimestamps={reformatLogTimestamps}
+                  colorizeLog={colorizeLog}
+                  blockUpdates={blockUpdates}
+                  canCommands={userHasTab(user, 'commands')}
+                  canMods={userHasTab(user, 'mods')}
+                  incompatibleStartupMods={status?.incompatible_startup_mods}
+                  onOpenModsTab={() => setActiveTab('mods')}
+                  onDisableIncompatibleMods={(names) =>
+                    mods.disableIncompatibleMods(names)
+                  }
+                  t={t}
+                />
+              )}
+              {activeTab === 'serverSettings' && (
+                <ServerSettingsTab
+                  settings={serverSettings}
+                  canRevealSecrets={isAdmin(user)}
+                  t={t}
+                />
+              )}
+              {activeTab === 'saves' && <SavesTab saves={saves} t={t} />}
+              {activeTab === 'commands' && (
+                <CommandsTab
+                  commands={commands}
+                  commandEditor={commandEditor}
+                  t={t}
+                />
+              )}
+              {activeTab === 'mods' && <ModsTab mods={mods} t={t} />}
+              {activeTab === 'modpacks' && (
+                <ModpacksTab modpacks={modpacks} t={t} />
+              )}
+              {activeTab === 'stats' && (
+                <StatsTab
+                  players={players}
+                  announcements={announcements}
+                  canAnnounce={userHasTab(user, 'players')}
+                  announceDisabled={maintenanceLocked}
+                  serverRunning={serverRunning}
+                  maintenanceLocked={maintenanceLocked}
+                  t={t}
+                />
+              )}
+              {activeTab === 'history' && (
+                <HistoryTab players={players} t={t} />
+              )}
+              {activeTab === 'monitoring' && (
+                <MonitoringTab
+                  instanceId={selectedId}
+                  serverRunning={serverRunning}
+                  collectGameMetrics={selectedInstance?.collectGameMetrics}
+                  t={t}
+                />
+              )}
             </TabPanelsTransition>
           </div>
         </main>
       </div>
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} t={t} />
-      <UserSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} t={t} />
+      <UserSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        t={t}
+      />
       <CreateSaveModal createSave={saves.createSaveDialog} t={t} />
       <AnnouncementsModal announcements={announcements} t={t} />
       <ModJobModal modJob={modJob} t={t} />

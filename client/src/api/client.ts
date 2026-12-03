@@ -1,3 +1,5 @@
+import { applyDemoOverlay } from '../lib/demoMode';
+
 const TOKEN_KEY = 'fcc_token';
 
 export function getToken(): string | null {
@@ -42,7 +44,10 @@ export async function api<T = Record<string, unknown>>(
     message?: string | string[];
   };
   try {
-    data = JSON.parse(text) as T & { error?: string; message?: string | string[] };
+    data = JSON.parse(text) as T & {
+      error?: string;
+      message?: string | string[];
+    };
   } catch {
     /* non-json */
   }
@@ -52,19 +57,24 @@ export async function api<T = Record<string, unknown>>(
       : typeof data?.message === 'string'
         ? data.message
         : undefined;
-    const httpError =
-      typeof data?.error === 'string' ? data.error.trim() : '';
+    const httpError = typeof data?.error === 'string' ? data.error.trim() : '';
 
     // 401 always means the session is gone; clear the token.
     // 403 only clears on session-level errors — not business-logic denials
     // like 'last_admin' which should not log the user out.
-    const SESSION_ERRORS = new Set(['admin_required', 'invalid_credentials', 'Forbidden', 'Unauthorized']);
+    const SESSION_ERRORS = new Set([
+      'admin_required',
+      'invalid_credentials',
+      'Forbidden',
+      'Unauthorized',
+    ]);
     const shouldClearToken =
       token &&
       !omitBearer &&
       (res.status === 401 ||
         (res.status === 403 &&
-          (SESSION_ERRORS.has(httpError) || SESSION_ERRORS.has(nestMessage ?? ''))));
+          (SESSION_ERRORS.has(httpError) ||
+            SESSION_ERRORS.has(nestMessage ?? ''))));
     if (shouldClearToken) {
       setToken(null);
     }
@@ -85,6 +95,10 @@ export async function api<T = Record<string, unknown>>(
       text ||
       res.statusText;
     throw new Error(typeof err === 'string' ? err : JSON.stringify(err));
+  }
+  const method = String(fetchInit.method || 'GET').toUpperCase();
+  if (method === 'GET') {
+    return applyDemoOverlay(path, data);
   }
   return data;
 }
@@ -109,7 +123,10 @@ export function isLoginDeniedError(err: string): boolean {
   return String(err || '').trim() in LOGIN_DENIED_KEYS;
 }
 
-export function localizeAuthError(err: string, t: (key: string) => string): string {
+export function localizeAuthError(
+  err: string,
+  t: (key: string) => string,
+): string {
   const k = String(err || '').trim();
   const localeKey = AUTH_ERROR_MAP[k] || k;
   const mapped = t(localeKey);

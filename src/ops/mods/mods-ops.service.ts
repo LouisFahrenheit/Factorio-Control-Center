@@ -42,8 +42,10 @@ import {
 } from '../instance-server-data';
 import {
   buildInstallConflictInfo,
+  extractFactorioMajorMinor,
   isBuiltinModName,
   isConflictDependencyName,
+  isModFactorioVersionIncompatible,
   isOptionalDependencyString,
   isSpaceAgeDependency,
   manifestConflictNames,
@@ -125,6 +127,7 @@ export class ModsOpsService {
     mkdirSync(sel.pm.modsDir, { recursive: true });
     const modList = readModList(sel.pm);
     const installMeta = loadServerData(sel.item.serverPath);
+    const serverGameVer = gameVersion(sel.item.serverPath);
     const builtinInstallDate = resolveBuiltinModInstallDate(
       sel.item.serverPath,
     );
@@ -140,9 +143,15 @@ export class ModsOpsService {
         const zip = local ? join(sel.pm.modsDir, `${name}_${local}.zip`) : '';
         const manifest = zip && existsSync(zip) ? readModManifest(zip) : null;
         const isBuiltin = this.portal.isBuiltin(name);
+        const modFactorioVersion = isBuiltin
+          ? extractFactorioMajorMinor(serverGameVer)
+          : extractFactorioMajorMinor(manifest?.factorio_version);
+        const incompatibleGameVersion =
+          !isBuiltin &&
+          isModFactorioVersionIncompatible(modFactorioVersion, serverGameVer);
         let portalVersion = '';
         if (isBuiltin) {
-          portalVersion = gameVersion(sel.item.serverPath) || local || '-';
+          portalVersion = serverGameVer || local || '-';
         } else {
           const cached = this.portalVersionFromCache(name);
           if (cached.ok) portalVersion = cached.version;
@@ -158,8 +167,11 @@ export class ModsOpsService {
           enabled: row.enabled !== false,
           is_builtin: isBuiltin,
           ...(installSource ? { install_source: installSource } : {}),
-          local_version:
-            local || (isBuiltin ? gameVersion(sel.item.serverPath) : ''),
+          ...(modFactorioVersion
+            ? { factorio_version: modFactorioVersion }
+            : {}),
+          incompatible_game_version: incompatibleGameVersion,
+          local_version: local || (isBuiltin ? serverGameVer : ''),
           portal_version: portalVersion,
           available_versions: versions,
           pinned_version: pinned || null,
@@ -422,6 +434,9 @@ export class ModsOpsService {
   uploadArchive(tmpPath: string, name: string, actor = ''): OpResult {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
+    if (sel.item.blockUpdates) {
+      return { ok: false, error: 'updates_blocked_by_instance_setting' };
+    }
     if (!existsSync(tmpPath)) return { ok: false, error: 'tmp_not_found' };
     const manifest = readModManifest(tmpPath);
     if (
@@ -923,6 +938,28 @@ export class ModsOpsService {
           ? { serverPath: sel.item.serverPath, gameVersion: gv }
           : undefined,
       );
+      if (hasSel && typeof this.modPlan?.portalVersionsForMod === 'function') {
+        const treeResolved = await this.modPlan.portalVersionsForMod(modId, {
+          serverPath: sel.item.serverPath,
+          gameVersion: gv,
+        });
+        if (
+          treeResolved?.ok &&
+          treeResolved.version &&
+          treeResolved.version !== details.target_release_version
+        ) {
+          details.target_release_version = treeResolved.version;
+          const relInfo = this.portal.releaseInfo?.(treeResolved.release);
+          const rawDeps = Array.isArray(treeResolved.release.dependencies)
+            ? treeResolved.release.dependencies
+            : Array.isArray(relInfo?.dependencies)
+              ? relInfo.dependencies
+              : [];
+          details.raw_dependencies = rawDeps
+            .map((d) => safeTrim(d))
+            .filter(Boolean);
+        }
+      }
       let installedVersion = '';
       let bookmarked = false;
 
@@ -1169,7 +1206,26 @@ export class ModsOpsService {
         } else if (kind === 'required') {
           let status: DepStatus = 'will_download';
           if (localVer) {
-            if (!this.checkVersionConstraint(localVer, op, version)) {
+            let localGameIncompatible = false;
+            if (hasSel && gv) {
+              const ml = modListMap.get(normalizeModListName(depName));
+              const lookupName = ml?.name || depName;
+              const zipPath = join(
+                sel.pm.modsDir,
+                `${lookupName}_${localVer}.zip`,
+              );
+              if (existsSync(zipPath)) {
+                const depManifest = readModManifest(zipPath);
+                localGameIncompatible = isModFactorioVersionIncompatible(
+                  depManifest?.factorio_version,
+                  gv,
+                );
+              }
+            }
+            if (
+              localGameIncompatible ||
+              !this.checkVersionConstraint(localVer, op, version)
+            ) {
               status = 'needs_update';
             } else if (!enabled) {
               status = 'installed_disabled';
@@ -1343,10 +1399,21 @@ export class ModsOpsService {
       const serverPath = sel.item.serverPath;
       const gv = gameVersion(serverPath);
       const releases = this.portal.listReleasesSummary(meta, serverPath);
-      const resolved = this.portal.resolveRelease(meta, {
-        serverPath,
-        gameVersion: gv,
-      });
+      const resolved =
+        typeof this.modPlan?.portalVersionsForMod === 'function'
+          ? await Promise.resolve(
+              this.modPlan.portalVersionsForMod(modId, {
+                serverPath,
+                gameVersion: gv,
+              }),
+            ).then((r) => (r?.ok ? r.release : null))
+          : null;
+      const fallbackResolved =
+        resolved ||
+        this.portal.resolveRelease(meta, {
+          serverPath,
+          gameVersion: gv,
+        });
       const installedVersions = installedModVersions(sel.pm.modsDir, modId);
       for (const iv of installedVersions) {
         if (!releases.some((r) => r.version === iv)) {
@@ -1373,7 +1440,9 @@ export class ModsOpsService {
         title: typeof meta.title === 'string' ? meta.title : modId,
         game_version: gv,
         factorio_version: this.portal.factorioMajorMinor(gv),
-        recommended_version: resolved ? safeStr(resolved.version) : '',
+        recommended_version: fallbackResolved
+          ? safeStr(fallbackResolved.version)
+          : '',
         installed_version: currentInstalled,
         available_versions: installedVersions,
         releases,

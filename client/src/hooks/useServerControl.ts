@@ -22,6 +22,7 @@ import { resolveStatusKind, type PanelStatus } from '../types/panel';
 import type { InstanceItem } from '../types/instance';
 import { useSocketLogLines } from './useSocket';
 import { isSocketConnected } from '../api/socket';
+import { DEMO_MODE_EVENT, isDemoModeEnabled } from '../lib/demoMode';
 
 interface SaveRow {
   name?: string;
@@ -157,6 +158,7 @@ export function useServerControl(
 
   // Append a single log line received via WebSocket
   const appendWsLogLine = useCallback((line: string) => {
+    if (isDemoModeEnabled()) return;
     setLogLines((prev) => {
       const next = [...prev, line];
       // Keep only last 500 lines to avoid memory bloat
@@ -166,6 +168,15 @@ export function useServerControl(
 
   // Subscribe to WS log_line events
   useSocketLogLines(enabled, appendWsLogLine);
+
+  useEffect(() => {
+    if (!enabled) return;
+    const onDemoChanged = () => {
+      void refreshLogs();
+    };
+    window.addEventListener(DEMO_MODE_EVENT, onDemoChanged);
+    return () => window.removeEventListener(DEMO_MODE_EVENT, onDemoChanged);
+  }, [enabled, refreshLogs]);
 
   // Initial load + fallback polling (reduced rate when WS is active)
   useEffect(() => {

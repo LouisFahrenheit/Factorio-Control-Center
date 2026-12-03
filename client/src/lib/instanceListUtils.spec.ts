@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   instanceSortDefaultAsc,
   filterInstanceRows,
+  resolveInstanceDisplaySave,
   sortInstanceRows,
 } from './instanceListUtils';
 import type { InstanceItem } from '../types/instance';
@@ -29,14 +30,26 @@ describe('instanceListUtils', () => {
 
   describe('filterInstanceRows', () => {
     const rows: InstanceItem[] = [
-      { id: '1', name: 'Server A', activeSave: 'space_exploration.zip', port: 34197 },
-      { id: '2', name: 'Server B', launchSave: 'vanilla_world.zip', port: 34198 },
+      {
+        id: '1',
+        name: 'Server A',
+        activeSave: 'space_exploration.zip',
+        port: 34197,
+      },
+      {
+        id: '2',
+        name: 'Server B',
+        launchSave: 'vanilla_world.zip',
+        port: 34198,
+      },
       { id: '3', name: 'Server C', activeSave: 'deathworld.zip', port: 34199 },
     ];
 
     it('returns all rows when query is empty', () => {
       expect(filterInstanceRows(rows, '', dummyStatus, dummyT)).toEqual(rows);
-      expect(filterInstanceRows(rows, '   ', dummyStatus, dummyT)).toEqual(rows);
+      expect(filterInstanceRows(rows, '   ', dummyStatus, dummyT)).toEqual(
+        rows,
+      );
     });
 
     it('filters by activeSave', () => {
@@ -65,13 +78,28 @@ describe('instanceListUtils', () => {
       ];
       const getStatus = (it: InstanceItem) => String(it.status || 'ready');
 
-      expect(filterInstanceRows(statusRows, '', getStatus, dummyT, 'running')).toHaveLength(1);
-      expect(filterInstanceRows(statusRows, '', getStatus, dummyT, 'running')[0].id).toBe('1');
-      expect(filterInstanceRows(statusRows, '', getStatus, dummyT, 'ready')).toHaveLength(1);
-      expect(filterInstanceRows(statusRows, '', getStatus, dummyT, 'ready')[0].id).toBe('2');
-      expect(filterInstanceRows(statusRows, '', getStatus, dummyT, 'maintenance')).toHaveLength(1);
-      expect(filterInstanceRows(statusRows, '', getStatus, dummyT, 'maintenance')[0].id).toBe('3');
-      expect(filterInstanceRows(statusRows, '', getStatus, dummyT, 'all')).toHaveLength(3);
+      expect(
+        filterInstanceRows(statusRows, '', getStatus, dummyT, 'running'),
+      ).toHaveLength(1);
+      expect(
+        filterInstanceRows(statusRows, '', getStatus, dummyT, 'running')[0].id,
+      ).toBe('1');
+      expect(
+        filterInstanceRows(statusRows, '', getStatus, dummyT, 'ready'),
+      ).toHaveLength(1);
+      expect(
+        filterInstanceRows(statusRows, '', getStatus, dummyT, 'ready')[0].id,
+      ).toBe('2');
+      expect(
+        filterInstanceRows(statusRows, '', getStatus, dummyT, 'maintenance'),
+      ).toHaveLength(1);
+      expect(
+        filterInstanceRows(statusRows, '', getStatus, dummyT, 'maintenance')[0]
+          .id,
+      ).toBe('3');
+      expect(
+        filterInstanceRows(statusRows, '', getStatus, dummyT, 'all'),
+      ).toHaveLength(3);
     });
   });
 
@@ -90,6 +118,58 @@ describe('instanceListUtils', () => {
     it('sorts descending by save name', () => {
       const res = sortInstanceRows(rows, 'save', false, dummyStatus);
       expect(res.map((r) => r.id)).toEqual(['1', '3', '2']);
+    });
+  });
+
+  describe('resolveInstanceDisplaySave', () => {
+    it('returns empty string when server has no saves and launchSave is latest', () => {
+      expect(
+        resolveInstanceDisplaySave({
+          id: '1',
+          name: 'Fresh',
+          activeSave: '',
+          launchSave: 'latest',
+        }),
+      ).toBe('');
+    });
+
+    it('returns empty string when activeSave is literal latest', () => {
+      expect(
+        resolveInstanceDisplaySave({
+          id: '1',
+          name: 'Fresh',
+          activeSave: 'latest',
+          launchSave: 'latest',
+        }),
+      ).toBe('');
+    });
+
+    it('returns activeSave when a save exists', () => {
+      expect(
+        resolveInstanceDisplaySave({
+          id: '1',
+          name: 'Main',
+          activeSave: 'factory.zip',
+          launchSave: 'latest',
+        }),
+      ).toBe('factory.zip');
+    });
+
+    it('falls back to non-latest launchSave only when activeSave is undefined', () => {
+      expect(
+        resolveInstanceDisplaySave({
+          id: '1',
+          name: 'Legacy',
+          launchSave: 'world.zip',
+        }),
+      ).toBe('world.zip');
+      expect(
+        resolveInstanceDisplaySave({
+          id: '2',
+          name: 'LegacyLatest',
+          launchSave: 'latest',
+        }),
+      ).toBe('');
     });
   });
 });

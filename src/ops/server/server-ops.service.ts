@@ -17,15 +17,20 @@ import {
   readLogFile,
   installedModVersions,
   LOG_HISTORY_DEFAULT_TAIL,
+  readModList,
 } from '../ops-utils';
 import {
   logShowsModLoadFailure,
+  normalizeModListName,
+  parseIncompatibleStartupMods,
   parseMissingStartupDependencies,
   filterInstallableMissingDeps,
+  type IncompatibleStartupMod,
 } from '../mod-deps';
 import { PathManager } from '../path-manager';
 import { readJsonFile } from '../../common/json-store';
 import { sanitizeStdinLine } from '../../common/ban-sanitize';
+import { safeTrim } from '../../common/trim.util';
 import { PathsService } from '../../config/paths.service';
 import { LogRotationService } from '../../logging/log-rotation.service';
 import { LIVE_LOG_RING_MAX } from '../../shared/factorio-log-timestamps';
@@ -66,6 +71,11 @@ export class ServerOpsService {
       rt,
       serverHasSpaceAge,
     );
+    const incompatibleStartupMods = this.resolveIncompatibleStartupMods(
+      sel.item.id,
+      sel.item.serverPath,
+      rt,
+    );
     const pendingManual = this.hasPendingManualResume(sel.item.id);
     if (rt) {
       const running = !!rt.proc && rt.proc.exitCode === null;
@@ -103,6 +113,7 @@ export class ServerOpsService {
         last_start_failed: rt.lastStartFailed,
         last_exit_code: rt.lastExitCode,
         missing_startup_dependencies: missingStartupDependencies,
+        incompatible_startup_mods: incompatibleStartupMods,
         game_bind: rt.bind,
         uptime_seconds:
           running && rt.inGame
@@ -116,7 +127,9 @@ export class ServerOpsService {
         ...net,
       };
     }
-    const logFailed = missingStartupDependencies.length > 0;
+    const logFailed =
+      missingStartupDependencies.length > 0 ||
+      incompatibleStartupMods.length > 0;
     let statusKind = logFailed
       ? 'error'
       : sel.item.maintenanceLock
@@ -141,6 +154,7 @@ export class ServerOpsService {
       last_start_failed: logFailed,
       last_exit_code: 0,
       missing_startup_dependencies: missingStartupDependencies,
+      incompatible_startup_mods: incompatibleStartupMods,
       game_bind: `0.0.0.0:${sel.item.port || '34197'}`,
       uptime_seconds: null,
       online_players: [],
@@ -198,6 +212,38 @@ export class ServerOpsService {
       const versions = installedModVersions(pm.modsDir, modName);
       return versions.length === 0;
     });
+  }
+
+  private resolveIncompatibleStartupMods(
+    instanceId: string,
+    serverPath: string,
+    rt: ReturnType<RuntimeService['get']>,
+  ): IncompatibleStartupMod[] {
+    const pm = new PathManager(serverPath);
+    let mods: IncompatibleStartupMod[] = [];
+    if (rt) {
+      if (!rt.lastStartFailed) return [];
+      mods = rt.incompatibleStartupMods?.length
+        ? rt.incompatibleStartupMods
+        : parseIncompatibleStartupMods(rt.sessionRawLines);
+    } else {
+      const logPath = this.paths.instanceLogPath(instanceId);
+      const tail = tailFile(logPath, 5000);
+      if (!logShowsModLoadFailure(tail.lines)) return [];
+      mods = parseIncompatibleStartupMods(tail.lines);
+    }
+
+    if (!mods.length) return [];
+    const modList = readModList(pm);
+    const enabledKeys = new Set(
+      modList.mods
+        .filter((row) => row.enabled !== false)
+        .map((row) => normalizeModListName(safeTrim(row.name)))
+        .filter(Boolean),
+    );
+    return mods.filter((item) =>
+      enabledKeys.has(normalizeModListName(item.name)),
+    );
   }
 
   async start(): Promise<OpResult> {

@@ -68,6 +68,7 @@ const CONFIGURABLE_COLUMNS: Record<
 
 interface ModTableRowProps {
   m: ModRow;
+  serverGameVersion: string;
   isSelected: boolean;
   visibleColumns: ModColumnKey[];
   serverProcessBusy: boolean;
@@ -80,6 +81,7 @@ interface ModTableRowProps {
 
 const ModTableRow = memo(function ModTableRow({
   m,
+  serverGameVersion,
   isSelected,
   visibleColumns,
   serverProcessBusy,
@@ -111,10 +113,12 @@ const ModTableRow = memo(function ModTableRow({
     return formatModAuthorDisplay(authorFull);
   }, [m]);
 
+  const isIncompatible = !!m.incompatible_game_version && !m.is_builtin;
   const rowClassName =
     [
       isSelected ? 'mods-row--selected' : '',
       !m.enabled ? 'mods-row--disabled' : '',
+      isIncompatible && m.enabled ? 'mods-row--incompatible' : '',
     ]
       .filter(Boolean)
       .join(' ') || undefined;
@@ -143,7 +147,32 @@ const ModTableRow = memo(function ModTableRow({
           <span className="mods-enabled-mark" aria-hidden="true" />
         </button>
       </td>
-      <td className="mods-col-name">{m.display_name || m.name}</td>
+      <td className="mods-col-name">
+        <span className="mods-name-cell">
+          <span className="mods-name-cell__text">
+            {m.display_name || m.name}
+          </span>
+          {isIncompatible ? (
+            <span
+              className="mods-incompat-badge"
+              title={t(
+                'mod_list_incompatible_badge_tooltip',
+                m.factorio_version || '?',
+                serverGameVersion || '?',
+              )}
+            >
+              <AppIcon
+                name="warning"
+                size={12}
+                className="mods-incompat-badge__icon"
+              />
+              <span>
+                {t('mod_list_incompatible_badge', m.factorio_version || '?')}
+              </span>
+            </span>
+          ) : null}
+        </span>
+      </td>
       {visibleColumns.map((key) => {
         switch (key) {
           case 'type': {
@@ -261,6 +290,7 @@ export function ModsTab({ mods, t }: ModsTabProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [menuItem, setMenuItem] = useState<ModRow | null>(null);
   const [menuPos, setMenuPos] = useState({ x: 0, y: 0 });
+  const [onlyIncompatible, setOnlyIncompatible] = useState(false);
   const modsColumns = useColumnPrefs(modsColumnPrefs);
   const visibleColumns = useMemo(
     () => modsColumns.order.filter((key) => modsColumns.columns[key] !== false),
@@ -274,10 +304,23 @@ export function ModsTab({ mods, t }: ModsTabProps) {
     [mods.rawRows],
   );
 
+  const incompatibleEnabledCount = mods.incompatibleEnabledMods.length;
+  const effectiveOnlyIncompatible =
+    onlyIncompatible && incompatibleEnabledCount > 0;
+  const visibleRows = useMemo(
+    () =>
+      effectiveOnlyIncompatible
+        ? mods.rows.filter(
+            (m) => !m.is_builtin && m.enabled && m.incompatible_game_version,
+          )
+        : mods.rows,
+    [effectiveOnlyIncompatible, mods.rows],
+  );
+
   const modsListEnterKey = useMemo(() => {
-    if (!mods.rows.length) return 'mods-empty';
-    return `mods-${mods.rows.length}-${mods.rows.map((r) => r.name).join('|')}`;
-  }, [mods.rows]);
+    if (!visibleRows.length) return 'mods-empty';
+    return `mods-${visibleRows.length}-${visibleRows.map((r) => r.name).join('|')}`;
+  }, [visibleRows]);
 
   function closeMenu() {
     setMenuOpen(false);
@@ -343,12 +386,14 @@ export function ModsTab({ mods, t }: ModsTabProps) {
           (isDraggingOver ? ' is-drag-over' : '')
         }
         onDragOver={(ev) => {
+          if (mods.blockUpdates) return;
           if (ev.dataTransfer.types.includes('Files')) {
             ev.preventDefault();
             setIsDraggingOver(true);
           }
         }}
         onDragEnter={(ev) => {
+          if (mods.blockUpdates) return;
           if (ev.dataTransfer.types.includes('Files')) {
             ev.preventDefault();
             setIsDraggingOver(true);
@@ -362,6 +407,7 @@ export function ModsTab({ mods, t }: ModsTabProps) {
         onDrop={(ev) => {
           ev.preventDefault();
           setIsDraggingOver(false);
+          if (mods.blockUpdates) return;
           const files = ev.dataTransfer.files;
           if (files?.length) void mods.uploadArchives(files);
         }}
@@ -512,6 +558,61 @@ export function ModsTab({ mods, t }: ModsTabProps) {
               </div>
             </div>
           </div>
+          {incompatibleEnabledCount > 0 && (
+            <div className="mods-incompat-banner" role="alert">
+              <div className="mods-incompat-banner__info">
+                <AppIcon
+                  name="warning"
+                  size={18}
+                  className="mods-incompat-banner__icon"
+                />
+                <div className="mods-incompat-banner__text">
+                  <div className="mods-incompat-banner__title">
+                    {t(
+                      'mod_list_incompatible_banner_title',
+                      incompatibleEnabledCount,
+                      mods.gameVersion || '?',
+                    )}
+                  </div>
+                  <div className="mods-incompat-banner__desc">
+                    {t('mod_list_incompatible_banner_desc')}
+                  </div>
+                </div>
+              </div>
+              <div className="mods-incompat-banner__actions">
+                <button
+                  type="button"
+                  className={
+                    'btn btn--sm' +
+                    (effectiveOnlyIncompatible ? ' btn--primary' : '')
+                  }
+                  onClick={() => setOnlyIncompatible((v) => !v)}
+                >
+                  {effectiveOnlyIncompatible
+                    ? t('mod_list_incompatible_show_all_btn')
+                    : t('mod_list_incompatible_filter_btn')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--with-icon"
+                  disabled={!mods.hasPortalMods}
+                  onClick={mods.openUpdatesModal}
+                >
+                  <AppIcon name="update" size={14} />
+                  {t('mod_list_check_portal_btn')}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn--sm btn--danger btn--with-icon"
+                  disabled={mods.serverProcessBusy}
+                  onClick={() => void mods.disableIncompatibleMods()}
+                >
+                  <AppIcon name="mode_off_on" size={14} />
+                  {t('mod_list_disable_incompatible_btn')}
+                </button>
+              </div>
+            </div>
+          )}
           {initialLoading ? (
             <TabLoadingPlaceholder
               variant="table"
@@ -593,10 +694,11 @@ export function ModsTab({ mods, t }: ModsTabProps) {
                   </tr>
                 </thead>
                 <tbody id="tblModsBody">
-                  {mods.rows.map((m) => (
+                  {visibleRows.map((m) => (
                     <ModTableRow
                       key={m.name}
                       m={m}
+                      serverGameVersion={mods.gameVersion}
                       isSelected={menuOpen && menuItem?.name === m.name}
                       visibleColumns={visibleColumns}
                       serverProcessBusy={mods.serverProcessBusy}
@@ -667,6 +769,7 @@ export function ModsTab({ mods, t }: ModsTabProps) {
           void mods.reload();
         }}
         serverBusy={mods.serverBusy}
+        blockUpdates={mods.blockUpdates}
         jobRunning={mods.modJob.open || !!mods.modJob.status?.running}
         refreshTrigger={mods.rawRows}
         t={t}
