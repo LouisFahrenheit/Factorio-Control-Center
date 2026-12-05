@@ -28,59 +28,21 @@ Web panel for managing Factorio servers. Install on your PC or VPS - add servers
 
 <h2 id="features"><img src="docs/images/features_banner.svg" alt="FCC Features"></h2>
 
-**Server**
-
-- Start, stop, and restart
-- Server log and history
-- RCON console
-- Server updates via the official API
-- Multiple servers in one panel
-- Automatic setup for a new server
-- Protection against accidental updates
-
-**Saves**
-
-- Save management: list, upload, download, delete, rename, copy
-- Built-in map generator with all in-game settings (Vanilla and Space Age)
-- `.fcc` presets - export, import, and share map generator settings
-
-**Mods**
-
-- Enable and disable mods, change versions
-- Built-in Factorio mod portal browser with search, filters, and preview
-- Download and update mods directly from the portal
-- Upload mods from disk
-- Import mods from a save
-- Automatic dependency resolution
-- Built-in mod settings editor
-- `.fcc` modpacks - export, share, and import on another panel (you can also copy the modpack folder directly)
-- Symlink support for modpacks
-
-**Players and moderation**
-
-- Who is online, uptime, and server stats
-- Chat log and sending messages to players
-- Moderation tools: kick and ban players
-- Admin, ban, and whitelist lists; optionally shared across all servers
-- In-game announcements
-
-**Settings and commands**
-
-- Edit `server-settings.json` in the UI
-- Built-in RCON command catalog and editor
-- Scheduled server and mod updates - weekly, with timezone support
-- Event notifications via Telegram, Discord, and custom Webhooks
-- Shared Factorio portal username and token for all servers
-
-**Access and UI**
-
-- Roles: administrator, engineer, moderator - per-tab and per-server permissions
-- Two-factor authentication (TOTP)
-- Administrator account creation on first launch in browser or via `.env`
-- Public status page with server list and mod downloads
-- Full desktop UI and a simplified mobile view
-- English and Russian UI
-- Several themes - all dark. Help
+- Manage multiple Factorio servers in one panel with automatic setup
+- Start, stop, restart, view live logs, and use the built-in RCON console
+- Update Factorio via the official API and lock servers or mods against accidental updates
+- Upload, download, rename, copy, and delete saves
+- Built-in map generator with live preview, settings, and presets
+- Browse and install mods from the mod portal, upload from disk, or import a mod list from a save
+- Automatic dependency and version compatibility checks, with quick warnings and one-click disable
+- Edit mod settings and server settings directly in the UI
+- RCON command catalog and editor
+- Pack and share mod setups as `.fcc` modpacks (with symlink support)
+- View online players, read chat, send announcements, and manage bans, admins, and whitelists across servers
+- Schedule weekly server and mod updates and send alerts to Telegram, Discord, or custom webhooks
+- Role-based access with per-server and per-tab permissions, plus TOTP two-factor authentication
+- Public status page where players can check server status and download required mods
+- Desktop and simplified mobile layouts, English and Russian UI, and multiple dark themes
 
 ---
 
