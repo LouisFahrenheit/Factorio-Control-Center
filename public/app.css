@@ -11388,6 +11388,10 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   cursor: pointer;
 }
 
+.create-save__resource-name--static {
+  cursor: default;
+}
+
 .create-save__resource-name input[type='checkbox'] {
   width: 15px;
   height: 15px;
@@ -11405,9 +11409,29 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   image-rendering: crisp-edges;
 }
 
-.create-save__map-gen-icon--sprite {
+.create-save__map-gen-icon--mod-img {
+  object-fit: cover;
+  object-position: left top;
   background-color: transparent;
-  box-sizing: content-box;
+}
+
+.create-save__map-gen-icon--fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-widget) 86%);
+  color: var(--text-main);
+  font-size: 9.5pt;
+  font-weight: 700;
+}
+
+.create-save__planet-badges {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .create-save__planet-badge {
@@ -14864,11 +14888,149 @@ select.input option:checked:hover {
 }
 
 .fu-modal.create-save-dialog .create-save__settings {
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.create-save__settings--loading {
+  cursor: wait;
+}
+
+.create-save__settings-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  pointer-events: auto;
+  background: color-mix(in srgb, var(--bg-data) 80%, transparent);
+  backdrop-filter: blur(6px);
+}
+
+.create-save__settings-loading-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  width: min(360px, 100%);
+  padding: 26px 24px;
+  border-radius: 12px;
+  overflow: hidden;
+  text-align: center;
+  background: color-mix(in srgb, var(--bg-widget) 92%, var(--bg-data) 8%);
+  border: 1px solid color-mix(in srgb, var(--border) 88%, var(--accent) 12%);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.create-save__settings-loading-emblem {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-selected);
+}
+
+.create-save__settings-loading-orbit {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  animation: map-gen-preview-spin 8s linear infinite;
+}
+
+.create-save__settings-loading-orbit-track {
+  fill: none;
+  stroke: color-mix(in srgb, var(--border) 70%, transparent);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 5;
+}
+
+.create-save__settings-loading-orbit-arc {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-dasharray: 56 172;
+  filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.55));
+}
+
+.create-save__settings-loading-orbit-dot {
+  fill: var(--accent-selected);
+  filter: drop-shadow(0 0 6px rgba(var(--accent-rgb), 0.8));
+}
+
+.create-save__settings-loading-gear {
+  position: absolute;
+  color: var(--accent);
+  filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.4));
+}
+
+.create-save__settings-loading-gear--main {
+  width: 34px;
+  height: 34px;
+  left: 20px;
+  top: 21px;
+  animation: map-gen-preview-spin 5.5s linear infinite;
+}
+
+.create-save__settings-loading-gear--sub {
+  width: 22px;
+  height: 22px;
+  right: 19px;
+  bottom: 20px;
+  color: var(--accent-selected);
+  animation: map-gen-schema-spin-reverse 3.55s linear infinite;
+}
+
+.create-save__settings-loading-text {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.create-save__settings-loading-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--text);
+}
+
+.create-save__settings-loading-hint {
+  font-size: 0.84rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+@keyframes map-gen-schema-spin-reverse {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+
+[data-web-disable-effects='1'] .create-save__settings-loading-orbit,
+[data-web-disable-effects='1'] .create-save__settings-loading-gear--main,
+[data-web-disable-effects='1'] .create-save__settings-loading-gear--sub {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .create-save__settings-loading-orbit,
+  .create-save__settings-loading-gear--main,
+  .create-save__settings-loading-gear--sub {
+    animation: none;
+  }
 }
 
 .fu-modal.create-save-dialog .create-save__preview-panel {

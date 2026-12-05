@@ -154,7 +154,7 @@ const configureSqlitePragmas = (db: unknown): void => {
       [InstanceRawMetric, InstanceHourlyMetric],
       'metricsConnection',
     ),
-    // Static images (map-gen, server-list, …) at /assets/*
+    // Static images (icons, server-list, …) at /assets/*
     ServeStaticModule.forRoot({
       rootPath: publicAssets,
       serveRoot: '/assets',

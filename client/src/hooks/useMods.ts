@@ -264,6 +264,7 @@ export function useMods(
 
   const reload = useCallback(async () => {
     await qc.invalidateQueries({ queryKey: ['mods'] });
+    void qc.invalidateQueries({ queryKey: ['map-gen', 'schema'] });
     await qc.refetchQueries({ queryKey: ['mods', 'list', instanceId] });
   }, [qc, instanceId]);
 

@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyMapTypeToUi,
-  applyPresetToUi,
+  applySchemaPresetToUi,
   buildMapGenSettingsFromUi,
   buildMapSettingsFromUi,
   defaultMapGenUiState,
   mapGenSettingsToUi,
   mapSettingsDifferFromDefault,
 } from './buildSettings';
+import {
+  controlRows,
+  type MapGenPlanetDef,
+  type MapGenPresetDef,
+} from './catalog';
 import {
   autoplaceFieldPercent,
   biasSliderToValue,
@@ -65,12 +70,37 @@ describe('mapGen sliderScale & buildSettings', () => {
   });
 
   describe('buildMapGenSettingsFromUi & mapGenSettingsToUi roundtrip', () => {
+    const VANILLA_PLANETS: MapGenPlanetDef[] = [
+      {
+        id: 'nauvis',
+        previewId: 'nauvis',
+        spaceAge: false,
+        controls: [
+          { id: 'iron-ore', richness: true, category: 'resource' },
+          { id: 'trees', richness: false, category: 'terrain' },
+          { id: 'enemy-base', richness: false, category: 'enemy' },
+        ],
+      },
+    ];
+
+    const SPACE_AGE_PLANETS: MapGenPlanetDef[] = [
+      ...VANILLA_PLANETS,
+      {
+        id: 'vulcanus',
+        previewId: 'vulcanus',
+        spaceAge: true,
+        controls: [
+          { id: 'tungsten-ore', richness: true, category: 'resource' },
+        ],
+      },
+    ];
+
     it('builds default vanilla settings without Space Age planets or asteroids', () => {
-      const ui = defaultMapGenUiState(false);
+      const ui = defaultMapGenUiState(VANILLA_PLANETS);
       expect(Object.keys(ui.planets)).toEqual(['nauvis']);
       expect(mapSettingsDifferFromDefault(ui, false)).toBe(false);
 
-      const gen = buildMapGenSettingsFromUi(ui, false);
+      const gen = buildMapGenSettingsFromUi(ui, VANILLA_PLANETS);
       const controls = gen.autoplace_controls as Record<string, unknown>;
       expect(gen.seed).toBeNull();
       expect(gen.width).toBeUndefined();
@@ -86,7 +116,7 @@ describe('mapGen sliderScale & buildSettings', () => {
     });
 
     it('includes Space Age planets and asteroid spawning rate when Space Age is enabled', () => {
-      const ui = defaultMapGenUiState(true);
+      const ui = defaultMapGenUiState(SPACE_AGE_PLANETS);
       expect(Object.keys(ui.planets).length).toBeGreaterThan(1);
       ui.asteroidsSpawningRatePercent = 10;
 
@@ -95,15 +125,15 @@ describe('mapGen sliderScale & buildSettings', () => {
       expect(mapSettingsDifferFromDefault(ui, true)).toBe(true);
 
       const restored = mapGenSettingsToUi(
-        buildMapGenSettingsFromUi(ui, true),
+        buildMapGenSettingsFromUi(ui, SPACE_AGE_PLANETS),
         mapSettings,
-        true,
+        SPACE_AGE_PLANETS,
       );
       expect(restored.asteroidsSpawningRatePercent).toBe(10);
     });
 
     it('roundtrips custom seed, chunk dimensions, island expressions, disabled controls, and enemy settings', () => {
-      let ui = defaultMapGenUiState(false);
+      let ui = defaultMapGenUiState(VANILLA_PLANETS);
       ui.seed = '123456789';
       ui.mapWidth = 50;
       ui.mapHeight = 40;
@@ -122,7 +152,7 @@ describe('mapGen sliderScale & buildSettings', () => {
       ui.enemyExpansion.settlerGroupMax = 6;
       ui.technologyPriceMultiplier = 4;
 
-      const gen = buildMapGenSettingsFromUi(ui, false);
+      const gen = buildMapGenSettingsFromUi(ui, VANILLA_PLANETS);
       const settings = buildMapSettingsFromUi(ui, false);
       const controls = gen.autoplace_controls as Record<string, unknown>;
       const exprs = gen.property_expression_names as Record<string, string>;
@@ -142,7 +172,7 @@ describe('mapGen sliderScale & buildSettings', () => {
         settler_group_max_size: 6,
       });
 
-      const roundtripped = mapGenSettingsToUi(gen, settings, false);
+      const roundtripped = mapGenSettingsToUi(gen, settings, VANILLA_PLANETS);
       expect(roundtripped.seed).toBe('123456789');
       expect(roundtripped.mapWidth).toBe(50);
       expect(roundtripped.mapHeight).toBe(40);
@@ -157,17 +187,122 @@ describe('mapGen sliderScale & buildSettings', () => {
     });
 
     it('treats sentinel >= 2,000,000 map dimensions as unlimited (0 chunks) and preserves seed on preset reset', () => {
-      const ui = mapGenSettingsToUi({
-        width: 2_000_000,
-        height: 2_000_000,
-        seed: 777,
-      });
+      const ui = mapGenSettingsToUi(
+        {
+          width: 2_000_000,
+          height: 2_000_000,
+          seed: 777,
+        },
+        undefined,
+        VANILLA_PLANETS,
+      );
       expect(ui.mapWidth).toBe(0);
       expect(ui.mapHeight).toBe(0);
 
-      const reset = applyPresetToUi({ ...ui, peacefulMode: true }, 'default');
+      const reset = applySchemaPresetToUi(
+        { ...ui, peacefulMode: true },
+        { id: 'default' },
+        VANILLA_PLANETS,
+      );
       expect(reset.seed).toBe('777');
       expect(reset.peacefulMode).toBe(false);
+    });
+
+    it('supports modded planets, modded controls, and deduplicated multi-planet controls', () => {
+      const schemaPlanets: MapGenPlanetDef[] = [
+        VANILLA_PLANETS[0],
+        {
+          id: 'maraxsis',
+          previewId: 'maraxsis',
+          spaceAge: false,
+          label: 'Maraxsis',
+          controls: [
+            { id: 'iron-ore', richness: true, category: 'resource' },
+            {
+              id: 'maraxsis-coral',
+              richness: true,
+              category: 'resource',
+              label: 'Coral',
+            },
+          ],
+        },
+      ];
+
+      const rows = controlRows('resource', schemaPlanets);
+      const ironRow = rows.find((r) => r.control.id === 'iron-ore');
+      const coralRow = rows.find((r) => r.control.id === 'maraxsis-coral');
+      expect(ironRow?.planetIds).toEqual(['nauvis', 'maraxsis']);
+      expect(coralRow?.planetIds).toEqual(['maraxsis']);
+
+      const ui = defaultMapGenUiState(schemaPlanets);
+      ui.planets.nauvis['iron-ore'] = {
+        enabled: false,
+        frequency: 5,
+        size: 5,
+        richness: 5,
+      };
+      ui.planets.maraxsis['maraxsis-coral'] = {
+        enabled: true,
+        frequency: 8,
+        size: 5,
+        richness: 8,
+      };
+
+      const gen = buildMapGenSettingsFromUi(ui, schemaPlanets);
+      const ap = gen.autoplace_controls as Record<string, unknown>;
+      expect(ap['iron-ore']).toEqual({
+        frequency: 'none',
+        size: 'none',
+        richness: 'none',
+      });
+      expect(ap['maraxsis-coral']).toEqual({
+        frequency: 'very-high',
+        size: 'normal',
+        richness: 'very-high',
+      });
+    });
+
+    it('applies game-driven schema presets with named scales and advanced settings', () => {
+      const baseUi = defaultMapGenUiState(VANILLA_PLANETS);
+      baseUi.seed = '555';
+      const modPreset: MapGenPresetDef = {
+        id: 'maraxsis-ocean',
+        label: 'Maraxsis Ocean',
+        basic_settings: {
+          water: 'very-high',
+          starting_area: 'small',
+          autoplace_controls: {
+            'iron-ore': { richness: 'very-good' },
+          },
+        },
+        advanced_settings: {
+          difficulty_settings: { technology_price_multiplier: 3 },
+        },
+      };
+
+      const applied = applySchemaPresetToUi(baseUi, modPreset, VANILLA_PLANETS);
+      expect(applied.preset).toBe('maraxsis-ocean');
+      expect(applied.seed).toBe('555');
+      expect(applied.water).toBe(8);
+      expect(applied.startingArea).toBe(4);
+      expect(applied.planets.nauvis['iron-ore']).toEqual({
+        enabled: true,
+        frequency: 5,
+        size: 5,
+        richness: 8,
+      });
+      expect(applied.technologyPriceMultiplier).toBe(3);
+
+      const ribbon = mapGenSettingsToUi(
+        {
+          height: 128,
+          property_expression_names: { elevation: 'elevation_lakes' },
+        },
+        undefined,
+        VANILLA_PLANETS,
+      );
+      expect(ribbon.mapType).toBe('nauvis');
+      expect(ribbon.mapHeight).toBe(4);
     });
   });
 });

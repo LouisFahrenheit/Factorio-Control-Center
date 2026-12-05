@@ -1,4 +1,4 @@
-import { MAP_GEN_PLANETS, type MapGenPlanetDef } from './catalog';
+import type { MapGenPlanetDef, MapGenPresetDef } from './catalog';
 import {
   MAP_GEN_NAMED_MULTIPLIERS,
   MAP_GEN_SLIDER_MAX,
@@ -42,13 +42,11 @@ import {
 import {
   STARTING_AREA_DEFAULT_MULT,
   TERRAIN_DEFAULT_MULT,
-  applyMapGenPresetToUi,
   terrainSliderFromMultiplier,
 } from './presets';
 import {
   type ControlUi,
   type MapGenMapType,
-  type MapGenPresetId,
   type MapGenSettingsJson,
   type MapGenUiState,
   type MapSettingsJson,
@@ -91,10 +89,11 @@ function defaultExpansion() {
   };
 }
 
-export function defaultMapGenUiState(spaceAge = false): MapGenUiState {
+export function defaultMapGenUiState(
+  schemaPlanets: MapGenPlanetDef[] = [],
+): MapGenUiState {
   const planets: MapGenUiState['planets'] = {};
-  for (const p of MAP_GEN_PLANETS) {
-    if (p.spaceAge && !spaceAge) continue;
+  for (const p of schemaPlanets) {
     planets[p.id] = {};
     for (const c of p.controls) planets[p.id][c.id] = defaultControl();
   }
@@ -133,18 +132,25 @@ function startingAreaToJson(index: number): number | string {
   return mult;
 }
 
-function controlToJson(ctrl: ControlUi, withRichness: boolean): Record<string, unknown> {
+function controlToJson(
+  ctrl: ControlUi,
+  withRichness: boolean,
+): Record<string, unknown> {
   if (!ctrl.enabled) {
     return withRichness
       ? { frequency: 'none', size: 'none', richness: 'none' }
       : { frequency: 'none', size: 'none' };
   }
   const out: Record<string, unknown> = {
-    frequency: sliderToAutoplaceValue(clampAutoplaceSliderIndex(ctrl.frequency)),
+    frequency: sliderToAutoplaceValue(
+      clampAutoplaceSliderIndex(ctrl.frequency),
+    ),
     size: sliderToAutoplaceValue(clampAutoplaceSliderIndex(ctrl.size)),
   };
   if (withRichness) {
-    out.richness = sliderToAutoplaceValue(clampAutoplaceSliderIndex(ctrl.richness));
+    out.richness = sliderToAutoplaceValue(
+      clampAutoplaceSliderIndex(ctrl.richness),
+    );
   }
   return out;
 }
@@ -159,18 +165,28 @@ function biasToPropertyString(sliderIndex: number): string {
   return String(biasSliderToValue(sliderIndex));
 }
 
-function activePlanets(spaceAge: boolean): MapGenPlanetDef[] {
-  return MAP_GEN_PLANETS.filter((p) => !p.spaceAge || spaceAge);
-}
-
-export function buildMapGenSettingsFromUi(state: MapGenUiState, spaceAge = false): MapGenSettingsJson {
+export function buildMapGenSettingsFromUi(
+  state: MapGenUiState,
+  schemaPlanets: MapGenPlanetDef[] = [],
+): MapGenSettingsJson {
   const autoplace_controls: Record<string, unknown> = {};
-  for (const planet of activePlanets(spaceAge)) {
-    const planetUi = state.planets[planet.id];
-    if (!planetUi) continue;
-    for (const def of planet.controls) {
-      const ctrl = planetUi[def.id] ?? defaultControl();
-      autoplace_controls[def.id] = controlToJson(ctrl, def.richness);
+  if (schemaPlanets.length > 0) {
+    for (const planet of schemaPlanets) {
+      const planetUi = state.planets[planet.id];
+      if (!planetUi) continue;
+      for (const def of planet.controls) {
+        if (def.id in autoplace_controls) continue;
+        const ctrl = planetUi[def.id] ?? defaultControl();
+        autoplace_controls[def.id] = controlToJson(ctrl, def.richness);
+      }
+    }
+  } else {
+    for (const planetUi of Object.values(state.planets)) {
+      if (!planetUi) continue;
+      for (const [ctrlId, ctrl] of Object.entries(planetUi)) {
+        if (ctrlId in autoplace_controls) continue;
+        autoplace_controls[ctrlId] = controlToJson(ctrl, true);
+      }
     }
   }
 
@@ -191,19 +207,24 @@ export function buildMapGenSettingsFromUi(state: MapGenUiState, spaceAge = false
     property_expression_names.moisture = 'moisture_basic';
     property_expression_names.aux = 'aux_basic';
     property_expression_names.cliffiness = 'cliffiness_basic';
-    property_expression_names.cliff_elevation = 'cliff_elevation_from_elevation';
+    property_expression_names.cliff_elevation =
+      'cliff_elevation_from_elevation';
     property_expression_names.trees_forest_path_cutout = '1';
   } else if (state.mapType === 'lakes') {
     property_expression_names.elevation = 'elevation_lakes';
     property_expression_names.moisture = 'moisture_basic';
     property_expression_names.aux = 'aux_basic';
     property_expression_names.cliffiness = 'cliffiness_basic';
-    property_expression_names.cliff_elevation = 'cliff_elevation_from_elevation';
+    property_expression_names.cliff_elevation =
+      'cliff_elevation_from_elevation';
     property_expression_names.trees_forest_path_cutout = '1';
   }
 
   const gen: MapGenSettingsJson = {
-    terrain_segmentation: sliderToBaselineValue(state.terrainSegmentation, TERRAIN_DEFAULT_MULT),
+    terrain_segmentation: sliderToBaselineValue(
+      state.terrainSegmentation,
+      TERRAIN_DEFAULT_MULT,
+    ),
     water: sliderToBaselineValue(state.water, TERRAIN_DEFAULT_MULT),
     starting_area: startingAreaToJson(state.startingArea),
     peaceful_mode: state.peacefulMode,
@@ -225,12 +246,23 @@ export function buildMapGenSettingsFromUi(state: MapGenUiState, spaceAge = false
   return gen;
 }
 
-export function applyMapTypeToUi(state: MapGenUiState, mapType: MapGenMapType): MapGenUiState {
+export function applyMapTypeToUi(
+  state: MapGenUiState,
+  mapType: MapGenMapType,
+): MapGenUiState {
   const next: MapGenUiState = { ...state, mapType };
-  if ((mapType === 'lakes' || mapType === 'island') && next.planets.nauvis?.trees) {
+  if (
+    (mapType === 'lakes' || mapType === 'island') &&
+    next.planets.nauvis?.trees
+  ) {
     const planets = { ...next.planets };
     const nauvis = { ...planets.nauvis! };
-    nauvis.trees = { enabled: true, frequency: multiplierToSlider(1), size: multiplierToSlider(0.5), richness: 5 };
+    nauvis.trees = {
+      enabled: true,
+      frequency: multiplierToSlider(1),
+      size: multiplierToSlider(0.5),
+      richness: 5,
+    };
     planets.nauvis = nauvis;
     next.planets = planets;
   }
@@ -238,24 +270,37 @@ export function applyMapTypeToUi(state: MapGenUiState, mapType: MapGenMapType): 
 }
 
 /** True when map_settings differ from a fresh default UI (for create-save). */
-export function mapSettingsDifferFromDefault(state: MapGenUiState, spaceAge = false): boolean {
+export function mapSettingsDifferFromDefault(
+  state: MapGenUiState,
+  spaceAge = false,
+): boolean {
   const a = buildMapSettingsFromUi(state, spaceAge);
-  const b = buildMapSettingsFromUi(defaultMapGenUiState(spaceAge), spaceAge);
+  const b = buildMapSettingsFromUi(defaultMapGenUiState(), spaceAge);
   return JSON.stringify(a) !== JSON.stringify(b);
 }
 
-export function buildMapSettingsFromUi(state: MapGenUiState, spaceAge = false): MapSettingsJson {
+export function buildMapSettingsFromUi(
+  state: MapGenUiState,
+  spaceAge = false,
+): MapSettingsJson {
   const p = state.pollution;
   const ev = state.enemyEvolution;
   const ex = state.enemyExpansion;
-  const groups = normalizeSettlerGroupSizes(ex.settlerGroupMin, ex.settlerGroupMax);
+  const groups = normalizeSettlerGroupSizes(
+    ex.settlerGroupMin,
+    ex.settlerGroupMax,
+  );
   const settings: MapSettingsJson = {
     pollution: {
       enabled: p.enabled,
       ageing: percentToMultiplier(p.absorptionModifierPercent),
-      enemy_attack_pollution_consumption_modifier: percentToMultiplier(p.attackCostModifierPercent),
+      enemy_attack_pollution_consumption_modifier: percentToMultiplier(
+        p.attackCostModifierPercent,
+      ),
       min_pollution_to_damage_trees: Math.round(p.minPollutionToDamageTrees),
-      pollution_restored_per_tree_damage: Math.round(p.pollutionAbsorbedPerTree),
+      pollution_restored_per_tree_damage: Math.round(
+        p.pollutionAbsorbedPerTree,
+      ),
       diffusion_ratio: percentToMultiplier(p.diffusionRatioPercent),
     },
     enemy_evolution: {
@@ -269,8 +314,12 @@ export function buildMapSettingsFromUi(state: MapGenUiState, spaceAge = false): 
       max_expansion_distance: Math.round(ex.maxExpansionDistance),
       settler_group_min_size: Math.round(groups.settlerGroupMin),
       settler_group_max_size: Math.round(groups.settlerGroupMax),
-      min_expansion_cooldown: Math.round(ex.minCooldownMinutes * EXPANSION_COOLDOWN_TICKS_PER_MINUTE),
-      max_expansion_cooldown: Math.round(ex.maxCooldownMinutes * EXPANSION_COOLDOWN_TICKS_PER_MINUTE),
+      min_expansion_cooldown: Math.round(
+        ex.minCooldownMinutes * EXPANSION_COOLDOWN_TICKS_PER_MINUTE,
+      ),
+      max_expansion_cooldown: Math.round(
+        ex.maxCooldownMinutes * EXPANSION_COOLDOWN_TICKS_PER_MINUTE,
+      ),
     },
     difficulty_settings: {
       technology_price_multiplier: state.technologyPriceMultiplier,
@@ -291,19 +340,35 @@ export function buildMapSettingsFromUi(state: MapGenUiState, spaceAge = false): 
   return settings;
 }
 
-export function applyPresetToUi(state: MapGenUiState, preset: MapGenPresetId): MapGenUiState {
-  const spaceAge = Object.keys(state.planets).length > 1;
-  if (preset === 'default') {
-    const next = defaultMapGenUiState(spaceAge);
+export function applySchemaPresetToUi(
+  state: MapGenUiState,
+  presetDef: MapGenPresetDef,
+  schemaPlanets: MapGenPlanetDef[] = [],
+): MapGenUiState {
+  if (
+    presetDef.id === 'default' &&
+    !presetDef.basic_settings &&
+    !presetDef.advanced_settings
+  ) {
+    const next = defaultMapGenUiState(schemaPlanets);
     next.seed = state.seed;
     next.previewPlanet = state.previewPlanet;
     return next;
   }
-  return applyMapGenPresetToUi(state, preset, spaceAge, defaultMapGenUiState);
+  const next = mapGenSettingsToUi(
+    presetDef.basic_settings ?? {},
+    presetDef.advanced_settings ?? null,
+    schemaPlanets,
+  );
+  next.preset = presetDef.id;
+  next.seed = state.seed;
+  next.previewPlanet = state.previewPlanet;
+  return next;
 }
 
 function readTriple(raw: unknown, withRichness: boolean): ControlUi {
-  const t = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+  const t =
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
   const freq = t.frequency;
   const enabled = freq !== 'none' && freq !== 0 && t.size !== 'none';
   const freqIdx =
@@ -320,8 +385,12 @@ function readTriple(raw: unknown, withRichness: boolean): ControlUi {
         : MAP_GEN_SLIDER_NORMAL;
   return {
     enabled,
-    frequency: enabled ? clampAutoplaceSliderIndex(freqIdx) : freqIdx || MAP_GEN_SLIDER_NORMAL,
-    size: enabled ? clampAutoplaceSliderIndex(sizeIdx) : sizeIdx || MAP_GEN_SLIDER_NORMAL,
+    frequency: enabled
+      ? clampAutoplaceSliderIndex(freqIdx)
+      : freqIdx || MAP_GEN_SLIDER_NORMAL,
+    size: enabled
+      ? clampAutoplaceSliderIndex(sizeIdx)
+      : sizeIdx || MAP_GEN_SLIDER_NORMAL,
     richness:
       withRichness && t.richness != null
         ? clampAutoplaceSliderIndex(
@@ -336,48 +405,58 @@ function readTriple(raw: unknown, withRichness: boolean): ControlUi {
 export function mapGenSettingsToUi(
   gen: MapGenSettingsJson,
   settings?: MapSettingsJson | null,
-  spaceAge = false,
+  schemaPlanets: MapGenPlanetDef[] = [],
 ): MapGenUiState {
-  const ui = defaultMapGenUiState(spaceAge);
+  const ui = defaultMapGenUiState(schemaPlanets);
   const ap = (gen.autoplace_controls || {}) as Record<string, unknown>;
-  for (const planet of MAP_GEN_PLANETS) {
-    if (planet.spaceAge && !spaceAge) continue;
+  for (const planet of schemaPlanets) {
     for (const def of planet.controls) {
-      if (ap[def.id]) ui.planets[planet.id][def.id] = readTriple(ap[def.id], def.richness);
+      if (ap[def.id])
+        ui.planets[planet.id][def.id] = readTriple(ap[def.id], def.richness);
     }
   }
+  const resolveBaselineScale = (raw: unknown, baseline: number): number => {
+    if (typeof raw === 'string') {
+      const mult = MAP_GEN_NAMED_MULTIPLIERS[raw.toLowerCase()];
+      if (mult != null && mult > 0) return mult * baseline;
+    }
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : baseline;
+  };
+
   ui.terrainSegmentation = terrainSliderFromMultiplier(
-    Number(gen.terrain_segmentation) || TERRAIN_DEFAULT_MULT,
+    resolveBaselineScale(gen.terrain_segmentation, TERRAIN_DEFAULT_MULT),
     TERRAIN_DEFAULT_MULT,
   );
-  ui.water = terrainSliderFromMultiplier(Number(gen.water) || TERRAIN_DEFAULT_MULT, TERRAIN_DEFAULT_MULT);
+  ui.water = terrainSliderFromMultiplier(
+    resolveBaselineScale(gen.water, TERRAIN_DEFAULT_MULT),
+    TERRAIN_DEFAULT_MULT,
+  );
   ui.peacefulMode = !!gen.peaceful_mode;
   ui.noEnemiesMode = !!gen.no_enemies_mode;
-  const sa = gen.starting_area;
-  if (sa === 'small') {
-    ui.startingArea = terrainSliderFromMultiplier(
-      MAP_GEN_NAMED_MULTIPLIERS.small,
-      STARTING_AREA_DEFAULT_MULT,
-    );
-  } else {
-    ui.startingArea = terrainSliderFromMultiplier(
-      Number(sa) || STARTING_AREA_DEFAULT_MULT,
-      STARTING_AREA_DEFAULT_MULT,
-    );
-  }
+  ui.startingArea = terrainSliderFromMultiplier(
+    resolveBaselineScale(gen.starting_area, STARTING_AREA_DEFAULT_MULT),
+    STARTING_AREA_DEFAULT_MULT,
+  );
   const rawW = Number(gen.width || 0);
   const rawH = Number(gen.height || 0);
-  ui.mapWidth =
-    rawW <= 0 || rawW >= 2_000_000 ? 0 : Math.floor(rawW / 32) || 0;
+  ui.mapWidth = rawW <= 0 || rawW >= 2_000_000 ? 0 : Math.floor(rawW / 32) || 0;
   ui.mapHeight =
     rawH <= 0 || rawH >= 2_000_000 ? 0 : Math.floor(rawH / 32) || 0;
   if (gen.seed != null) ui.seed = String(gen.seed);
   const pe = (gen.property_expression_names || {}) as Record<string, string>;
   if (pe.elevation === 'elevation_island') ui.mapType = 'island';
-  else if (pe.elevation === 'elevation_lakes' || pe.moisture === 'moisture_basic') ui.mapType = 'lakes';
+  else if (
+    pe.moisture === 'moisture_basic' ||
+    (pe.elevation === 'elevation_lakes' && rawH <= 0)
+  ) {
+    ui.mapType = 'lakes';
+  }
 
   if (pe['control:moisture:frequency'] != null) {
-    ui.moistureScale = propertyFrequencyToScaleSlider(pe['control:moisture:frequency']);
+    ui.moistureScale = propertyFrequencyToScaleSlider(
+      pe['control:moisture:frequency'],
+    );
   }
   if (pe['control:moisture:bias'] != null) {
     ui.moistureBias = biasValueToSlider(pe['control:moisture:bias']);
@@ -402,9 +481,11 @@ export function mapGenSettingsToUi(
         POLLUTION_DEFAULTS.attackCostModifierPercent,
       ),
       minPollutionToDamageTrees:
-        Number(pol.min_pollution_to_damage_trees) || POLLUTION_DEFAULTS.minPollutionToDamageTrees,
+        Number(pol.min_pollution_to_damage_trees) ||
+        POLLUTION_DEFAULTS.minPollutionToDamageTrees,
       pollutionAbsorbedPerTree:
-        Number(pol.pollution_restored_per_tree_damage) || POLLUTION_DEFAULTS.pollutionAbsorbedPerTree,
+        Number(pol.pollution_restored_per_tree_damage) ||
+        POLLUTION_DEFAULTS.pollutionAbsorbedPerTree,
       diffusionRatioPercent: percentFromMultiplier(
         pol.diffusion_ratio,
         POLLUTION_DEFAULTS.diffusionRatioPercent,
@@ -416,7 +497,10 @@ export function mapGenSettingsToUi(
     const ast = settings.asteroids as Record<string, unknown>;
     ui.asteroidsSpawningRatePercent = asteroidPercentAt(
       percentToAsteroidSliderIndex(
-        percentFromMultiplier(ast.spawning_rate, ASTEROIDS_DEFAULTS.spawningRatePercent),
+        percentFromMultiplier(
+          ast.spawning_rate,
+          ASTEROIDS_DEFAULTS.spawningRatePercent,
+        ),
       ),
     );
   }
@@ -424,12 +508,16 @@ export function mapGenSettingsToUi(
   if (settings?.difficulty_settings) {
     const ds = settings.difficulty_settings as Record<string, unknown>;
     if (ds.technology_price_multiplier != null) {
-      ui.technologyPriceMultiplier = Number(ds.technology_price_multiplier) || 1;
+      ui.technologyPriceMultiplier =
+        Number(ds.technology_price_multiplier) || 1;
     }
     if (ds.spoil_time_modifier != null) {
       ui.spoilingRatePercent = autoplaceFieldPercent(
         percentToAutoplaceSliderIndex(
-          percentFromMultiplier(ds.spoil_time_modifier, SPOILING_DEFAULTS.ratePercent),
+          percentFromMultiplier(
+            ds.spoil_time_modifier,
+            SPOILING_DEFAULTS.ratePercent,
+          ),
         ),
         'size',
       );
@@ -460,7 +548,8 @@ export function mapGenSettingsToUi(
     ui.enemyExpansion = {
       enabled: ex.enabled !== false,
       maxExpansionDistance: clampNumeric(
-        Number(ex.max_expansion_distance) || EXPANSION_DEFAULTS.maxExpansionDistance,
+        Number(ex.max_expansion_distance) ||
+          EXPANSION_DEFAULTS.maxExpansionDistance,
         EXPANSION_FIELD_SPECS.maxExpansionDistance,
       ),
       ...normalizeSettlerGroupSizes(

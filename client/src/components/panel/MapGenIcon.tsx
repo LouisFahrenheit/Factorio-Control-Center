@@ -1,39 +1,51 @@
-import type { CSSProperties } from 'react';
-import {
-  factorioIconSpriteStyle,
-  type FactorioIconTier,
-} from '../../lib/mapGen/factorioIconSprite';
+import { useState } from 'react';
 
 interface MapGenIconProps {
   src: string | undefined;
   alt: string;
   className?: string;
   size?: number;
-  /** 120×64 sprite sheet (resources and planets). */
-  tier?: FactorioIconTier;
+  fallbackText?: string;
 }
 
-/** In-game sprite from a Factorio icon sheet (transparent; no background plate). */
+/** Dynamic icon PNG from Factorio data or mod archives, with text fallback. */
 export function MapGenIcon({
   src,
   alt,
   className = '',
   size = 32,
-  tier = 'medium',
+  fallbackText,
 }: MapGenIconProps) {
-  if (!src) return null;
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
 
-  const style: CSSProperties = factorioIconSpriteStyle(src, tier, size);
+  if (!src || failedSrc === src) {
+    if (!fallbackText) return null;
+    return (
+      <span
+        className={
+          'create-save__map-gen-icon create-save__map-gen-icon--fallback' +
+          (className ? ` ${className}` : '')
+        }
+        style={{ width: size, height: size }}
+        aria-label={alt || undefined}
+      >
+        {fallbackText}
+      </span>
+    );
+  }
 
   return (
-    <span
+    <img
+      src={src}
+      alt={alt}
+      width={size}
+      height={size}
       className={
-        'create-save__map-gen-icon create-save__map-gen-icon--sprite' +
+        'create-save__map-gen-icon create-save__map-gen-icon--mod-img' +
         (className ? ` ${className}` : '')
       }
-      style={style}
-      role="img"
-      aria-label={alt}
+      style={{ width: size, height: size }}
+      onError={() => setFailedSrc(src)}
     />
   );
 }

@@ -1,12 +1,23 @@
-import { Body, Controller, Get, Post, Res, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOperation,
+  ApiQuery,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AuthGuard } from '../../auth/auth.guard';
+import { Public } from '../../auth/public.decorator';
 import { MapGenOpsService } from '../../ops/map-gen/map-gen-ops.service';
 
 @ApiTags('Map')
@@ -19,8 +30,35 @@ export class MapGenController {
   @Get('schema')
   @ApiOperation({ summary: 'Get map generation JSON schema' })
   @ApiResponse({ status: 200, description: 'Map gen schema' })
-  mapGenSchema() {
-    return this.mapGen.getSchema();
+  mapGenSchema(@Headers('x-fcc-ui-lang') uiLang?: string) {
+    return this.mapGen.getSchema(uiLang);
+  }
+
+  @Public()
+  @Get('icon')
+  @ApiOperation({ summary: 'Get modded planet or autoplace control icon PNG' })
+  @ApiQuery({ name: 'kind', enum: ['planet', 'control'] })
+  @ApiQuery({ name: 'id', description: 'Planet or control prototype ID' })
+  @ApiQuery({ name: 'instance_id', required: false })
+  @ApiResponse({ status: 200, description: 'PNG icon stream' })
+  @ApiResponse({ status: 404, description: 'Icon not found' })
+  async mapGenIcon(
+    @Query('kind') kind: string,
+    @Query('id') id: string,
+    @Res() res: Response,
+    @Query('instance_id') instanceId?: string,
+  ) {
+    const cleanId = String(id || '').trim();
+    if (!cleanId || /[^a-z0-9_.-]/i.test(cleanId)) {
+      return res.status(404).end();
+    }
+    const buf = await this.mapGen.getIcon(kind, cleanId, instanceId);
+    if (!buf || !Buffer.isBuffer(buf)) {
+      return res.status(404).end();
+    }
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.end(buf);
   }
 
   @Post('parse-exchange')

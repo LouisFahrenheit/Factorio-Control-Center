@@ -1,17 +1,3 @@
-export const MAP_GEN_PRESET_IDS = [
-  'default',
-  'rich-resources',
-  'marathon',
-  'death-world',
-  'death-world-marathon',
-  'rail-world',
-  'ribbon-world',
-  'lakes',
-  'island',
-] as const;
-
-export type MapGenPresetId = (typeof MAP_GEN_PRESET_IDS)[number];
-
 /** Nauvis landscape map type (Factorio map generator). */
 export type MapGenMapType = 'nauvis' | 'lakes' | 'island';
 
@@ -54,7 +40,7 @@ export type EnemyExpansionUi = {
 };
 
 export type MapGenUiState = {
-  preset: MapGenPresetId;
+  preset: string;
   seed: string;
   previewPlanet: string;
   /** Per-planet autoplace controls */

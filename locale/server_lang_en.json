@@ -896,6 +896,8 @@
   "map_gen_section_technology": "Technology",
   "map_gen_tech_price_multiplier": "Price multiplier",
   "map_gen_preview_title": "Map preview",
+  "map_gen_schema_loading_title": "Initializing map generator",
+  "map_gen_schema_loading_hint": "Scanning planets, resources, and mod prototypes…",
   "map_gen_preview_satellite_1": "Connecting to satellite…",
   "map_gen_preview_satellite_2": "Establishing secure uplink…",
   "map_gen_preview_satellite_3": "Mapping terrain sectors…",

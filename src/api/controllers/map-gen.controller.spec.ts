@@ -6,6 +6,7 @@ describe('MapGenController', () => {
   let controller: MapGenController;
   let mockMapGen: {
     getSchema: jest.Mock;
+    getIcon: jest.Mock;
     parseExchangeString: jest.Mock;
     exportExchangeString: jest.Mock;
     generatePreview: jest.Mock;
@@ -41,6 +42,7 @@ describe('MapGenController', () => {
   beforeEach(() => {
     mockMapGen = {
       getSchema: jest.fn().mockReturnValue({ type: 'object', properties: {} }),
+      getIcon: jest.fn().mockResolvedValue(null),
       parseExchangeString: jest
         .fn()
         .mockReturnValue({ map_gen_settings: { seed: 123 } }),
@@ -64,9 +66,29 @@ describe('MapGenController', () => {
 
   describe('mapGenSchema', () => {
     it('returns schema from MapGenOpsService', () => {
-      const res = controller.mapGenSchema();
-      expect(mockMapGen.getSchema).toHaveBeenCalled();
+      const res = controller.mapGenSchema('ru');
+      expect(mockMapGen.getSchema).toHaveBeenCalledWith('ru');
       expect(res).toEqual({ type: 'object', properties: {} });
+    });
+  });
+
+  describe('mapGenIcon', () => {
+    it('streams PNG when icon exists and returns 404 when missing or invalid', async () => {
+      const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+      mockMapGen.getIcon.mockResolvedValueOnce(png);
+      const ok = mockResponse();
+      await controller.mapGenIcon('planet', 'maraxsis', ok.res, 'inst-1');
+      expect(mockMapGen.getIcon).toHaveBeenCalledWith(
+        'planet',
+        'maraxsis',
+        'inst-1',
+      );
+      expect(ok.setHeader).toHaveBeenCalledWith('Content-Type', 'image/png');
+      expect(ok.end).toHaveBeenCalledWith(png);
+
+      const bad = mockResponse();
+      await controller.mapGenIcon('planet', '../bad', bad.res);
+      expect(bad.status).toHaveBeenCalledWith(404);
     });
   });
 

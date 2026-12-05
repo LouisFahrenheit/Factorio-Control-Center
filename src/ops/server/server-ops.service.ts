@@ -340,8 +340,11 @@ export class ServerOpsService {
         resolved.seed != null && Number.isFinite(resolved.seed)
           ? Math.floor(resolved.seed)
           : null;
+      const allowedControls = resolved.mapGen
+        ? await this.mapGen.resolveAllowedControlIds(serverPath, exe)
+        : undefined;
       let mapGen = resolved.mapGen
-        ? prepareMapGenSettings(serverPath, resolved.mapGen)
+        ? prepareMapGenSettings(serverPath, resolved.mapGen, allowedControls)
         : null;
       if (seed != null && mapGen) mapGen = { ...mapGen, seed: null };
       const preparedSettings = prepareMapSettings(

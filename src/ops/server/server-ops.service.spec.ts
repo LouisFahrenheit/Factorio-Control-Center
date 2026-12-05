@@ -82,6 +82,7 @@ describe('ServerOpsService', () => {
     };
 
     mockMapGen = {
+      resolveAllowedControlIds: jest.fn().mockResolvedValue(undefined),
       resolveCreatePayload: jest.fn().mockReturnValue({
         preset: 'default',
         mapGen: null,

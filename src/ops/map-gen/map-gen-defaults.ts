@@ -1,12 +1,10 @@
 import { existsSync, readFileSync } from 'fs';
 import { join } from 'path';
-import { planetsForServer } from './map-gen-catalog';
 import type {
   AutoplaceTriple,
   MapGenSettingsJson,
   MapSettingsJson,
 } from './map-gen-presets';
-import { hasSpaceAge } from '../ops-utils';
 
 function readJsonFile(path: string): Record<string, unknown> | null {
   if (!existsSync(path)) return null;
@@ -94,24 +92,17 @@ export function mergeMapSettingsForFactorio(
   return out;
 }
 
-export function allowedAutoplaceControlIds(serverPath: string): Set<string> {
-  const ids = new Set<string>();
-  for (const planet of planetsForServer(hasSpaceAge(serverPath))) {
-    for (const c of planet.controls) ids.add(c.id);
-  }
-  return ids;
-}
-
-/** Drop autoplace controls that do not exist on this server install (e.g. SA on base-only). */
+/** Drop autoplace controls not present in the instance's Factorio data.raw dump. */
 export function sanitizeMapGenSettings(
-  serverPath: string,
+  _serverPath: string,
   gen: MapGenSettingsJson,
+  allowedControls?: ReadonlySet<string> | null,
 ): MapGenSettingsJson {
-  const allowed = allowedAutoplaceControlIds(serverPath);
+  if (!allowedControls) return gen;
   const ap = gen.autoplace_controls || {};
   const filtered: Record<string, AutoplaceTriple> = {};
   for (const [k, v] of Object.entries(ap)) {
-    if (allowed.has(k)) filtered[k] = v;
+    if (allowedControls.has(k)) filtered[k] = v;
   }
   return { ...gen, autoplace_controls: filtered };
 }
@@ -120,8 +111,9 @@ export function sanitizeMapGenSettings(
 export function prepareMapGenSettings(
   serverPath: string,
   gen: MapGenSettingsJson,
+  allowedControls?: ReadonlySet<string> | null,
 ): MapGenSettingsJson {
-  return sanitizeMapGenSettings(serverPath, gen);
+  return sanitizeMapGenSettings(serverPath, gen, allowedControls);
 }
 
 const MAP_SETTINGS_SECTIONS = [

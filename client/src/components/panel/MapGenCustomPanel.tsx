@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   AnimatePresence,
   motion,
@@ -21,10 +21,9 @@ import { TabPanelsTransition } from '../TabPanelsTransition';
 import type { CreateSaveApi } from '../../hooks/useCreateSave';
 import { MAP_PREVIEW_DOWNLOAD_SIZES } from '../../lib/mapGen/previewSizes';
 import {
-  MAP_GEN_PLANETS,
-  controlLabelKey,
   controlRows,
-  planetLabelKey,
+  type MapGenControlDef,
+  type MapGenPlanetDef,
   type MapGenTabId,
 } from '../../lib/mapGen/catalog';
 import { applyMapTypeToUi } from '../../lib/mapGen/buildSettings';
@@ -57,10 +56,7 @@ import {
   percentToAsteroidSliderIndex,
   percentToAutoplaceSliderIndex,
 } from '../../lib/mapGen/sliderScale';
-import {
-  mapGenPlanetIconUrl,
-  mapGenResourceIconUrl,
-} from '../../lib/mapGen/mapGenIcons';
+import { localizeCreateSaveError } from '../../lib/saveUtils';
 import type { ControlUi, MapGenUiState } from '../../lib/mapGen/types';
 import { MapGenIcon } from './MapGenIcon';
 import {
@@ -397,17 +393,19 @@ function updateControl(
   patch: Partial<ControlUi>,
 ): MapGenUiState {
   const planets = { ...ui.planets };
-  const planet = { ...(planets[planetId] || {}) };
-  planet[controlId] = {
-    ...(planet[controlId] || {
-      enabled: true,
-      frequency: 5,
-      size: 5,
-      richness: 5,
-    }),
-    ...patch,
+  const base = planets[planetId]?.[controlId] || {
+    enabled: true,
+    frequency: 5,
+    size: 5,
+    richness: 5,
   };
-  planets[planetId] = planet;
+  const updated: ControlUi = { ...base, ...patch };
+  planets[planetId] = { ...(planets[planetId] || {}), [controlId]: updated };
+  for (const [pid, ctrls] of Object.entries(planets)) {
+    if (pid !== planetId && ctrls?.[controlId]) {
+      planets[pid] = { ...ctrls, [controlId]: updated };
+    }
+  }
   return { ...ui, planets };
 }
 
@@ -576,29 +574,23 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
   const [previewHasAnnotations, setPreviewHasAnnotations] = useState(false);
   const previewViewportRef = useRef<MapPreviewViewportHandle>(null);
   const presetImportRef = useRef<HTMLInputElement>(null);
-  const planets = MAP_GEN_PLANETS.filter((p) => !p.spaceAge || cs.spaceAge);
-
-  const label = (key: string, fallback: string) => {
-    const v = t(key);
-    return v === key ? fallback : v;
-  };
+  const planets = cs.planets;
 
   const tabLabel = (id: MapGenTabId) => t(`map_gen_section_${id}`);
 
   const previewPlanetId = ui.previewPlanet || 'nauvis';
   const previewPlanetDef = planets.find((p) => p.previewId === previewPlanetId);
-  const previewPlanetName = label(
-    planetLabelKey(previewPlanetDef?.id ?? previewPlanetId),
-    previewPlanetId,
-  );
-  const initialPreviewLocked = cs.initialPreviewPending;
+  const previewPlanetName = previewPlanetDef?.label || previewPlanetId;
+  const editorLocked =
+    cs.schemaLoading || cs.initialPreviewPending || !!cs.schemaError;
+  const reducedEffects = webEffectsReduced();
   const selectedUserPresetId = parseUserPresetPickerValue(
     cs.selectedPresetValue,
   );
   const presetOptions = [
-    ...cs.presetIds.map((id) => ({
-      value: id,
-      label: t(`map_gen_preset_${id.replace(/-/g, '_')}`),
+    ...cs.schemaPresets.map((p) => ({
+      value: p.id,
+      label: p.label || p.id,
     })),
     ...cs.userPresets.map((preset) => ({
       value: userPresetPickerValue(preset.id),
@@ -609,9 +601,15 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
   return (
     <div className="create-save__custom">
       <div className="create-save__layout">
-        <div className="create-save__settings map-gen-card">
+        <div
+          className={
+            'create-save__settings map-gen-card' +
+            (cs.schemaLoading ? ' create-save__settings--loading' : '')
+          }
+          aria-busy={cs.schemaLoading}
+        >
           <fieldset
-            disabled={initialPreviewLocked}
+            disabled={editorLocked}
             className="create-save__fieldset-lock"
           >
             <div className="create-save__gen-toolbar">
@@ -626,6 +624,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                   <MapGenAnimatedPicker
                     labelledBy={presetLabelId}
                     value={cs.selectedPresetValue}
+                    disabled={editorLocked}
                     options={presetOptions}
                     onChange={cs.setPreset}
                   />
@@ -675,6 +674,20 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     >
                       <AppIcon name="delete" size={16} />
                     </button>
+                  ) : cs.schemaError ? (
+                    <div
+                      key="map-gen-schema-error"
+                      className="create-save__settings-loading"
+                      role="alert"
+                    >
+                      <div className="create-save__settings-loading-card">
+                        <div className="create-save__settings-loading-text">
+                          <span className="create-save__settings-loading-title">
+                            {localizeCreateSaveError(cs.schemaError, t)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   ) : null}
                   <input
                     ref={presetImportRef}
@@ -727,28 +740,18 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                 stageClassName="create-save__gen-panel-stage"
               >
                 {genTab === 'resources' && (
-                  <ResourcesTab
-                    cs={cs}
-                    t={t}
-                    label={label}
-                    spaceAge={cs.spaceAge}
-                  />
+                  <ResourcesTab cs={cs} t={t} planets={planets} />
                 )}
                 {genTab === 'terrain' && (
                   <TerrainTab
                     cs={cs}
                     t={t}
-                    label={label}
-                    spaceAge={cs.spaceAge}
+                    planets={planets}
+                    locked={editorLocked}
                   />
                 )}
                 {genTab === 'enemy' && (
-                  <EnemyTab
-                    cs={cs}
-                    t={t}
-                    label={label}
-                    spaceAge={cs.spaceAge}
-                  />
+                  <EnemyTab cs={cs} t={t} planets={planets} />
                 )}
                 {genTab === 'advanced' && (
                   <AdvancedTab cs={cs} t={t} spaceAge={cs.spaceAge} />
@@ -756,6 +759,97 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
               </TabPanelsTransition>
             </div>
           </fieldset>
+          <AnimatePresence>
+            {cs.schemaLoading ? (
+              <motion.div
+                key="map-gen-schema-loading"
+                className="create-save__settings-loading"
+                role="status"
+                aria-live="polite"
+                initial={reducedEffects ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={reducedEffects ? { opacity: 0 } : { opacity: 0 }}
+                transition={{ duration: reducedEffects ? 0 : 0.22 }}
+              >
+                <div className="create-save__settings-loading-card">
+                  <div
+                    className="create-save__settings-loading-emblem"
+                    aria-hidden="true"
+                  >
+                    <svg
+                      className="create-save__settings-loading-orbit"
+                      viewBox="0 0 84 84"
+                    >
+                      <circle
+                        className="create-save__settings-loading-orbit-track"
+                        cx="42"
+                        cy="42"
+                        r="36"
+                      />
+                      <circle
+                        className="create-save__settings-loading-orbit-arc"
+                        cx="42"
+                        cy="42"
+                        r="36"
+                      />
+                      <circle
+                        className="create-save__settings-loading-orbit-dot"
+                        cx="42"
+                        cy="6"
+                        r="3.2"
+                      />
+                    </svg>
+                    <svg
+                      className="create-save__settings-loading-gear create-save__settings-loading-gear--main"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                    </svg>
+                    <svg
+                      className="create-save__settings-loading-gear create-save__settings-loading-gear--sub"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z" />
+                      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
+                    </svg>
+                  </div>
+                  <div className="create-save__settings-loading-text">
+                    <span className="create-save__settings-loading-title">
+                      {t('map_gen_schema_loading_title')}
+                    </span>
+                    <span className="create-save__settings-loading-hint">
+                      {t('map_gen_schema_loading_hint')}
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            ) : cs.schemaError ? (
+              <div
+                key="map-gen-schema-error"
+                className="create-save__settings-loading"
+                role="alert"
+              >
+                <div className="create-save__settings-loading-card">
+                  <div className="create-save__settings-loading-text">
+                    <span className="create-save__settings-loading-title">
+                      {localizeCreateSaveError(cs.schemaError, t)}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ) : null}
+          </AnimatePresence>
         </div>
 
         <div className="create-save__preview-panel map-gen-card map-gen-card--preview">
@@ -778,7 +872,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
             <div className="create-save__preview-row">
               <aside className="create-save__preview-controls">
                 <fieldset
-                  disabled={initialPreviewLocked}
+                  disabled={editorLocked}
                   className="create-save__fieldset-lock"
                 >
                   <label className="create-save__preview-field">
@@ -814,7 +908,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                   <div
                     className={
                       'create-save__seed-history-panel' +
-                      (initialPreviewLocked
+                      (editorLocked
                         ? ' create-save__seed-history-panel--locked'
                         : '')
                     }
@@ -849,7 +943,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                               title={t('map_gen_seed_history_apply', seed)}
                               aria-label={t('map_gen_seed_history_apply', seed)}
                               aria-current={active ? 'true' : undefined}
-                              disabled={initialPreviewLocked || active}
+                              disabled={editorLocked || active}
                               onClick={() => cs.applySeed(seed)}
                             >
                               {seed}
@@ -870,7 +964,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     <MapGenAnimatedPicker
                       labelledBy={previewSizeLabelId}
                       value={String(cs.downloadPreviewSize)}
-                      disabled={cs.downloadPreviewLoading}
+                      disabled={editorLocked || cs.downloadPreviewLoading}
                       options={MAP_PREVIEW_DOWNLOAD_SIZES.map((px) => ({
                         value: String(px),
                         label: t('map_gen_preview_size_option', px, px),
@@ -982,6 +1076,20 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     <p className="create-save__preview-error modpack-import-dialog__error">
                       {cs.error}
                     </p>
+                  ) : cs.schemaError ? (
+                    <div
+                      key="map-gen-schema-error"
+                      className="create-save__settings-loading"
+                      role="alert"
+                    >
+                      <div className="create-save__settings-loading-card">
+                        <div className="create-save__settings-loading-text">
+                          <span className="create-save__settings-loading-title">
+                            {localizeCreateSaveError(cs.schemaError, t)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
                   ) : null}
 
                   <div className="create-save__preview-actions">
@@ -1000,7 +1108,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
 
               <div className="create-save__preview-slot">
                 <fieldset
-                  disabled={initialPreviewLocked}
+                  disabled={editorLocked}
                   className="create-save__fieldset-lock create-save__preview-slot-lock"
                 >
                   <div className="create-save__preview-toolbar">
@@ -1203,7 +1311,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     aria-label={t('map_gen_preview_planet')}
                   >
                     {planets.map((p) => {
-                      const name = label(planetLabelKey(p.id), p.id);
+                      const name = p.label || p.id;
                       const active = ui.previewPlanet === p.previewId;
                       return (
                         <button
@@ -1224,10 +1332,10 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                           }
                         >
                           <MapGenIcon
-                            src={mapGenPlanetIconUrl(p.id)}
+                            src={p.iconUrl}
                             alt={name}
-                            tier="medium"
                             size={28}
+                            fallbackText={name.slice(0, 1).toUpperCase()}
                             className="create-save__planet-picker-icon"
                           />
                         </button>
@@ -1394,6 +1502,20 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                       <span className="save-map-modal__exists-badge">
                         {t('map_gen_preset_import_exists')}
                       </span>
+                    ) : cs.schemaError ? (
+                      <div
+                        key="map-gen-schema-error"
+                        className="create-save__settings-loading"
+                        role="alert"
+                      >
+                        <div className="create-save__settings-loading-card">
+                          <div className="create-save__settings-loading-text">
+                            <span className="create-save__settings-loading-title">
+                              {localizeCreateSaveError(cs.schemaError, t)}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
                     ) : null}
                   </li>
                 );
@@ -1523,13 +1645,12 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
 
 function PlanetBadge({
   planetId,
-  label,
+  planetDef,
 }: {
   planetId: string;
-  label: (key: string, fallback: string) => string;
+  planetDef?: MapGenPlanetDef;
 }) {
-  const name = label(planetLabelKey(planetId), planetId);
-  const icon = mapGenPlanetIconUrl(planetId);
+  const name = planetDef?.label || planetId;
   return (
     <span
       className={
@@ -1537,36 +1658,74 @@ function PlanetBadge({
       }
       title={name}
     >
-      {icon ? (
-        <MapGenIcon
-          src={icon}
-          alt=""
-          tier="medium"
-          size={28}
-          className="create-save__planet-badge-icon"
-        />
-      ) : (
-        name.slice(0, 1).toUpperCase()
-      )}
+      <MapGenIcon
+        src={planetDef?.iconUrl}
+        alt=""
+        size={28}
+        fallbackText={name.slice(0, 1).toUpperCase()}
+        className="create-save__planet-badge-icon"
+      />
     </span>
   );
 }
 
-function ResourceLabel({
-  controlId,
-  name,
+function PlanetBadges({
+  planetIds,
+  planets,
 }: {
-  controlId: string;
-  name: string;
+  planetIds: string[];
+  planets: MapGenPlanetDef[];
 }) {
-  const icon = mapGenResourceIconUrl(controlId);
+  return (
+    <span className="create-save__planet-badges">
+      {planetIds.map((pid) => (
+        <PlanetBadge
+          key={pid}
+          planetId={pid}
+          planetDef={planets.find((p) => p.id === pid)}
+        />
+      ))}
+    </span>
+  );
+}
+
+function AutoplaceControlCell({
+  control,
+  checked,
+  onToggle,
+  children,
+}: {
+  control: MapGenControlDef;
+  checked: boolean;
+  onToggle: (enabled: boolean) => void;
+  children: ReactNode;
+}) {
+  if (control.canBeDisabled === false) {
+    return (
+      <span className="create-save__resource-name create-save__resource-name--static">
+        {children}
+      </span>
+    );
+  }
+  return (
+    <label className="create-save__resource-name">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onToggle(e.target.checked)}
+      />
+      {children}
+    </label>
+  );
+}
+
+function ResourceLabel({ iconUrl, name }: { iconUrl?: string; name: string }) {
   return (
     <>
-      {icon ? (
+      {iconUrl ? (
         <MapGenIcon
-          src={icon}
+          src={iconUrl}
           alt=""
-          tier="medium"
           size={32}
           className="create-save__resource-icon"
         />
@@ -1579,15 +1738,13 @@ function ResourceLabel({
 function ResourcesTab({
   cs,
   t,
-  label,
-  spaceAge,
+  planets,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
-  label: (key: string, fallback: string) => string;
-  spaceAge: boolean;
+  planets: MapGenPlanetDef[];
 }) {
-  const rows = controlRows(spaceAge, 'resource');
+  const rows = controlRows('resource', planets);
   const ui = cs.mapGenUi;
 
   return (
@@ -1605,29 +1762,26 @@ function ResourcesTab({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ planetId, control }) => {
+          {rows.map(({ planetId, planetIds, control }) => {
             const ctrl = getControl(ui, planetId, control.id);
-            const name = label(controlLabelKey(control.id), control.id);
+            const name = control.label || control.id;
             return (
               <tr key={`${planetId}-${control.id}`}>
                 <td className="create-save__td-resource">
-                  <label className="create-save__resource-name">
-                    <input
-                      type="checkbox"
-                      checked={ctrl.enabled}
-                      onChange={(e) =>
-                        cs.setMapGenUi((p) =>
-                          updateControl(p, planetId, control.id, {
-                            enabled: e.target.checked,
-                          }),
-                        )
-                      }
-                    />
-                    <ResourceLabel controlId={control.id} name={name} />
-                  </label>
+                  <AutoplaceControlCell
+                    control={control}
+                    checked={ctrl.enabled}
+                    onToggle={(enabled) =>
+                      cs.setMapGenUi((p) =>
+                        updateControl(p, planetId, control.id, { enabled }),
+                      )
+                    }
+                  >
+                    <ResourceLabel iconUrl={control.iconUrl} name={name} />
+                  </AutoplaceControlCell>
                 </td>
                 <td className="create-save__td-planet">
-                  <PlanetBadge planetId={planetId} label={label} />
+                  <PlanetBadges planetIds={planetIds} planets={planets} />
                 </td>
                 <td className="create-save__td-slider">
                   <GenSlider
@@ -1693,18 +1847,18 @@ function ResourcesTab({
 
 function AutoplaceTable({
   rows,
+  planets,
   ui,
   cs,
   t,
-  label,
   sizeColumnLabel,
   terrainFeature = false,
 }: {
   rows: ReturnType<typeof controlRows>;
+  planets: MapGenPlanetDef[];
   ui: MapGenUiState;
   cs: CreateSaveApi;
   t: (key: string) => string;
-  label: (key: string, fallback: string) => string;
   sizeColumnLabel: string;
   terrainFeature?: boolean;
 }) {
@@ -1723,29 +1877,26 @@ function AutoplaceTable({
           </tr>
         </thead>
         <tbody>
-          {rows.map(({ planetId, control }) => {
+          {rows.map(({ planetId, planetIds, control }) => {
             const ctrl = getControl(ui, planetId, control.id);
-            const name = label(controlLabelKey(control.id), control.id);
+            const name = control.label || control.id;
             return (
               <tr key={`${planetId}-${control.id}`}>
                 <td className="create-save__td-resource">
-                  <label className="create-save__resource-name">
-                    <input
-                      type="checkbox"
-                      checked={ctrl.enabled}
-                      onChange={(e) =>
-                        cs.setMapGenUi((p) =>
-                          updateControl(p, planetId, control.id, {
-                            enabled: e.target.checked,
-                          }),
-                        )
-                      }
-                    />
+                  <AutoplaceControlCell
+                    control={control}
+                    checked={ctrl.enabled}
+                    onToggle={(enabled) =>
+                      cs.setMapGenUi((p) =>
+                        updateControl(p, planetId, control.id, { enabled }),
+                      )
+                    }
+                  >
                     <span>{name}</span>
-                  </label>
+                  </AutoplaceControlCell>
                 </td>
                 <td className="create-save__td-planet">
-                  <PlanetBadge planetId={planetId} label={label} />
+                  <PlanetBadges planetIds={planetIds} planets={planets} />
                 </td>
                 <td className="create-save__td-slider">
                   <GenSlider
@@ -1794,10 +1945,12 @@ function NauvisPropertyTable({
   cs,
   t,
   ui,
+  planets,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
   ui: MapGenUiState;
+  planets: MapGenPlanetDef[];
 }) {
   const rows = [
     {
@@ -1840,7 +1993,10 @@ function NauvisPropertyTable({
                 <span>{row.name}</span>
               </td>
               <td className="create-save__td-planet">
-                <PlanetBadge planetId="nauvis" label={(k, fb) => t(k) || fb} />
+                <PlanetBadge
+                  planetId="nauvis"
+                  planetDef={planets.find((p) => p.id === 'nauvis')}
+                />
               </td>
               <td className="create-save__td-slider">
                 <GenSlider
@@ -1873,18 +2029,18 @@ function NauvisPropertyTable({
 function TerrainTab({
   cs,
   t,
-  label,
-  spaceAge,
+  planets,
+  locked,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
-  label: (key: string, fallback: string) => string;
-  spaceAge: boolean;
+  planets: MapGenPlanetDef[];
+  locked: boolean;
 }) {
   const ui = cs.mapGenUi;
   const mapTypeLabelId = useId();
-  const featureRows = controlRows(spaceAge, ['terrain', 'special']);
-  const cliffRows = controlRows(spaceAge, 'cliff');
+  const featureRows = controlRows(['terrain', 'special'], planets);
+  const cliffRows = controlRows('cliff', planets);
 
   const setMapType = (mapType: MapGenMapType) => {
     cs.setMapGenUi((p) => applyMapTypeToUi(p, mapType));
@@ -1898,6 +2054,7 @@ function TerrainTab({
           <MapGenAnimatedPicker
             labelledBy={mapTypeLabelId}
             value={ui.mapType}
+            disabled={locked}
             options={MAP_GEN_MAP_TYPES.map((id) => ({
               value: id,
               label: t(`map_gen_map_type_${id}`),
@@ -1911,10 +2068,10 @@ function TerrainTab({
         <section className="create-save__gen-section create-save__gen-section--divider">
           <AutoplaceTable
             rows={featureRows}
+            planets={planets}
             ui={ui}
             cs={cs}
             t={t}
-            label={label}
             sizeColumnLabel={t('map_gen_size')}
             terrainFeature
           />
@@ -1925,10 +2082,10 @@ function TerrainTab({
         <section className="create-save__gen-section create-save__gen-section--divider">
           <AutoplaceTable
             rows={cliffRows}
+            planets={planets}
             ui={ui}
             cs={cs}
             t={t}
-            label={label}
             sizeColumnLabel={t('map_gen_col_continuity')}
             terrainFeature={false}
           />
@@ -1936,7 +2093,7 @@ function TerrainTab({
       )}
 
       <section className="create-save__gen-section create-save__gen-section--divider">
-        <NauvisPropertyTable cs={cs} t={t} ui={ui} />
+        <NauvisPropertyTable cs={cs} t={t} ui={ui} planets={planets} />
       </section>
     </div>
   );
@@ -1945,16 +2102,14 @@ function TerrainTab({
 function EnemyTab({
   cs,
   t,
-  label,
-  spaceAge,
+  planets,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
-  label: (key: string, fallback: string) => string;
-  spaceAge: boolean;
+  planets: MapGenPlanetDef[];
 }) {
   const ui = cs.mapGenUi;
-  const enemyRows = controlRows(spaceAge, 'enemy');
+  const enemyRows = controlRows('enemy', planets);
 
   return (
     <div className="create-save__gen-sections">
@@ -1973,29 +2128,28 @@ function EnemyTab({
                 </tr>
               </thead>
               <tbody>
-                {enemyRows.map(({ planetId, control }) => {
+                {enemyRows.map(({ planetId, planetIds, control }) => {
                   const ctrl = getControl(ui, planetId, control.id);
-                  const name = label(controlLabelKey(control.id), control.id);
+                  const name = control.label || control.id;
                   return (
                     <tr key={`${planetId}-${control.id}`}>
                       <td className="create-save__td-resource">
-                        <label className="create-save__resource-name">
-                          <input
-                            type="checkbox"
-                            checked={ctrl.enabled}
-                            onChange={(e) =>
-                              cs.setMapGenUi((p) =>
-                                updateControl(p, planetId, control.id, {
-                                  enabled: e.target.checked,
-                                }),
-                              )
-                            }
-                          />
+                        <AutoplaceControlCell
+                          control={control}
+                          checked={ctrl.enabled}
+                          onToggle={(enabled) =>
+                            cs.setMapGenUi((p) =>
+                              updateControl(p, planetId, control.id, {
+                                enabled,
+                              }),
+                            )
+                          }
+                        >
                           <span>{name}</span>
-                        </label>
+                        </AutoplaceControlCell>
                       </td>
                       <td className="create-save__td-planet">
-                        <PlanetBadge planetId={planetId} label={label} />
+                        <PlanetBadges planetIds={planetIds} planets={planets} />
                       </td>
                       <td className="create-save__td-slider">
                         <GenSlider

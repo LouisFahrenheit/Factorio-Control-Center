@@ -72,18 +72,268 @@ describe('MapGenOpsService', () => {
   });
 
   describe('getSchema', () => {
-    it('returns error when no instance is selected', () => {
+    it('returns error when no instance is selected', async () => {
       (mockInstances.getSelected as jest.Mock).mockReturnValue(null);
-      const res = service.getSchema();
+      const res = await service.getSchema();
       expect(res).toEqual({ ok: false, error: 'instance_not_found' });
     });
 
-    it('returns schema for selected instance', () => {
-      const res = service.getSchema();
+    it('returns no_factorio_exe when Factorio binary is missing', async () => {
+      fs.rmSync(factorioExePath, { force: true });
+      const res = await service.getSchema();
+      expect(res).toEqual({ ok: false, error: 'no_factorio_exe' });
+    });
+
+    it('returns map_gen_schema_failed when --dump-data fails to produce schema', async () => {
+      const res = await service.getSchema();
+      expect(res).toEqual({ ok: false, error: 'map_gen_schema_failed' });
+    });
+
+    it('discovers modded planets, controls, locales, and icons via --dump-data and keeps modded controls in preview', async () => {
+      const modsDir = path.join(serverDir, 'mods');
+      const modFolder = path.join(modsDir, 'maraxsis_1.0.0');
+      fs.mkdirSync(path.join(modFolder, 'locale', 'ru'), { recursive: true });
+      fs.mkdirSync(path.join(modFolder, 'graphics', 'icons'), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(modsDir, 'mod-list.json'),
+        JSON.stringify({
+          mods: [
+            { name: 'base', enabled: true },
+            { name: 'maraxsis', enabled: true },
+          ],
+        }),
+      );
+      fs.writeFileSync(
+        path.join(modFolder, 'locale', 'ru', 'locale.cfg'),
+        [
+          '[space-location-name]',
+          'maraxsis=Мараксис',
+          '[entity-name]',
+          'maraxsis-coral=Коралл',
+          '[autoplace-control-names]',
+          'maraxsis-coral=[entity=maraxsis-coral] __ENTITY__maraxsis-coral__',
+          'maraxsis-trench=Марианская впадина',
+          'spaceship-scrap=[entity=spaceship-scrap-pile] Обломки корабля',
+          '[map-gen-preset-name]',
+          'maraxsis-ocean=Океан Мараксис',
+        ].join('\n'),
+      );
+      const planetPng = Buffer.from('planet-png-bytes');
+      const coralPng = Buffer.from('coral-png-bytes');
+      const scrapPng = Buffer.from('scrap-png-bytes');
+      fs.writeFileSync(
+        path.join(modFolder, 'graphics', 'icons', 'maraxsis.png'),
+        planetPng,
+      );
+      fs.writeFileSync(
+        path.join(modFolder, 'graphics', 'icons', 'coral.png'),
+        coralPng,
+      );
+      fs.writeFileSync(
+        path.join(modFolder, 'graphics', 'icons', 'scrap.png'),
+        scrapPng,
+      );
+
+      mockExecFactorio.mockImplementation(
+        (_exe: string, args: string[]): Promise<void> => {
+          const cfgIdx = args.indexOf('--config');
+          if (args.includes('--dump-data') && cfgIdx >= 0) {
+            const cfgText = fs.readFileSync(args[cfgIdx + 1], 'utf-8');
+            const m = /write-data=(.+)/.exec(cfgText);
+            const writeDir = m ? m[1].trim() : serverDir;
+            const outDir = path.join(writeDir, 'script-output');
+            fs.mkdirSync(outDir, { recursive: true });
+            fs.writeFileSync(
+              path.join(outDir, 'data-raw-dump.json'),
+              JSON.stringify({
+                'autoplace-control': {
+                  'iron-ore': {
+                    name: 'iron-ore',
+                    category: 'resource',
+                    richness: true,
+                  },
+                  'maraxsis-coral': {
+                    name: 'maraxsis-coral',
+                    category: 'resource',
+                    richness: true,
+                    order: 'a',
+                  },
+                  'maraxsis-trench': {
+                    name: 'maraxsis-trench',
+                    category: 'terrain',
+                    richness: false,
+                    can_be_disabled: false,
+                    order: 'b',
+                  },
+                  'spaceship-scrap': {
+                    name: 'spaceship-scrap',
+                    category: 'resource',
+                    richness: true,
+                    order: 'c',
+                  },
+                },
+                'simple-entity': {
+                  'spaceship-scrap-pile': {
+                    name: 'spaceship-scrap-pile',
+                    icon: '__maraxsis__/graphics/icons/scrap.png',
+                  },
+                },
+                resource: {
+                  'maraxsis-coral-ore': {
+                    name: 'maraxsis-coral-ore',
+                    icon: '__maraxsis__/graphics/icons/coral.png',
+                    autoplace: { control: 'maraxsis-coral' },
+                  },
+                },
+                'map-gen-presets': {
+                  default: {
+                    type: 'map-gen-presets',
+                    name: 'default',
+                    default: { default: true, order: 'a' },
+                    'maraxsis-ocean': {
+                      order: 'b',
+                      basic_settings: {
+                        water: 'very-high',
+                        autoplace_controls: {
+                          'maraxsis-coral': { richness: 'very-good' },
+                        },
+                      },
+                      advanced_settings: {
+                        difficulty_settings: { technology_price_multiplier: 2 },
+                      },
+                    },
+                  },
+                },
+                planet: {
+                  nauvis: {
+                    name: 'nauvis',
+                    map_gen_settings: {
+                      autoplace_controls: { 'iron-ore': {} },
+                    },
+                  },
+                  maraxsis: {
+                    name: 'maraxsis',
+                    order: 'd[maraxsis]',
+                    icon: '__maraxsis__/graphics/icons/maraxsis.png',
+                    map_gen_settings: {
+                      autoplace_controls: {
+                        'maraxsis-coral': {},
+                        'maraxsis-trench': {},
+                        'spaceship-scrap': {},
+                      },
+                    },
+                  },
+                  hidden_surface: {
+                    name: 'hidden_surface',
+                    hidden: true,
+                    map_gen_settings: { autoplace_controls: {} },
+                  },
+                },
+              }),
+            );
+            return Promise.resolve();
+          }
+          const previewIdx = args.indexOf('--generate-map-preview');
+          if (previewIdx >= 0) {
+            const genIdx = args.indexOf('--map-gen-settings');
+            const genJson = JSON.parse(
+              fs.readFileSync(args[genIdx + 1], 'utf-8'),
+            ) as { autoplace_controls?: Record<string, unknown> };
+            expect(genJson.autoplace_controls).toHaveProperty('maraxsis-coral');
+            expect(args).toContain('maraxsis');
+            fs.writeFileSync(args[previewIdx + 1], Buffer.from('preview-png'));
+          }
+          return Promise.resolve();
+        },
+      );
+
+      const res = await service.getSchema('ru');
       expect(res.ok).toBe(true);
-      expect(res).toHaveProperty('planets');
-      expect(res).toHaveProperty('slider_steps');
-      expect(res).toHaveProperty('space_age');
+      const planets = res.planets as Array<{
+        id: string;
+        label?: string;
+        iconUrl?: string;
+        controls: Array<{
+          id: string;
+          label?: string;
+          iconUrl?: string;
+          canBeDisabled?: boolean;
+        }>;
+      }>;
+      expect(planets.map((p) => p.id)).toEqual(['nauvis', 'maraxsis']);
+      const maraxsis = planets[1];
+      expect(maraxsis.label).toBe('Мараксис');
+      expect(maraxsis.iconUrl).toContain('kind=planet&id=maraxsis');
+      expect(maraxsis.controls).toEqual([
+        expect.objectContaining({
+          id: 'maraxsis-coral',
+          label: 'Коралл',
+          richness: true,
+          category: 'resource',
+        }),
+        expect.objectContaining({
+          id: 'maraxsis-trench',
+          label: 'Марианская впадина',
+          richness: false,
+          category: 'terrain',
+          canBeDisabled: false,
+        }),
+        expect.objectContaining({
+          id: 'spaceship-scrap',
+          label: 'Обломки корабля',
+          richness: true,
+          category: 'resource',
+        }),
+      ]);
+
+      const presets = res.presets as Array<{
+        id: string;
+        label?: string;
+        basic_settings?: Record<string, unknown>;
+        advanced_settings?: Record<string, unknown>;
+      }>;
+      expect(presets).toEqual([
+        expect.objectContaining({ id: 'default' }),
+        expect.objectContaining({
+          id: 'maraxsis-ocean',
+          label: 'Океан Мараксис',
+          basic_settings: {
+            water: 'very-high',
+            autoplace_controls: {
+              'maraxsis-coral': { richness: 'very-good' },
+            },
+          },
+          advanced_settings: {
+            difficulty_settings: { technology_price_multiplier: 2 },
+          },
+        }),
+      ]);
+
+      expect(await service.getIcon('planet', 'maraxsis')).toEqual(planetPng);
+      expect(await service.getIcon('control', 'maraxsis-coral')).toEqual(
+        coralPng,
+      );
+      expect(await service.getIcon('control', 'spaceship-scrap')).toEqual(
+        scrapPng,
+      );
+
+      const prev = await service.generatePreview(
+        {
+          autoplace_controls: {
+            'maraxsis-coral': {
+              frequency: 2,
+              size: 1,
+              richness: 2,
+            },
+          },
+        },
+        42,
+        undefined,
+        'maraxsis',
+      );
+      expect(prev.ok).toBe(true);
     });
   });
 

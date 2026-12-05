@@ -17,8 +17,16 @@ import {
   defaultMapGenSettings,
   mapGenPresetBundle,
 } from './map-gen-presets';
-import { mapGenSchema } from './map-gen-catalog';
+import {
+  getCachedModMapGenDump,
+  getModMapGenDump,
+  modsStateFingerprint,
+  readEnabledThirdPartyMods,
+  readFactorioVirtualAssetPng,
+  resolveDynamicSchemaForServer,
+} from './map-gen-mod-dump';
 import { hasSpaceAge, isErrorResult, selectedInstance } from '../ops-utils';
+import { PathManager } from '../path-manager';
 import { prepareMapGenSettings, prepareMapSettings } from './map-gen-defaults';
 import { execFactorio } from '../factorio-exec';
 import { safeStr } from '../../common/trim.util';
@@ -151,6 +159,7 @@ export class MapGenOpsService {
       .update(
         JSON.stringify({
           serverPath,
+          modsFp: modsStateFingerprint(serverPath),
           gen,
           seed: seed ?? null,
           planet,
@@ -181,10 +190,65 @@ export class MapGenOpsService {
     this.previewCache.set(key, { png, at: Date.now() });
   }
 
-  getSchema(): OpResult {
+  async getSchema(uiLang?: string): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
-    return { ok: true, ...mapGenSchema(hasSpaceAge(sel.item.serverPath)) };
+    const exe = sel.pm.findFactorioExe();
+    if (!exe) return { ok: false, error: 'no_factorio_exe' };
+    const serverPath = sel.item.serverPath;
+    const dynamic = await resolveDynamicSchemaForServer({
+      exe,
+      serverPath,
+      instanceId: sel.item.id,
+      uiLang,
+    });
+    if (!dynamic) {
+      return { ok: false, error: 'map_gen_schema_failed' };
+    }
+    return {
+      ok: true,
+      space_age: hasSpaceAge(serverPath),
+      slider_steps: 10,
+      planets: dynamic.planets,
+      presets: dynamic.presets,
+    };
+  }
+
+  async resolveAllowedControlIds(
+    serverPath: string,
+    exe: string | null,
+  ): Promise<ReadonlySet<string> | undefined | null> {
+    const cached = getCachedModMapGenDump(exe, serverPath);
+    if (cached && cached.controls.size > 0) {
+      return new Set(cached.controls.keys());
+    }
+    if (!readEnabledThirdPartyMods(serverPath).length) return undefined;
+    const dump = await getModMapGenDump(exe, serverPath);
+    if (!dump || dump.controls.size === 0) return null;
+    return new Set(dump.controls.keys());
+  }
+
+  async getIcon(
+    kind: string,
+    id: string,
+    instanceId?: string,
+  ): Promise<Buffer | null> {
+    const cleanId = String(id || '').trim();
+    if (!cleanId || (kind !== 'planet' && kind !== 'control')) return null;
+    const instId = String(instanceId || '').trim();
+    const item = instId
+      ? this.instances.getById(instId)
+      : this.instances.getSelected();
+    if (!item?.serverPath) return null;
+    const pm = new PathManager(item.serverPath);
+    const dump = await getModMapGenDump(pm.findFactorioExe(), item.serverPath);
+    if (!dump) return null;
+    const virtualPath =
+      kind === 'planet'
+        ? dump.planetIcons.get(cleanId)
+        : dump.controlIcons.get(cleanId);
+    if (!virtualPath) return null;
+    return readFactorioVirtualAssetPng(item.serverPath, virtualPath);
   }
 
   parseExchangeString(raw: string): OpResult {
@@ -231,7 +295,15 @@ export class MapGenOpsService {
     if (!exe) return { ok: false, error: 'no_factorio_exe' };
 
     const serverPath = sel.item.serverPath;
-    const gen = prepareMapGenSettings(serverPath, { ...mapGenSettings });
+    const allowedControls = await this.resolveAllowedControlIds(
+      serverPath,
+      exe,
+    );
+    const gen = prepareMapGenSettings(
+      serverPath,
+      { ...mapGenSettings },
+      allowedControls,
+    );
     if (seed != null && Number.isFinite(seed)) gen.seed = Math.floor(seed);
 
     const useMapSettings =

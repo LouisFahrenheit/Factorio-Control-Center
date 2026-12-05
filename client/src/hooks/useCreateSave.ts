@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { fetchMapGenSchema, mapGenSchemaQueryKey } from '../lib/spaceAgeQuery';
 import {
-  fetchMapGenSchema,
-  mapGenSchemaQueryKey,
-} from '../lib/spaceAgeQuery';
-import {
-  applyPresetToUi,
+  applySchemaPresetToUi,
   buildMapGenSettingsFromUi,
   buildMapSettingsFromUi,
   defaultMapGenUiState,
@@ -44,8 +41,8 @@ import { readFileAsText } from '../lib/modpackUtils';
 import { pushSeedHistory, readSeedHistory } from '../lib/mapGen/seedHistory';
 import { randomMapSeed } from '../lib/mapGen/sliderScale';
 import { localizeCreateSaveError, saveDisplayLabel } from '../lib/saveUtils';
+import type { MapGenPlanetDef } from '../lib/mapGen/catalog';
 import type { MapGenUiState } from '../lib/mapGen/types';
-import { MAP_GEN_PRESET_IDS } from '../lib/mapGen/types';
 
 const PREVIEW_DEBOUNCE_MS = 400;
 
@@ -57,9 +54,11 @@ export type MapPresetImportCandidate = {
 };
 
 async function fetchMapPresetsFromApi(): Promise<MapGenUserPreset[]> {
-  const r = await api<{ ok?: boolean; presets?: MapGenUserPresetApiRecord[]; error?: string }>(
-    '/api/map-presets',
-  );
+  const r = await api<{
+    ok?: boolean;
+    presets?: MapGenUserPresetApiRecord[];
+    error?: string;
+  }>('/api/map-presets');
   if (r?.ok === false) throw new Error(String(r.error || 'list_failed'));
   const rows = Array.isArray(r.presets) ? r.presets : [];
   return rows.map(mapPresetRecordFromApi);
@@ -67,10 +66,10 @@ async function fetchMapPresetsFromApi(): Promise<MapGenUserPreset[]> {
 
 function previewPayloadKey(
   mapGenUi: MapGenUiState,
-  spaceAge: boolean,
   previewSize: number,
+  schemaPlanets?: MapGenPlanetDef[],
 ): string {
-  const map_gen_settings = buildMapGenSettingsFromUi(mapGenUi, spaceAge);
+  const map_gen_settings = buildMapGenSettingsFromUi(mapGenUi, schemaPlanets);
   const seedRaw = String(mapGenUi.seed || '').trim();
   const seed = seedRaw ? Number.parseInt(seedRaw, 10) : undefined;
   return JSON.stringify({
@@ -83,10 +82,10 @@ function previewPayloadKey(
 
 function buildPreviewRequestBody(
   mapGenUi: MapGenUiState,
-  spaceAge: boolean,
   previewSize: number,
+  schemaPlanets?: MapGenPlanetDef[],
 ): Record<string, unknown> {
-  const map_gen_settings = buildMapGenSettingsFromUi(mapGenUi, spaceAge);
+  const map_gen_settings = buildMapGenSettingsFromUi(mapGenUi, schemaPlanets);
   const seedRaw = String(mapGenUi.seed || '').trim();
   const seed = seedRaw ? Number.parseInt(seedRaw, 10) : undefined;
   const body: Record<string, unknown> = {
@@ -109,7 +108,9 @@ export function useCreateSave(
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [exchangeString, setExchangeString] = useState('');
-  const [mapGenUi, setMapGenUi] = useState<MapGenUiState>(() => defaultMapGenUiState(false));
+  const [mapGenUi, setMapGenUi] = useState<MapGenUiState>(() =>
+    defaultMapGenUiState(),
+  );
   const [previewUrl, setPreviewUrl] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewRefining, setPreviewRefining] = useState(false);
@@ -118,35 +119,50 @@ export function useCreateSave(
     useState<MapPreviewDownloadSize>(MAP_PREVIEW_DOWNLOAD_DEFAULT);
   const [downloadPreviewLoading, setDownloadPreviewLoading] = useState(false);
   const [downloadPreviewError, setDownloadPreviewError] = useState('');
-  const [downloadAnnotatedLoading, setDownloadAnnotatedLoading] = useState(false);
+  const [downloadAnnotatedLoading, setDownloadAnnotatedLoading] =
+    useState(false);
   const [downloadAnnotatedError, setDownloadAnnotatedError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [saveNameDialogOpen, setSaveNameDialogOpen] = useState(false);
   const [saveFileName, setSaveFileName] = useState('');
   const [saveNameError, setSaveNameError] = useState('');
-  const [exchangeDialog, setExchangeDialog] = useState<'import' | 'export' | null>(null);
+  const [exchangeDialog, setExchangeDialog] = useState<
+    'import' | 'export' | null
+  >(null);
   const [exchangeDialogBusy, setExchangeDialogBusy] = useState(false);
   const [exchangeDialogError, setExchangeDialogError] = useState('');
   const [initialPreviewReady, setInitialPreviewReady] = useState(false);
-  const [seedHistory, setSeedHistory] = useState<string[]>(() => readSeedHistory());
+  const [schemaSettled, setSchemaSettled] = useState(false);
+  const [schemaError, setSchemaError] = useState('');
+  const [seedHistory, setSeedHistory] = useState<string[]>(() =>
+    readSeedHistory(),
+  );
   const [userPresets, setUserPresets] = useState<MapGenUserPreset[]>([]);
   const [userPresetsLoading, setUserPresetsLoading] = useState(false);
-  const [selectedPresetValue, setSelectedPresetValue] = useState<string>('default');
+  const [selectedPresetValue, setSelectedPresetValue] =
+    useState<string>('default');
   const [savePresetDialogOpen, setSavePresetDialogOpen] = useState(false);
   const [savePresetName, setSavePresetName] = useState('');
   const [savePresetError, setSavePresetError] = useState('');
   const [presetImportOpen, setPresetImportOpen] = useState(false);
-  const [presetImportCandidates, setPresetImportCandidates] = useState<MapPresetImportCandidate[]>([]);
-  const [presetImportSelected, setPresetImportSelected] = useState<string[]>([]);
+  const [presetImportCandidates, setPresetImportCandidates] = useState<
+    MapPresetImportCandidate[]
+  >([]);
+  const [presetImportSelected, setPresetImportSelected] = useState<string[]>(
+    [],
+  );
   const [presetImportError, setPresetImportError] = useState('');
   const [presetImportBusy, setPresetImportBusy] = useState(false);
   const [presetExportOpen, setPresetExportOpen] = useState(false);
-  const [presetExportSelected, setPresetExportSelected] = useState<string[]>([]);
+  const [presetExportSelected, setPresetExportSelected] = useState<string[]>(
+    [],
+  );
   const [presetExportError, setPresetExportError] = useState('');
   const previewTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewAbort = useRef<AbortController | null>(null);
   const previewSeq = useRef(0);
+  const openSeqRef = useRef(0);
   const lastPreviewKey = useRef('');
 
   const schemaQuery = useQuery({
@@ -157,57 +173,91 @@ export function useCreateSave(
   });
 
   const spaceAge = !!schemaQuery.data?.space_age;
+  const schemaPlanets = schemaQuery.data?.planets;
+  const planetsList = useMemo(() => schemaPlanets ?? [], [schemaPlanets]);
+  const schemaPresets = useMemo(
+    () => schemaQuery.data?.presets ?? [],
+    [schemaQuery.data?.presets],
+  );
 
   useEffect(() => {
     if (!open) return;
     setMapGenUi((prev) => {
-      const fresh = defaultMapGenUiState(spaceAge);
-      return { ...prev, planets: fresh.planets };
+      const fresh = defaultMapGenUiState(schemaPlanets);
+      const mergedPlanets: MapGenUiState['planets'] = {};
+      for (const [pid, freshCtrls] of Object.entries(fresh.planets)) {
+        mergedPlanets[pid] = { ...freshCtrls, ...(prev.planets[pid] || {}) };
+      }
+      const validPreview =
+        !schemaPlanets?.length ||
+        schemaPlanets.some((p) => p.previewId === prev.previewPlanet);
+      return {
+        ...prev,
+        planets: mergedPlanets,
+        previewPlanet: validPreview ? prev.previewPlanet : 'nauvis',
+      };
     });
-  }, [open, spaceAge]);
+  }, [open, schemaPlanets]);
 
-  const openDialog = useCallback(async () => {
+  const openDialog = useCallback(() => {
     if (serverBusy) {
       setSavesMsg(t('server_running_mutate_blocked'), true);
       return;
     }
+    const seq = ++openSeqRef.current;
     setExchangeString('');
     setPreviewUrl('');
     setPreviewLoading(true);
     setPreviewError('');
     setInitialPreviewReady(false);
+    setSchemaError('');
     setError('');
     lastPreviewKey.current = '';
+    setMapGenUi({
+      ...defaultMapGenUiState(),
+      seed: randomMapSeed(),
+    });
+    setSelectedPresetValue('default');
+    setSeedHistory(readSeedHistory());
+    setSchemaSettled(!instanceId);
+    setOpen(true);
 
-    let sa = false;
     if (instanceId) {
-      try {
-        const data = await qc.fetchQuery({
+      void qc
+        .fetchQuery({
           queryKey: mapGenSchemaQueryKey(instanceId),
           queryFn: fetchMapGenSchema,
           staleTime: 0,
+        })
+        .catch((e) => {
+          if (openSeqRef.current === seq) {
+            setSchemaError(e instanceof Error ? e.message : String(e));
+            setPreviewLoading(false);
+          }
+        })
+        .finally(() => {
+          if (openSeqRef.current === seq) setSchemaSettled(true);
         });
-        sa = !!data?.space_age;
-      } catch {
-        sa = false;
-      }
     }
-    setMapGenUi({ ...defaultMapGenUiState(sa), seed: randomMapSeed() });
-    setSelectedPresetValue('default');
-    setSeedHistory(readSeedHistory());
+
     setUserPresetsLoading(true);
-    try {
-      setUserPresets(await fetchMapPresetsFromApi());
-    } catch {
-      setUserPresets([]);
-    } finally {
-      setUserPresetsLoading(false);
-    }
-    setOpen(true);
+    void fetchMapPresetsFromApi()
+      .then((rows) => {
+        if (openSeqRef.current === seq) setUserPresets(rows);
+      })
+      .catch(() => {
+        if (openSeqRef.current === seq) setUserPresets([]);
+      })
+      .finally(() => {
+        if (openSeqRef.current === seq) setUserPresetsLoading(false);
+      });
   }, [instanceId, qc, serverBusy, setSavesMsg, t]);
 
   const closeDialog = useCallback(() => {
     if (submitting) return;
+    openSeqRef.current += 1;
+    setSchemaSettled(false);
+    setSchemaError('');
     setOpen(false);
     setSaveNameDialogOpen(false);
     setSaveFileName('');
@@ -264,13 +314,19 @@ export function useCreateSave(
   }, [open, mapGenUi.seed]);
 
   const resetMapGenSettings = useCallback(() => {
+    const defPreset = schemaPresets.find((p) => p.id === 'default');
     setMapGenUi((prev) => {
-      const next = applyPresetToUi(prev, 'default');
+      if (defPreset) {
+        return applySchemaPresetToUi(prev, defPreset, schemaPlanets);
+      }
+      const next = defaultMapGenUiState(schemaPlanets);
+      next.seed = prev.seed;
+      next.previewPlanet = prev.previewPlanet;
       return next;
     });
     setSelectedPresetValue('default');
     lastPreviewKey.current = '';
-  }, []);
+  }, [schemaPresets, schemaPlanets]);
 
   const setPreset = useCallback(
     (value: string) => {
@@ -278,20 +334,35 @@ export function useCreateSave(
       if (userPresetId) {
         const preset = userPresets.find((p) => p.id === userPresetId);
         if (!preset) return;
-        setMapGenUi((prev) => ({
-          ...preset.state,
-          seed: prev.seed,
-          previewPlanet: prev.previewPlanet,
-        }));
+        setMapGenUi((prev) => {
+          const base = defaultMapGenUiState(schemaPlanets);
+          const mergedPlanets: MapGenUiState['planets'] = {};
+          for (const [pid, freshCtrls] of Object.entries(base.planets)) {
+            mergedPlanets[pid] = {
+              ...freshCtrls,
+              ...(preset.state.planets?.[pid] || {}),
+            };
+          }
+          return {
+            ...preset.state,
+            planets: mergedPlanets,
+            seed: prev.seed,
+            previewPlanet: prev.previewPlanet,
+          };
+        });
         setSelectedPresetValue(value);
         lastPreviewKey.current = '';
         return;
       }
-      setMapGenUi((prev) => applyPresetToUi(prev, value as (typeof MAP_GEN_PRESET_IDS)[number]));
+      const gamePreset = schemaPresets.find((p) => p.id === value);
+      if (!gamePreset) return;
+      setMapGenUi((prev) =>
+        applySchemaPresetToUi(prev, gamePreset, schemaPlanets),
+      );
       setSelectedPresetValue(value);
       lastPreviewKey.current = '';
     },
-    [userPresets],
+    [userPresets, schemaPresets, schemaPlanets],
   );
 
   const openSavePresetDialog = useCallback(() => {
@@ -313,16 +384,17 @@ export function useCreateSave(
       return;
     }
     try {
-      const r = await api<{ ok?: boolean; preset?: MapGenUserPresetApiRecord; error?: string }>(
-        '/api/map-presets',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            name: trimmed,
-            state: mapGenUiStateWithoutSeed(mapGenUi),
-          }),
-        },
-      );
+      const r = await api<{
+        ok?: boolean;
+        preset?: MapGenUserPresetApiRecord;
+        error?: string;
+      }>('/api/map-presets', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: trimmed,
+          state: mapGenUiStateWithoutSeed(mapGenUi),
+        }),
+      });
       if (r?.ok === false) throw new Error(String(r.error || 'save_failed'));
       const created = r.preset ? mapPresetRecordFromApi(r.preset) : null;
       const next = await fetchMapPresetsFromApi();
@@ -333,7 +405,9 @@ export function useCreateSave(
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       setSavePresetError(
-        msg === 'invalid_name' ? t('map_gen_user_preset_name_required') : localizeCreateSaveError(msg, t),
+        msg === 'invalid_name'
+          ? t('map_gen_user_preset_name_required')
+          : localizeCreateSaveError(msg, t),
       );
     }
   }, [savePresetName, mapGenUi, closeSavePresetDialog, setSavesMsg, t]);
@@ -345,7 +419,8 @@ export function useCreateSave(
           `/api/map-presets/${encodeURIComponent(id)}`,
           { method: 'DELETE' },
         );
-        if (r?.ok === false) throw new Error(String(r.error || 'delete_failed'));
+        if (r?.ok === false)
+          throw new Error(String(r.error || 'delete_failed'));
         const next = await fetchMapPresetsFromApi();
         setUserPresets(next);
         if (selectedPresetValue === userPresetPickerValue(id)) {
@@ -353,7 +428,13 @@ export function useCreateSave(
         }
         setSavesMsg(t('map_gen_user_preset_deleted'), false);
       } catch (e) {
-        setSavesMsg(localizeCreateSaveError(e instanceof Error ? e.message : String(e), t), true);
+        setSavesMsg(
+          localizeCreateSaveError(
+            e instanceof Error ? e.message : String(e),
+            t,
+          ),
+          true,
+        );
       }
     },
     [selectedPresetValue, setSavesMsg, t],
@@ -378,15 +459,20 @@ export function useCreateSave(
     setPresetExportError('');
   }, []);
 
-  const togglePresetExportSelection = useCallback((id: string, checked: boolean) => {
-    setPresetExportSelected((current) => {
-      if (checked) return current.includes(id) ? current : [...current, id];
-      return current.filter((value) => value !== id);
-    });
-  }, []);
+  const togglePresetExportSelection = useCallback(
+    (id: string, checked: boolean) => {
+      setPresetExportSelected((current) => {
+        if (checked) return current.includes(id) ? current : [...current, id];
+        return current.filter((value) => value !== id);
+      });
+    },
+    [],
+  );
 
   const confirmPresetExport = useCallback(() => {
-    const selected = userPresets.filter((p) => presetExportSelected.includes(p.id));
+    const selected = userPresets.filter((p) =>
+      presetExportSelected.includes(p.id),
+    );
     if (!selected.length) {
       setPresetExportError(t('map_gen_preset_pick_none'));
       return;
@@ -402,7 +488,13 @@ export function useCreateSave(
     downloadFccFile(envelope);
     closePresetExportDialog();
     setSavesMsg(t('map_gen_preset_exported_count', selected.length), false);
-  }, [closePresetExportDialog, presetExportSelected, setSavesMsg, t, userPresets]);
+  }, [
+    closePresetExportDialog,
+    presetExportSelected,
+    setSavesMsg,
+    t,
+    userPresets,
+  ]);
 
   const closePresetImportDialog = useCallback(() => {
     if (presetImportBusy) return;
@@ -412,12 +504,15 @@ export function useCreateSave(
     setPresetImportError('');
   }, [presetImportBusy]);
 
-  const togglePresetImportSelection = useCallback((key: string, checked: boolean) => {
-    setPresetImportSelected((current) => {
-      if (checked) return current.includes(key) ? current : [...current, key];
-      return current.filter((value) => value !== key);
-    });
-  }, []);
+  const togglePresetImportSelection = useCallback(
+    (key: string, checked: boolean) => {
+      setPresetImportSelected((current) => {
+        if (checked) return current.includes(key) ? current : [...current, key];
+        return current.filter((value) => value !== key);
+      });
+    },
+    [],
+  );
 
   const handlePresetImportFile = useCallback(
     async (file: File) => {
@@ -427,29 +522,39 @@ export function useCreateSave(
         const entries = unwrapMapPresetsFromFile(parsed);
         if (!entries?.length) throw new Error('invalid_format');
         const existing = existingPresetNamesLower();
-        const candidates: MapPresetImportCandidate[] = entries.map((entry, index) => {
-          const name = entry.name.trim();
-          const key = `${index}:${name.toLowerCase()}`;
-          return {
-            key,
-            name,
-            state: entry.state as Omit<MapGenUiState, 'seed'>,
-            exists: existing.has(name.toLowerCase()),
-          };
-        });
+        const candidates: MapPresetImportCandidate[] = entries.map(
+          (entry, index) => {
+            const name = entry.name.trim();
+            const key = `${index}:${name.toLowerCase()}`;
+            return {
+              key,
+              name,
+              state: entry.state as Omit<MapGenUiState, 'seed'>,
+              exists: existing.has(name.toLowerCase()),
+            };
+          },
+        );
         setPresetImportError('');
         setPresetImportCandidates(candidates);
         setPresetImportSelected(candidates.map((c) => c.key));
         setPresetImportOpen(true);
       } catch (e) {
-        setSavesMsg(localizeCreateSaveError(e instanceof Error ? e.message : String(e), t), true);
+        setSavesMsg(
+          localizeCreateSaveError(
+            e instanceof Error ? e.message : String(e),
+            t,
+          ),
+          true,
+        );
       }
     },
     [existingPresetNamesLower, setSavesMsg, t],
   );
 
   const confirmPresetImport = useCallback(async () => {
-    const selected = presetImportCandidates.filter((c) => presetImportSelected.includes(c.key));
+    const selected = presetImportCandidates.filter((c) =>
+      presetImportSelected.includes(c.key),
+    );
     if (!selected.length) {
       setPresetImportError(t('map_gen_preset_pick_none'));
       return;
@@ -479,14 +584,19 @@ export function useCreateSave(
       const skipped = Number(r.skipped_count || 0);
       closePresetImportDialog();
       if (imported > 0 && skipped > 0) {
-        setSavesMsg(t('map_gen_preset_imported_partial', imported, skipped), false);
+        setSavesMsg(
+          t('map_gen_preset_imported_partial', imported, skipped),
+          false,
+        );
       } else if (imported > 0) {
         setSavesMsg(t('map_gen_preset_imported_count', imported), false);
       } else {
         setSavesMsg(t('map_gen_preset_imported_none', skipped), false);
       }
     } catch (e) {
-      setPresetImportError(localizeCreateSaveError(e instanceof Error ? e.message : String(e), t));
+      setPresetImportError(
+        localizeCreateSaveError(e instanceof Error ? e.message : String(e), t),
+      );
     } finally {
       setPresetImportBusy(false);
     }
@@ -501,7 +611,7 @@ export function useCreateSave(
   const schedulePreview = useCallback(() => {
     if (previewTimer.current) clearTimeout(previewTimer.current);
 
-    const key = previewPayloadKey(mapGenUi, spaceAge, downloadPreviewSize);
+    const key = previewPayloadKey(mapGenUi, downloadPreviewSize, schemaPlanets);
     if (key === lastPreviewKey.current && previewUrl) {
       setPreviewLoading(false);
       return;
@@ -525,7 +635,13 @@ export function useCreateSave(
             preview_png_base64?: string;
           }>('/api/server/map-gen/preview', {
             method: 'POST',
-            body: JSON.stringify(buildPreviewRequestBody(mapGenUi, spaceAge, downloadPreviewSize)),
+            body: JSON.stringify(
+              buildPreviewRequestBody(
+                mapGenUi,
+                downloadPreviewSize,
+                schemaPlanets,
+              ),
+            ),
             signal: ac.signal,
           });
           if (ac.signal.aborted || seq !== previewSeq.current) return;
@@ -553,15 +669,15 @@ export function useCreateSave(
         }
       })();
     }, PREVIEW_DEBOUNCE_MS);
-  }, [mapGenUi, spaceAge, downloadPreviewSize, previewUrl]);
+  }, [mapGenUi, schemaPlanets, downloadPreviewSize, previewUrl]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !schemaSettled || schemaError || !planetsList.length) return;
     schedulePreview();
     return () => {
       if (previewTimer.current) clearTimeout(previewTimer.current);
     };
-  }, [open, schedulePreview]);
+  }, [open, schemaSettled, schemaError, planetsList.length, schedulePreview]);
 
   const applyExchangeImport = useCallback(async () => {
     setExchangeDialogError('');
@@ -582,7 +698,13 @@ export function useCreateSave(
         body: JSON.stringify({ map_exchange_string: raw }),
       });
       if (r?.ok === false) throw new Error(String(r.error || 'parse_failed'));
-      setMapGenUi(mapGenSettingsToUi(r.map_gen_settings || {}, r.map_settings, spaceAge));
+      setMapGenUi(
+        mapGenSettingsToUi(
+          r.map_gen_settings || {},
+          r.map_settings,
+          schemaPlanets,
+        ),
+      );
       setSelectedPresetValue('default');
       lastPreviewKey.current = '';
       setExchangeDialog(null);
@@ -592,7 +714,7 @@ export function useCreateSave(
     } finally {
       setExchangeDialogBusy(false);
     }
-  }, [exchangeString, setSavesMsg, spaceAge, t]);
+  }, [exchangeString, setSavesMsg, schemaPlanets, t]);
 
   const openExchangeImport = useCallback(() => {
     setExchangeDialogError('');
@@ -606,7 +728,10 @@ export function useCreateSave(
     setExchangeDialogBusy(true);
     setExchangeString('');
     try {
-      const map_gen_settings = buildMapGenSettingsFromUi(mapGenUi, spaceAge);
+      const map_gen_settings = buildMapGenSettingsFromUi(
+        mapGenUi,
+        schemaPlanets,
+      );
       const map_settings = mapSettingsDifferFromDefault(mapGenUi, spaceAge)
         ? buildMapSettingsFromUi(mapGenUi, spaceAge)
         : null;
@@ -631,7 +756,7 @@ export function useCreateSave(
     } finally {
       setExchangeDialogBusy(false);
     }
-  }, [mapGenUi, spaceAge]);
+  }, [mapGenUi, spaceAge, schemaPlanets]);
 
   const copyExchangeFromDialog = useCallback(async () => {
     const raw = String(exchangeString || '').trim();
@@ -660,32 +785,48 @@ export function useCreateSave(
       const body: Record<string, unknown> = {
         name: trimmed,
         mode: 'custom',
-        map_gen_settings: buildMapGenSettingsFromUi(mapGenUi, spaceAge),
+        map_gen_settings: buildMapGenSettingsFromUi(mapGenUi, schemaPlanets),
       };
       if (mapSettingsDifferFromDefault(mapGenUi, spaceAge)) {
         body.map_settings = buildMapSettingsFromUi(mapGenUi, spaceAge);
       }
       const seedRaw = String(mapGenUi.seed || '').trim();
       if (seedRaw) body.seed = Number.parseInt(seedRaw, 10);
-      const r = await api<{ ok?: boolean; error?: string }>('/api/server/create-save', {
-        method: 'POST',
-        body: JSON.stringify(body),
-      });
-      if (r?.ok === false) throw new Error(String(r.error || 'create_save_failed'));
+      const r = await api<{ ok?: boolean; error?: string }>(
+        '/api/server/create-save',
+        {
+          method: 'POST',
+          body: JSON.stringify(body),
+        },
+      );
+      if (r?.ok === false)
+        throw new Error(String(r.error || 'create_save_failed'));
       setSaveNameDialogOpen(false);
       closeDialog();
       await onCreated();
-      setSavesMsg(t('create_save_done', saveDisplayLabel(saveFileName.trim())), false);
+      setSavesMsg(
+        t('create_save_done', saveDisplayLabel(saveFileName.trim())),
+        false,
+      );
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
       setSaveNameError(localizeCreateSaveError(raw, t));
     } finally {
       setSubmitting(false);
     }
-  }, [saveFileName, mapGenUi, spaceAge, closeDialog, onCreated, setSavesMsg, t]);
+  }, [
+    saveFileName,
+    mapGenUi,
+    spaceAge,
+    schemaPlanets,
+    closeDialog,
+    onCreated,
+    setSavesMsg,
+    t,
+  ]);
 
   const fetchPreviewBase64 = useCallback(async (): Promise<string> => {
-    const key = previewPayloadKey(mapGenUi, spaceAge, downloadPreviewSize);
+    const key = previewPayloadKey(mapGenUi, downloadPreviewSize, schemaPlanets);
     if (previewUrl && key === lastPreviewKey.current) {
       const comma = previewUrl.indexOf(',');
       const cached = comma >= 0 ? previewUrl.slice(comma + 1) : previewUrl;
@@ -698,13 +839,16 @@ export function useCreateSave(
       preview_png_base64?: string;
     }>('/api/server/map-gen/preview', {
       method: 'POST',
-      body: JSON.stringify(buildPreviewRequestBody(mapGenUi, spaceAge, downloadPreviewSize)),
+      body: JSON.stringify(
+        buildPreviewRequestBody(mapGenUi, downloadPreviewSize, schemaPlanets),
+      ),
     });
-    if (r?.ok === false) throw new Error(String(r.error || 'preview_download_failed'));
+    if (r?.ok === false)
+      throw new Error(String(r.error || 'preview_download_failed'));
     const b64 = String(r.preview_png_base64 || '');
     if (!b64) throw new Error('preview_download_empty');
     return b64;
-  }, [mapGenUi, spaceAge, downloadPreviewSize, previewUrl]);
+  }, [mapGenUi, schemaPlanets, downloadPreviewSize, previewUrl]);
 
   const downloadPreview = useCallback(async () => {
     setDownloadPreviewError('');
@@ -712,7 +856,7 @@ export function useCreateSave(
     const seedRaw = String(mapGenUi.seed || '').trim();
     const seed = seedRaw ? Number.parseInt(seedRaw, 10) : undefined;
     const filename = mapPreviewFilename(planet, seed, downloadPreviewSize);
-    const key = previewPayloadKey(mapGenUi, spaceAge, downloadPreviewSize);
+    const key = previewPayloadKey(mapGenUi, downloadPreviewSize, schemaPlanets);
 
     if (previewUrl && key === lastPreviewKey.current) {
       downloadPngDataUrl(previewUrl, filename);
@@ -728,7 +872,13 @@ export function useCreateSave(
     } finally {
       setDownloadPreviewLoading(false);
     }
-  }, [mapGenUi, spaceAge, downloadPreviewSize, previewUrl, fetchPreviewBase64]);
+  }, [
+    mapGenUi,
+    schemaPlanets,
+    downloadPreviewSize,
+    previewUrl,
+    fetchPreviewBase64,
+  ]);
 
   const downloadPreviewWithAnnotations = useCallback(
     async (
@@ -739,7 +889,12 @@ export function useCreateSave(
       const planet = mapGenUi.previewPlanet || 'nauvis';
       const seedRaw = String(mapGenUi.seed || '').trim();
       const seed = seedRaw ? Number.parseInt(seedRaw, 10) : undefined;
-      const filename = mapPreviewFilename(planet, seed, downloadPreviewSize, true);
+      const filename = mapPreviewFilename(
+        planet,
+        seed,
+        downloadPreviewSize,
+        true,
+      );
 
       setDownloadAnnotatedLoading(true);
       try {
@@ -830,10 +985,11 @@ export function useCreateSave(
     openSaveNameDialog,
     closeSaveNameDialog,
     confirmCreateSave,
-    presetIds: MAP_GEN_PRESET_IDS,
+    schemaPresets,
     spaceAge,
-    schemaLoading: schemaQuery.isLoading,
-    planets: schemaQuery.data?.planets || [],
+    schemaError,
+    schemaLoading: open && (!schemaSettled || schemaQuery.isLoading),
+    planets: planetsList,
   };
 }
 

@@ -897,6 +897,8 @@
   "map_gen_section_technology": "Технологии",
   "map_gen_tech_price_multiplier": "Множитель стоимости",
   "map_gen_preview_title": "Превью карты",
+  "map_gen_schema_loading_title": "Инициализация генератора",
+  "map_gen_schema_loading_hint": "Сканирование планет, ресурсов и настроек модов…",
   "map_gen_preview_satellite_1": "Подключение к спутнику…",
   "map_gen_preview_satellite_2": "Установка защищённого канала…",
   "map_gen_preview_satellite_3": "Сканирование секторов местности…",
