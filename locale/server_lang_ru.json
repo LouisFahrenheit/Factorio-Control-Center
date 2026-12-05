@@ -1461,6 +1461,7 @@
   "saves_manager_col_disk_ver": "Сервер",
   "saves_manager_col_status": "Статус",
   "saves_manager_col_type": "Тип сохранения",
+  "saves_manager_col_size": "Размер",
   "saves_manager_ov_mtime": "Изменён",
   "saves_manager_ov_fv": "Версия Factorio: {0}",
   "saves_manager_status_ok": "OK",

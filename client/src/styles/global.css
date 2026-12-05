@@ -7516,6 +7516,14 @@ td.instance-save-cell {
   white-space: nowrap;
 }
 
+.saves-col-size {
+  width: 100px;
+  min-width: 85px;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
 .saves-col-mtime {
   width: 170px;
   min-width: 150px;

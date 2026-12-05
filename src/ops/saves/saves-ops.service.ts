@@ -61,6 +61,7 @@ export class SavesOpsService {
     const saves = sel.pm.listSaves().map((s) => ({
       name: s.name,
       mtime: Math.floor(s.mtime / 1000),
+      size: s.size,
       is_running_active: runningNow && active === s.name,
       is_launch:
         configuredLaunch !== 'latest'

@@ -135,6 +135,7 @@ describe('SavesOpsService', () => {
 
       const saves = res.saves as {
         name: string;
+        size: number;
         is_running_active: boolean;
         is_launch?: boolean;
       }[];
@@ -142,7 +143,9 @@ describe('SavesOpsService', () => {
       const w1 = saves.find((s) => s.name === 'world1.zip');
       const w2 = saves.find((s) => s.name === 'world2.zip');
       expect(w1?.is_running_active).toBe(true);
+      expect(w1?.size).toBe(6);
       expect(w2?.is_running_active).toBe(false);
+      expect(w2?.size).toBe(6);
     });
 
     it('marks launch save when specified or resolved', () => {

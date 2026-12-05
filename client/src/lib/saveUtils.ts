@@ -173,11 +173,22 @@ export function versionEqual(a: string, b: string): boolean {
 export interface SaveRow {
   name: string;
   mtime?: number;
+  size?: number;
   is_running_active?: boolean;
   is_launch?: boolean;
 }
 
-export type SaveSortColumn = 'name' | 'type' | 'mtime';
+export type SaveSortColumn = 'name' | 'type' | 'size' | 'mtime';
+
+export function formatSaveSize(bytes?: number): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—';
+  if (bytes < 1024) return `${Math.round(bytes)} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024 * 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+}
 
 export function sortSaveRows<T extends SaveRow>(
   rows: T[],
@@ -199,6 +210,18 @@ export function sortSaveRows<T extends SaveRow>(
       const ka = t ? getSaveTypeBadgeLabel(a.name, t) : getSaveKind(a.name);
       const kb = t ? getSaveTypeBadgeLabel(b.name, t) : getSaveKind(b.name);
       cmp = ka.localeCompare(kb, undefined, { sensitivity: 'base' });
+      if (cmp === 0) {
+        const la = saveDisplayLabel(a.name || '');
+        const lb = saveDisplayLabel(b.name || '');
+        cmp = la.localeCompare(lb, undefined, {
+          sensitivity: 'base',
+          numeric: true,
+        });
+      }
+    } else if (column === 'size') {
+      const sa = Number(a.size) || 0;
+      const sb = Number(b.size) || 0;
+      cmp = sa - sb;
       if (cmp === 0) {
         const la = saveDisplayLabel(a.name || '');
         const lb = saveDisplayLabel(b.name || '');

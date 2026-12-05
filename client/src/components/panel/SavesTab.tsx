@@ -10,6 +10,7 @@ import {
 } from '../TabLoadingPlaceholder';
 import {
   filterSaveRows,
+  formatSaveSize,
   getSaveTypeBadgeLabel,
   saveDisplayLabel,
   sortSaveRows,
@@ -347,6 +348,20 @@ export function SavesTab({ saves, t }: SavesTabProps) {
                         {t('saves_manager_col_type')}
                       </th>
                       <th
+                        className={sortThClass('size', 'saves-col-size')}
+                        data-saves-sort="size"
+                        aria-sort={
+                          sortColumn === 'size'
+                            ? sortAsc
+                              ? 'ascending'
+                              : 'descending'
+                            : undefined
+                        }
+                        onClick={() => handleSort('size')}
+                      >
+                        {t('saves_manager_col_size')}
+                      </th>
+                      <th
                         className={sortThClass('mtime', 'saves-col-mtime')}
                         data-saves-sort="mtime"
                         aria-sort={
@@ -398,6 +413,9 @@ export function SavesTab({ saves, t }: SavesTabProps) {
                         <td className="saves-col-type">
                           {getSaveTypeBadgeLabel(s.name, t)}
                         </td>
+                        <td className="saves-col-size">
+                          {formatSaveSize(s.size)}
+                        </td>
                         <td className="saves-col-mtime">
                           {saves.formatLocalTime(s.mtime)}
                         </td>
@@ -408,7 +426,7 @@ export function SavesTab({ saves, t }: SavesTabProps) {
                       filteredRows.length === 0 &&
                       saves.rows.length > 0 && (
                         <tr className="saves-filter-empty">
-                          <td colSpan={3} className="muted">
+                          <td colSpan={4} className="muted">
                             {t('saves_manager_filter_none')}
                           </td>
                         </tr>

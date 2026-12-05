@@ -11,6 +11,7 @@ import {
   getSaveKind,
   getSaveTypeBadgeLabel,
   sortSaveRows,
+  formatSaveSize,
 } from './saveUtils';
 
 describe('saveUtils lib', () => {
@@ -304,6 +305,34 @@ describe('saveUtils lib', () => {
 
       const desc = sortSaveRows(rows, 'type', false);
       expect(desc[desc.length - 1].name).toBe('_autosave1.zip');
+    });
+
+    it('sorts by size ascending and descending', () => {
+      const sized = [
+        { name: 'medium.zip', size: 2048 },
+        { name: 'small.zip', size: 512 },
+        { name: 'large.zip', size: 5_000_000 },
+      ];
+      expect(sortSaveRows(sized, 'size', true).map((r) => r.name)).toEqual([
+        'small.zip',
+        'medium.zip',
+        'large.zip',
+      ]);
+      expect(sortSaveRows(sized, 'size', false).map((r) => r.name)).toEqual([
+        'large.zip',
+        'medium.zip',
+        'small.zip',
+      ]);
+    });
+  });
+
+  describe('formatSaveSize', () => {
+    it('formats bytes, KB, MB, GB, and missing values', () => {
+      expect(formatSaveSize(undefined)).toBe('—');
+      expect(formatSaveSize(512)).toBe('512 B');
+      expect(formatSaveSize(2048)).toBe('2.0 KB');
+      expect(formatSaveSize(5 * 1024 * 1024)).toBe('5.0 MB');
+      expect(formatSaveSize(1.5 * 1024 * 1024 * 1024)).toBe('1.50 GB');
     });
   });
 });

@@ -48,7 +48,7 @@ export class PathManager {
     return findFactorioExecutable(this.serverPath);
   }
 
-  listSaves(): { name: string; mtime: number }[] {
+  listSaves(): { name: string; mtime: number; size: number }[] {
     if (!existsSync(this.savesDir)) return [];
     return readdirSync(this.savesDir)
       .filter(
@@ -58,7 +58,7 @@ export class PathManager {
       )
       .map((name) => {
         const st = statSync(join(this.savesDir, name));
-        return { name, mtime: st.mtimeMs };
+        return { name, mtime: st.mtimeMs, size: st.size };
       })
       .sort((a, b) => b.mtime - a.mtime);
   }
