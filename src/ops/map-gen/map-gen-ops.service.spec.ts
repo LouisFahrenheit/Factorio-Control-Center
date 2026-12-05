@@ -114,10 +114,17 @@ describe('MapGenOpsService', () => {
           'maraxsis-coral=Коралл',
           '[autoplace-control-names]',
           'maraxsis-coral=[entity=maraxsis-coral] __ENTITY__maraxsis-coral__',
-          'maraxsis-trench=Марианская впадина',
+          'maraxsis-trench=[img=space-location/maraxsis] Марианская впадина',
           'spaceship-scrap=[entity=spaceship-scrap-pile] Обломки корабля',
+          '[autoplace-control-descriptions]',
+          'maraxsis-coral=Глубоководные кораллы Мараксис',
+          '[gui-map-generator]',
+          'moisture-description=Контролирует баланс травы и пустыни.',
+          'starting-area-size-description=Размер стартовой зоны.\\nПримечание: значение больше __1__ отключит достижения.',
           '[map-gen-preset-name]',
-          'maraxsis-ocean=Океан Мараксис',
+          'maraxsis-ocean=[img=utility/warning_icon] [color=yellow]Океан Мараксис[/color]',
+          '[map-gen-preset-description]',
+          'maraxsis-ocean=[color=yellow]Высокий уровень воды[/color]\\nРекомендуется для Мараксис',
         ].join('\n'),
       );
       const planetPng = Buffer.from('planet-png-bytes');
@@ -185,6 +192,14 @@ describe('MapGenOpsService', () => {
                     name: 'maraxsis-coral-ore',
                     icon: '__maraxsis__/graphics/icons/coral.png',
                     autoplace: { control: 'maraxsis-coral' },
+                  },
+                },
+                'utility-sprites': {
+                  default: {
+                    warning_icon: {
+                      type: 'sprite',
+                      filename: '__maraxsis__/graphics/icons/scrap.png',
+                    },
                   },
                 },
                 'map-gen-presets': {
@@ -287,10 +302,21 @@ describe('MapGenOpsService', () => {
           category: 'resource',
         }),
       ]);
+      expect(maraxsis.controls[1].iconUrl).toContain(
+        'kind=control&id=maraxsis-trench',
+      );
+      expect(
+        (maraxsis.controls[0] as { description?: string }).description,
+      ).toBe('Глубоководные кораллы Мараксис');
+      expect(res.gui_descriptions).toEqual({
+        moisture: 'Контролирует баланс травы и пустыни.',
+        'starting-area-size': 'Размер стартовой зоны.',
+      });
 
       const presets = res.presets as Array<{
         id: string;
         label?: string;
+        description?: string;
         basic_settings?: Record<string, unknown>;
         advanced_settings?: Record<string, unknown>;
       }>;
@@ -298,7 +324,10 @@ describe('MapGenOpsService', () => {
         expect.objectContaining({ id: 'default' }),
         expect.objectContaining({
           id: 'maraxsis-ocean',
-          label: 'Океан Мараксис',
+          label:
+            '[img=utility/warning_icon] [color=yellow]Океан Мараксис[/color]',
+          description:
+            '[color=yellow]Высокий уровень воды[/color]\nРекомендуется для Мараксис',
           basic_settings: {
             water: 'very-high',
             autoplace_controls: {
@@ -315,7 +344,13 @@ describe('MapGenOpsService', () => {
       expect(await service.getIcon('control', 'maraxsis-coral')).toEqual(
         coralPng,
       );
+      expect(await service.getIcon('control', 'maraxsis-trench')).toEqual(
+        planetPng,
+      );
       expect(await service.getIcon('control', 'spaceship-scrap')).toEqual(
+        scrapPng,
+      );
+      expect(await service.getIcon('rich', 'utility/warning_icon')).toEqual(
         scrapPng,
       );
 
@@ -334,6 +369,75 @@ describe('MapGenOpsService', () => {
         'maraxsis',
       );
       expect(prev.ok).toBe(true);
+    });
+
+    it('persists parsed dump cache on disk and inlines valid PNG icons', async () => {
+      const modFolder = path.join(serverDir, 'mods', 'cachetest');
+      fs.mkdirSync(path.join(modFolder, 'graphics'), { recursive: true });
+      fs.writeFileSync(
+        path.join(serverDir, 'mods', 'mod-list.json'),
+        JSON.stringify({ mods: [{ name: 'cachetest', enabled: true }] }),
+      );
+      const validPng = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.from('fake-idat-payload'),
+      ]);
+      fs.writeFileSync(
+        path.join(modFolder, 'graphics', 'planet.png'),
+        validPng,
+      );
+
+      mockExecFactorio.mockImplementation(
+        (_exe: string, args: string[]): Promise<void> => {
+          const cfgIdx = args.indexOf('--config');
+          if (args.includes('--dump-data') && cfgIdx >= 0) {
+            const cfgText = fs.readFileSync(args[cfgIdx + 1], 'utf-8');
+            const m = /write-data=(.+)/.exec(cfgText);
+            const writeDir = m ? m[1].trim() : serverDir;
+            const outDir = path.join(writeDir, 'script-output');
+            fs.mkdirSync(outDir, { recursive: true });
+            fs.writeFileSync(
+              path.join(outDir, 'data-raw-dump.json'),
+              JSON.stringify({
+                'autoplace-control': {
+                  'custom-ore': {
+                    name: 'custom-ore',
+                    category: 'resource',
+                    richness: true,
+                    icon: '__cachetest__/graphics/planet.png',
+                  },
+                },
+                planet: {
+                  nauvis: {
+                    name: 'nauvis',
+                    icon: '__cachetest__/graphics/planet.png',
+                    map_gen_settings: {
+                      autoplace_controls: { 'custom-ore': {} },
+                    },
+                  },
+                },
+              }),
+            );
+          }
+          return Promise.resolve();
+        },
+      );
+
+      const first = await service.getSchema('en');
+      expect(first.ok).toBe(true);
+      expect(mockExecFactorio).toHaveBeenCalledTimes(1);
+      const firstPlanets = first.planets as Array<{
+        iconUrl?: string;
+        controls: Array<{ iconUrl?: string }>;
+      }>;
+      const expectedDataUri = `data:image/png;base64,${validPng.toString('base64')}`;
+      expect(firstPlanets[0].iconUrl).toBe(expectedDataUri);
+      expect(firstPlanets[0].controls[0].iconUrl).toBe(expectedDataUri);
+
+      const dumpFiles = fs
+        .readdirSync(path.join(serverDir, '.fcc-map-dump'))
+        .filter((f) => f.endsWith('.json'));
+      expect(dumpFiles.length).toBe(1);
     });
   });
 

@@ -96,6 +96,8 @@ export function localizeCreateSaveError(
     return t('map_gen_preset_import_invalid');
   if (k === 'exists') return t('saves_manager_upload_exists');
   if (k === 'rename_failed') return t('create_save_rename_failed');
+  if (k === 'no_factorio_exe') return t('api_error_no_factorio_exe');
+  if (k === 'map_gen_schema_failed') return t('map_gen_schema_failed');
   const loc = t(k);
   return loc !== k ? loc : k;
 }

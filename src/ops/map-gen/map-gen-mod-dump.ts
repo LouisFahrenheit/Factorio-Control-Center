@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import AdmZip from 'adm-zip';
 import { createHash, randomBytes } from 'crypto';
 import {
@@ -5,7 +6,6 @@ import {
   mkdirSync,
   readdirSync,
   readFileSync,
-  rmdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -43,6 +43,7 @@ interface RawControlMeta {
   canBeDisabled: boolean;
   order: string;
   localisedName?: unknown;
+  localisedDescription?: unknown;
   iconPath?: string;
 }
 
@@ -61,6 +62,7 @@ interface RawPresetMeta {
   basicSettings?: Record<string, unknown>;
   advancedSettings?: Record<string, unknown>;
   localisedName?: unknown;
+  localisedDescription?: unknown;
 }
 
 export interface ParsedModMapGenDump {
@@ -76,13 +78,19 @@ export interface ParsedModMapGenDump {
 
 const dumpCache = new Map<string, ParsedModMapGenDump>();
 const inFlightDumps = new Map<string, Promise<ParsedModMapGenDump | null>>();
+const lastDumpErrors = new Map<string, string>();
 const iconBufferCache = new Map<string, Buffer>();
+const dumpLogger = new Logger('MapGenModDump');
 
 const DUMP_CACHE_MAX = 16;
-const ICON_CACHE_MAX = 128;
+const ICON_CACHE_MAX = 256;
+const MAX_INLINE_ICON_BYTES = 65_536;
+const DUMP_DISK_CACHE_VERSION = 2;
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 function extractPrototypeIconPath(
   proto: Record<string, unknown>,
+  allowSpriteFilename = false,
 ): string | undefined {
   if (typeof proto.icon === 'string' && proto.icon.trim()) {
     return proto.icon.trim();
@@ -97,6 +105,19 @@ function extractPrototypeIconPath(
   }
   if (typeof proto.starmap_icon === 'string' && proto.starmap_icon.trim()) {
     return proto.starmap_icon.trim();
+  }
+  if (allowSpriteFilename) {
+    if (typeof proto.filename === 'string' && proto.filename.trim()) {
+      return proto.filename.trim();
+    }
+    if (Array.isArray(proto.layers)) {
+      for (const layer of proto.layers) {
+        if (layer && typeof layer === 'object') {
+          const fn = (layer as Record<string, unknown>).filename;
+          if (typeof fn === 'string' && fn.trim()) return fn.trim();
+        }
+      }
+    }
   }
   return undefined;
 }
@@ -207,9 +228,35 @@ export function parseFactorioDataRawForMapGen(
     ) {
       continue;
     }
+    if (bucket === 'utility-sprites') {
+      const defSprites = (bucketVal as Record<string, unknown>).default;
+      if (
+        defSprites &&
+        typeof defSprites === 'object' &&
+        !Array.isArray(defSprites)
+      ) {
+        const utilMap = new Map<string, string>();
+        for (const [spKey, spVal] of Object.entries(
+          defSprites as Record<string, unknown>,
+        )) {
+          if (!spVal || typeof spVal !== 'object') continue;
+          const spIcon = extractPrototypeIconPath(
+            spVal as Record<string, unknown>,
+            true,
+          );
+          if (spIcon) utilMap.set(spKey, spIcon);
+        }
+        if (utilMap.size > 0) {
+          iconByBucketAndName.set('utility', utilMap);
+        }
+      }
+      continue;
+    }
     const bucketMap = new Map<string, string>();
     const isResource = bucket === 'resource';
-    const isEntityBucket = !NON_ENTITY_ICON_BUCKETS.has(bucket);
+    const isSpriteBucket = bucket === 'sprite';
+    const isEntityBucket =
+      !NON_ENTITY_ICON_BUCKETS.has(bucket) && !isSpriteBucket;
 
     for (const [protoKey, protoVal] of Object.entries(
       bucketVal as Record<string, unknown>,
@@ -220,7 +267,7 @@ export function parseFactorioDataRawForMapGen(
         typeof proto.name === 'string' && proto.name.trim()
           ? proto.name.trim()
           : protoKey;
-      const icon = extractPrototypeIconPath(proto);
+      const icon = extractPrototypeIconPath(proto, isSpriteBucket);
 
       if (icon) {
         bucketMap.set(protoName, icon);
@@ -290,13 +337,27 @@ export function parseFactorioDataRawForMapGen(
     const canBeDisabled = obj.can_be_disabled !== false;
     const order = typeof obj.order === 'string' ? obj.order : '';
 
+    const lookupByVariants = (idStr: string): string | undefined => {
+      const variants = [
+        idStr,
+        idStr.replace(/_/g, '-'),
+        idStr.replace(/-/g, '_'),
+      ];
+      for (const variant of variants) {
+        const hit =
+          iconByBucketAndName.get('resource')?.get(variant) ??
+          lookupItemOrFluidIcon(variant) ??
+          entityIconByName.get(variant) ??
+          anyIconByName.get(variant);
+        if (hit) return hit;
+      }
+      return undefined;
+    };
+
     const iconPath =
       extractPrototypeIconPath(obj) ??
       autoplaceIconByControl.get(id) ??
-      iconByBucketAndName.get('resource')?.get(id) ??
-      lookupItemOrFluidIcon(id) ??
-      entityIconByName.get(id) ??
-      anyIconByName.get(id);
+      lookupByVariants(id);
     if (iconPath) controlIcons.set(id, iconPath);
 
     controls.set(id, {
@@ -306,6 +367,7 @@ export function parseFactorioDataRawForMapGen(
       canBeDisabled,
       order,
       localisedName: obj.localised_name,
+      localisedDescription: obj.localised_description,
       iconPath,
     });
   }
@@ -344,6 +406,14 @@ export function parseFactorioDataRawForMapGen(
       controlIds,
       localisedName: obj.localised_name,
       iconPath,
+    });
+  }
+
+  if (planets.length === 0 && controls.size > 0) {
+    planets.push({
+      id: 'nauvis',
+      order: 'a',
+      controlIds: [...controls.keys()],
     });
   }
 
@@ -408,6 +478,7 @@ export function parseFactorioDataRawForMapGen(
             ? (pObj.advanced_settings as Record<string, unknown>)
             : undefined,
         localisedName: pObj.localised_name,
+        localisedDescription: pObj.localised_description,
       });
     }
   }
@@ -556,40 +627,52 @@ function humanizeFactorioId(id: string): string {
     .replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
-function cleanFactorioLocaleLabel(
+function expandFactorioLocaleRichText(
   raw: string,
   active: LocaleSections,
   en: LocaleSections,
 ): string {
   if (!raw) return '';
-  let text = raw.replace(
-    /__([A-Z_]+)__([^_\s]+(?:[-_][^_\s]+)*)__/g,
-    (_m, kindRaw: string, targetId: string) => {
-      const kind = kindRaw.toLowerCase();
-      const secMap: Record<string, string> = {
-        entity: 'entity-name',
-        item: 'item-name',
-        fluid: 'fluid-name',
-        tile: 'tile-name',
-        planet: 'space-location-name',
-      };
-      const sec = secMap[kind];
-      if (sec) {
-        const found =
-          lookupLocaleString(active, sec, targetId) ||
-          lookupLocaleString(en, sec, targetId);
-        if (found) return found;
-      }
-      return (
-        lookupLocaleString(active, 'entity-name', targetId) ||
-        lookupLocaleString(active, 'item-name', targetId) ||
-        lookupLocaleString(en, 'entity-name', targetId) ||
-        lookupLocaleString(en, 'item-name', targetId) ||
-        humanizeFactorioId(targetId)
-      );
-    },
-  );
-  text = text
+  return raw
+    .replace(/\\n/g, '\n')
+    .replace(
+      /__([A-Z_]+)__([^_\s]+(?:[-_][^_\s]+)*)__/g,
+      (_m, kindRaw: string, targetId: string) => {
+        const kind = kindRaw.toLowerCase();
+        const secMap: Record<string, string> = {
+          entity: 'entity-name',
+          item: 'item-name',
+          fluid: 'fluid-name',
+          tile: 'tile-name',
+          planet: 'space-location-name',
+        };
+        const sec = secMap[kind];
+        if (sec) {
+          const found =
+            lookupLocaleString(active, sec, targetId) ||
+            lookupLocaleString(en, sec, targetId);
+          if (found) return found;
+        }
+        return (
+          lookupLocaleString(active, 'entity-name', targetId) ||
+          lookupLocaleString(active, 'item-name', targetId) ||
+          lookupLocaleString(en, 'entity-name', targetId) ||
+          lookupLocaleString(en, 'item-name', targetId) ||
+          humanizeFactorioId(targetId)
+        );
+      },
+    )
+    .trim();
+}
+
+function cleanFactorioLocaleLabel(
+  raw: string,
+  active: LocaleSections,
+  en: LocaleSections,
+): string {
+  const expanded = expandFactorioLocaleRichText(raw, active, en);
+  if (!expanded) return '';
+  return expanded
     .replace(/\[\/?(?:color|font)(?:=[^\]]*)?\]/gi, '')
     .replace(
       /\[(?:item|entity|fluid|tile|img|planet|space-location|virtual-signal|recipe|technology)=[^\]]*\]/gi,
@@ -597,7 +680,6 @@ function cleanFactorioLocaleLabel(
     )
     .replace(/\s+/g, ' ')
     .trim();
-  return text;
 }
 
 function resolveLocalisedValue(
@@ -693,6 +775,12 @@ function lookupRichTextIcon(
     } else if (tagKind === 'entity') {
       const hit = dump.entityIconByName.get(tagId);
       if (hit) return hit;
+    } else if (tagKind === 'planet' || tagKind === 'space-location') {
+      const hit =
+        dump.planetIcons.get(tagId) ??
+        dump.iconByBucketAndName.get('planet')?.get(tagId) ??
+        dump.iconByBucketAndName.get('space-location')?.get(tagId);
+      if (hit) return hit;
     } else {
       const hit = dump.iconByBucketAndName.get(tagKind)?.get(tagId);
       if (hit) return hit;
@@ -702,6 +790,20 @@ function lookupRichTextIcon(
     if (fallback) return fallback;
   }
   return undefined;
+}
+
+export function resolveRichTextIcon(
+  rawRef: string,
+  dump: ParsedModMapGenDump,
+): string | undefined {
+  const clean = String(rawRef || '').trim();
+  if (!clean) return undefined;
+  return (
+    lookupRichTextIcon(`[img=${clean}]`, dump) ??
+    lookupRichTextIcon(`[entity=${clean}]`, dump) ??
+    lookupRichTextIcon(`[planet=${clean}]`, dump) ??
+    dump.anyIconByName.get(clean)
+  );
 }
 
 function rawControlDisplayCandidate(
@@ -742,6 +844,70 @@ function resolveControlDisplayName(
   );
 }
 
+function cleanDescriptionText(
+  raw: string,
+  active: LocaleSections,
+  en: LocaleSections,
+): string | undefined {
+  if (!raw) return undefined;
+  const lines = raw
+    .replace(/\\n/g, '\n')
+    .split(/\r?\n/)
+    .map((line) => cleanFactorioLocaleLabel(line, active, en))
+    .filter((line) => line && !/__\d+__/.test(line));
+  return lines.length ? lines.join('\n') : undefined;
+}
+
+function resolveControlDescription(
+  ctrl: RawControlMeta,
+  active: LocaleSections,
+  en: LocaleSections,
+): string | undefined {
+  const fromProto = resolveLocalisedValue(
+    ctrl.localisedDescription,
+    active,
+    en,
+  );
+  if (fromProto) {
+    return cleanDescriptionText(fromProto, active, en);
+  }
+  const sections = [
+    'autoplace-control-descriptions',
+    'entity-description',
+    'space-location-description',
+  ];
+  for (const sec of sections) {
+    const got = lookupLocaleString(active, sec, ctrl.id);
+    if (got) return cleanDescriptionText(got, active, en);
+  }
+  for (const sec of sections) {
+    const got = lookupLocaleString(en, sec, ctrl.id);
+    if (got) return cleanDescriptionText(got, active, en);
+  }
+  return undefined;
+}
+
+function extractGuiMapGeneratorDescriptions(
+  active: LocaleSections,
+  en: LocaleSections,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  const activeSec = active['gui-map-generator'] ?? {};
+  const enSec = en['gui-map-generator'] ?? {};
+  const keys = new Set([...Object.keys(enSec), ...Object.keys(activeSec)]);
+  for (const key of keys) {
+    if (!key.endsWith('-description')) continue;
+    const raw =
+      lookupLocaleString(active, 'gui-map-generator', key) ??
+      lookupLocaleString(en, 'gui-map-generator', key);
+    if (!raw) continue;
+    const cleaned = cleanDescriptionText(raw, active, en);
+    if (!cleaned) continue;
+    out[key.slice(0, -'-description'.length)] = cleaned;
+  }
+  return out;
+}
+
 function resolvePresetDisplayName(
   preset: RawPresetMeta,
   active: LocaleSections,
@@ -754,9 +920,28 @@ function resolvePresetDisplayName(
     lookupLocaleString(en, 'map-gen-preset-name', preset.id) ||
     '';
   return (
-    cleanFactorioLocaleLabel(candidate, active, en) ||
+    expandFactorioLocaleRichText(candidate, active, en) ||
     humanizeFactorioId(preset.id)
   );
+}
+
+function resolvePresetDescription(
+  preset: RawPresetMeta,
+  active: LocaleSections,
+  en: LocaleSections,
+): string | undefined {
+  const fromProto = resolveLocalisedValue(
+    preset.localisedDescription,
+    active,
+    en,
+  );
+  const candidate =
+    fromProto ||
+    lookupLocaleString(active, 'map-gen-preset-description', preset.id) ||
+    lookupLocaleString(en, 'map-gen-preset-description', preset.id) ||
+    '';
+  const resolved = expandFactorioLocaleRichText(candidate, active, en);
+  return resolved || undefined;
 }
 
 function hydrateMissingControlIconsFromLocale(
@@ -778,26 +963,32 @@ function hydrateMissingControlIconsFromLocale(
 async function runFactorioDataRawDump(
   exe: string,
   serverPath: string,
+  fp: string,
 ): Promise<ParsedModMapGenDump | null> {
-  const dumpParent = join(serverPath, '.fcc-map-dump');
-  let workDir = join(dumpParent, randomBytes(6).toString('hex'));
-  let usingServerSubdir = true;
+  lastDumpErrors.delete(fp);
+  let workDir = join(
+    tmpdir(),
+    `fcc-map-dump-${randomBytes(6).toString('hex')}`,
+  );
   try {
     mkdirSync(workDir, { recursive: true });
   } catch {
-    usingServerSubdir = false;
-    workDir = join(tmpdir(), `fcc-map-dump-${randomBytes(6).toString('hex')}`);
+    workDir = join(serverPath, '.fcc-map-dump', randomBytes(6).toString('hex'));
     mkdirSync(workDir, { recursive: true });
   }
 
   const configPath = join(workDir, 'config.ini');
   const modsDir = join(serverPath, 'mods');
+  const dataDirPath = join(serverPath, 'data');
+  const readDataValue = existsSync(dataDirPath)
+    ? dataDirPath.replace(/\\/g, '/')
+    : '__PATH__executable__/../../data';
   const startedAt = Date.now();
 
   try {
     const configIni = [
       '[path]',
-      'read-data=__PATH__executable__/../../data',
+      `read-data=${readDataValue}`,
       `write-data=${workDir.replace(/\\/g, '/')}`,
       '',
     ].join('\n');
@@ -819,6 +1010,9 @@ async function runFactorioDataRawDump(
       ) {
         dumpFile = fallback;
       } else {
+        dumpLogger.warn(
+          `Factorio --dump-data finished without output at ${dumpFile} (serverPath=${serverPath})`,
+        );
         return null;
       }
     }
@@ -831,32 +1025,153 @@ async function runFactorioDataRawDump(
     const customMods = readEnabledThirdPartyMods(serverPath);
     const { active: enSections } = loadFactorioLocaleSections(
       modsDir,
-      join(serverPath, 'data'),
+      dataDirPath,
       customMods,
       'en',
     );
     hydrateMissingControlIconsFromLocale(dump, enSections, enSections);
     return dump;
-  } catch {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    dumpLogger.warn(
+      `Factorio --dump-data failed (serverPath=${serverPath}): ${msg}`,
+    );
+    if (msg && msg !== 'factorio_command_failed') {
+      lastDumpErrors.set(fp, msg);
+    }
     return null;
   } finally {
     try {
       rmSync(workDir, { recursive: true, force: true });
-      if (usingServerSubdir && existsSync(dumpParent)) {
-        const rest = readdirSync(dumpParent);
-        if (rest.length === 0) rmdirSync(dumpParent);
-      }
     } catch {
       /* ignore */
     }
   }
 }
 
+export function getLastMapGenDumpError(
+  exe: string | null,
+  serverPath: string,
+): string | undefined {
+  if (!exe) return undefined;
+  return lastDumpErrors.get(modsStateFingerprint(serverPath, exe));
+}
+
+interface SerializedMapGenDump {
+  v: number;
+  planets: RawPlanetMeta[];
+  presets: RawPresetMeta[];
+  controls: [string, RawControlMeta][];
+  planetIcons: [string, string][];
+  controlIcons: [string, string][];
+  iconByBucketAndName: [string, [string, string][]][];
+  entityIconByName: [string, string][];
+  anyIconByName: [string, string][];
+}
+
+function diskDumpCachePath(serverPath: string, fp: string): string {
+  return join(serverPath, '.fcc-map-dump', `${fp}.json`);
+}
+
+function readDiskDumpCache(
+  serverPath: string,
+  fp: string,
+): ParsedModMapGenDump | null {
+  const file = diskDumpCachePath(serverPath, fp);
+  if (!existsSync(file)) return null;
+  try {
+    const parsed = JSON.parse(
+      readFileSync(file, 'utf-8'),
+    ) as Partial<SerializedMapGenDump>;
+    if (
+      !parsed ||
+      parsed.v !== DUMP_DISK_CACHE_VERSION ||
+      !Array.isArray(parsed.planets) ||
+      !Array.isArray(parsed.presets) ||
+      !Array.isArray(parsed.controls)
+    ) {
+      return null;
+    }
+    return {
+      planets: parsed.planets,
+      presets: parsed.presets,
+      controls: new Map(parsed.controls),
+      planetIcons: new Map(parsed.planetIcons ?? []),
+      controlIcons: new Map(parsed.controlIcons ?? []),
+      iconByBucketAndName: new Map(
+        (parsed.iconByBucketAndName ?? []).map(([b, entries]) => [
+          b,
+          new Map(entries),
+        ]),
+      ),
+      entityIconByName: new Map(parsed.entityIconByName ?? []),
+      anyIconByName: new Map(parsed.anyIconByName ?? []),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeDiskDumpCache(
+  serverPath: string,
+  fp: string,
+  dump: ParsedModMapGenDump,
+): void {
+  const dumpParent = join(serverPath, '.fcc-map-dump');
+  const fileName = `${fp}.json`;
+  const target = join(dumpParent, fileName);
+  try {
+    mkdirSync(dumpParent, { recursive: true });
+    for (const existing of readdirSync(dumpParent)) {
+      if (existing.endsWith('.json') && existing !== fileName) {
+        try {
+          rmSync(join(dumpParent, existing), { force: true });
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    const payload: SerializedMapGenDump = {
+      v: DUMP_DISK_CACHE_VERSION,
+      planets: dump.planets,
+      presets: dump.presets,
+      controls: [...dump.controls.entries()],
+      planetIcons: [...dump.planetIcons.entries()],
+      controlIcons: [...dump.controlIcons.entries()],
+      iconByBucketAndName: [...dump.iconByBucketAndName.entries()].map(
+        ([b, m]) => [b, [...m.entries()]],
+      ),
+      entityIconByName: [...dump.entityIconByName.entries()],
+      anyIconByName: [...dump.anyIconByName.entries()],
+    };
+    writeFileSync(target, JSON.stringify(payload), 'utf-8');
+  } catch {
+    /* ignore */
+  }
+}
+
+function storeDumpInMemory(fp: string, dump: ParsedModMapGenDump): void {
+  if (dumpCache.size >= DUMP_CACHE_MAX) {
+    const oldestKey = dumpCache.keys().next().value as string | undefined;
+    if (oldestKey) dumpCache.delete(oldestKey);
+  }
+  dumpCache.set(fp, dump);
+}
+
 export function getCachedModMapGenDump(
   exe: string | null,
   serverPath: string,
 ): ParsedModMapGenDump | null {
-  return dumpCache.get(modsStateFingerprint(serverPath, exe)) ?? null;
+  const fp = modsStateFingerprint(serverPath, exe);
+  const mem = dumpCache.get(fp);
+  if (mem) return mem;
+  if (!exe) return null;
+  const disk = readDiskDumpCache(serverPath, fp);
+  if (disk) {
+    storeDumpInMemory(fp, disk);
+    return disk;
+  }
+  return null;
 }
 
 export async function getModMapGenDump(
@@ -869,17 +1184,20 @@ export async function getModMapGenDump(
   const cached = dumpCache.get(fp);
   if (cached) return cached;
 
+  const disk = readDiskDumpCache(serverPath, fp);
+  if (disk) {
+    storeDumpInMemory(fp, disk);
+    return disk;
+  }
+
   const inflight = inFlightDumps.get(fp);
   if (inflight) return inflight;
 
-  const promise = runFactorioDataRawDump(exe, serverPath).then((res) => {
+  const promise = runFactorioDataRawDump(exe, serverPath, fp).then((res) => {
     inFlightDumps.delete(fp);
     if (res) {
-      if (dumpCache.size >= DUMP_CACHE_MAX) {
-        const oldestKey = dumpCache.keys().next().value as string | undefined;
-        if (oldestKey) dumpCache.delete(oldestKey);
-      }
-      dumpCache.set(fp, res);
+      storeDumpInMemory(fp, res);
+      writeDiskDumpCache(serverPath, fp, res);
     }
     return res;
   });
@@ -890,10 +1208,15 @@ export async function getModMapGenDump(
 export function readFactorioVirtualAssetPng(
   serverPath: string,
   virtualPath: string,
+  zipCache?: Map<string, AdmZip>,
 ): Buffer | null {
   const cacheKey = `${serverPath}::${virtualPath}`;
   const hit = iconBufferCache.get(cacheKey);
-  if (hit) return hit;
+  if (hit) {
+    iconBufferCache.delete(cacheKey);
+    iconBufferCache.set(cacheKey, hit);
+    return hit;
+  }
 
   const m = /^\/?__(.+?)__\/(.+)$/.exec(virtualPath.replace(/\\/g, '/').trim());
   if (!m) return null;
@@ -940,7 +1263,11 @@ export function readFactorioVirtualAssetPng(
             break;
           }
         } else if (pkg.toLowerCase().endsWith('.zip')) {
-          const zip = new AdmZip(pkg);
+          let zip = zipCache?.get(pkg);
+          if (!zip) {
+            zip = new AdmZip(pkg);
+            zipCache?.set(pkg, zip);
+          }
           const normRel = relPath.replace(/^\/+/, '').toLowerCase();
           for (const entry of zip.getEntries()) {
             if (entry.isDirectory) continue;
@@ -982,6 +1309,7 @@ export async function resolveDynamicSchemaForServer(opts: {
 }): Promise<{
   planets: MapGenPlanetDef[];
   presets: MapGenPresetDef[];
+  guiDescriptions: Record<string, string>;
 } | null> {
   const spaceAge = hasSpaceAge(opts.serverPath);
   const dump = await getModMapGenDump(opts.exe, opts.serverPath);
@@ -1005,6 +1333,28 @@ export async function resolveDynamicSchemaForServer(opts: {
     ? `&instance_id=${encodeURIComponent(opts.instanceId)}`
     : '';
 
+  const zipCache = new Map<string, AdmZip>();
+  const resolveSchemaIconUrl = (
+    kind: 'planet' | 'control',
+    id: string,
+    virtualPath: string,
+  ): string => {
+    const buf = readFactorioVirtualAssetPng(
+      opts.serverPath,
+      virtualPath,
+      zipCache,
+    );
+    if (
+      buf &&
+      buf.length > PNG_MAGIC.length &&
+      buf.length <= MAX_INLINE_ICON_BYTES &&
+      buf.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)
+    ) {
+      return `data:image/png;base64,${buf.toString('base64')}`;
+    }
+    return `/api/server/map-gen/icon?kind=${kind}&id=${encodeURIComponent(id)}${instQuery}`;
+  };
+
   const planets = dump.planets.map((rawPlanet) => {
     const sortedControlIds = [...rawPlanet.controlIds].sort((a, b) => {
       const ca = dump.controls.get(a);
@@ -1017,17 +1367,19 @@ export async function resolveDynamicSchemaForServer(opts: {
     for (const ctrlId of sortedControlIds) {
       const meta = dump.controls.get(ctrlId);
       if (!meta) continue;
+      const description = resolveControlDescription(meta, active, en);
       const def: MapGenControlDef = {
         id: meta.id,
         richness: meta.richness,
         category: meta.category,
         label: resolveControlDisplayName(meta, active, en),
+        ...(description ? { description } : {}),
       };
       if (!meta.canBeDisabled) {
         def.canBeDisabled = false;
       }
       if (meta.iconPath) {
-        def.iconUrl = `/api/server/map-gen/icon?kind=control&id=${encodeURIComponent(meta.id)}${instQuery}`;
+        def.iconUrl = resolveSchemaIconUrl('control', meta.id, meta.iconPath);
       }
       controls.push(def);
     }
@@ -1041,18 +1393,30 @@ export async function resolveDynamicSchemaForServer(opts: {
     };
 
     if (rawPlanet.iconPath) {
-      planetDef.iconUrl = `/api/server/map-gen/icon?kind=planet&id=${encodeURIComponent(rawPlanet.id)}${instQuery}`;
+      planetDef.iconUrl = resolveSchemaIconUrl(
+        'planet',
+        rawPlanet.id,
+        rawPlanet.iconPath,
+      );
     }
 
     return planetDef;
   });
 
-  const presets: MapGenPresetDef[] = dump.presets.map((p) => ({
-    id: p.id,
-    label: resolvePresetDisplayName(p, active, en),
-    ...(p.basicSettings ? { basic_settings: p.basicSettings } : {}),
-    ...(p.advancedSettings ? { advanced_settings: p.advancedSettings } : {}),
-  }));
+  const presets: MapGenPresetDef[] = dump.presets.map((p) => {
+    const description = resolvePresetDescription(p, active, en);
+    return {
+      id: p.id,
+      label: resolvePresetDisplayName(p, active, en),
+      ...(description ? { description } : {}),
+      ...(p.basicSettings ? { basic_settings: p.basicSettings } : {}),
+      ...(p.advancedSettings ? { advanced_settings: p.advancedSettings } : {}),
+    };
+  });
 
-  return { planets, presets };
+  return {
+    planets,
+    presets,
+    guiDescriptions: extractGuiMapGeneratorDescriptions(active, en),
+  };
 }

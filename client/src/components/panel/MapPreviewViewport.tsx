@@ -2,6 +2,7 @@ import {
   forwardRef,
   useCallback,
   useEffect,
+  useId,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
@@ -110,6 +111,10 @@ interface MapPreviewViewportProps {
   onInteractionLockChange?: (locked: boolean) => void;
   onFirstPreviewReady?: () => void;
   showCenterMarker?: boolean;
+  showChunkGrid?: boolean;
+  showStartingArea?: boolean;
+  previewSizeTiles?: number;
+  startingAreaMultiplier?: number;
   annotationTool?: MapPreviewAnnotationTool;
   annotationColor?: string;
   annotationStrokeWidth?: number;
@@ -121,6 +126,7 @@ export type { MapPreviewAnnotationTool };
 
 export type MapPreviewViewportHandle = {
   recenter: () => void;
+  fitToView: () => void;
   clearAnnotations: () => void;
   getAnnotations: () => MapPreviewAnnotations;
   getMarkerExportOptions: (exportImageWidth: number) => {
@@ -146,6 +152,10 @@ export const MapPreviewViewport = forwardRef<
     onInteractionLockChange,
     onFirstPreviewReady,
     showCenterMarker = false,
+    showChunkGrid = false,
+    showStartingArea = false,
+    previewSizeTiles = 2048,
+    startingAreaMultiplier = 1,
     annotationTool = 'pan',
     annotationColor = MAP_PREVIEW_ANNOTATION_DEFAULT_COLOR,
     annotationStrokeWidth = MAP_PREVIEW_STROKE_WIDTH_DEFAULT,
@@ -155,6 +165,8 @@ export const MapPreviewViewport = forwardRef<
   ref,
 ) {
   const [pan, setPan] = useState<Pan>({ x: 0, y: 0 });
+  const chunkGridMinorId = useId();
+  const chunkGridMajorId = useId();
   const [zoom, setZoom] = useState(PREVIEW_ZOOM_DEFAULT);
   const [panSmooth, setPanSmooth] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -588,7 +600,7 @@ export const MapPreviewViewport = forwardRef<
   }, [updateImageOverlayRect]);
 
   const animatePanZoomToCenter = useCallback(
-    (smooth = true) => {
+    (smooth = true, targetZoom = PREVIEW_ZOOM_DEFAULT) => {
       const useSmooth = smooth && !webEffectsReduced();
       clearPanSmoothTimer();
       if (useSmooth) {
@@ -597,11 +609,11 @@ export const MapPreviewViewport = forwardRef<
         setPanSmooth(false);
       }
       setPan({ x: 0, y: 0 });
-      setZoom(PREVIEW_ZOOM_DEFAULT);
+      setZoom(targetZoom);
       setPanning(false);
       dragRef.current = null;
       panRef.current = { x: 0, y: 0 };
-      zoomRef.current = PREVIEW_ZOOM_DEFAULT;
+      zoomRef.current = targetZoom;
       if (useSmooth) {
         panSmoothTimerRef.current = window.setTimeout(() => {
           panSmoothTimerRef.current = null;
@@ -618,7 +630,8 @@ export const MapPreviewViewport = forwardRef<
   useImperativeHandle(
     ref,
     () => ({
-      recenter: () => animatePanZoomToCenter(true),
+      recenter: () => animatePanZoomToCenter(true, PREVIEW_ZOOM_DEFAULT),
+      fitToView: () => animatePanZoomToCenter(true, PREVIEW_ZOOM_MIN),
       clearAnnotations,
       getAnnotations: () => annotations,
       getMarkerExportOptions,
@@ -1062,6 +1075,115 @@ export const MapPreviewViewport = forwardRef<
               <span className="create-save__preview-center-marker-ring" />
               <span className="create-save__preview-center-marker-dot" />
             </div>
+          ) : null}
+          {displayUrl &&
+          (showChunkGrid ||
+            (showStartingArea && startingAreaMultiplier > 0)) ? (
+            <svg
+              className="create-save__preview-guides-svg"
+              style={{
+                left: `${imageOverlayRect.left}%`,
+                top: `${imageOverlayRect.top}%`,
+                width: `${imageOverlayRect.width}%`,
+                height: `${imageOverlayRect.height}%`,
+              }}
+              viewBox={`0 0 ${Math.max(64, Number(previewSizeTiles) || 2048)} ${Math.max(64, Number(previewSizeTiles) || 2048)}`}
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              {(() => {
+                const safeSize = Math.max(64, Number(previewSizeTiles) || 2048);
+                const center = safeSize / 2;
+                const startingRadius =
+                  startingAreaMultiplier > 0 ? 144 * startingAreaMultiplier : 0;
+                return (
+                  <>
+                    {showChunkGrid ? (
+                      <>
+                        <defs>
+                          <pattern
+                            id={chunkGridMinorId}
+                            x={center % 32}
+                            y={center % 32}
+                            width={32}
+                            height={32}
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d="M 32 0 L 0 0 0 32"
+                              fill="none"
+                              stroke="rgba(255, 255, 255, 0.14)"
+                              strokeWidth={1}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          </pattern>
+                          <pattern
+                            id={chunkGridMajorId}
+                            x={center % 128}
+                            y={center % 128}
+                            width={128}
+                            height={128}
+                            patternUnits="userSpaceOnUse"
+                          >
+                            <path
+                              d="M 128 0 L 0 0 0 128"
+                              fill="none"
+                              stroke="rgba(255, 255, 255, 0.28)"
+                              strokeWidth={1}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          </pattern>
+                        </defs>
+                        <rect
+                          x={0}
+                          y={0}
+                          width={safeSize}
+                          height={safeSize}
+                          fill={`url(#${chunkGridMinorId})`}
+                        />
+                        <rect
+                          x={0}
+                          y={0}
+                          width={safeSize}
+                          height={safeSize}
+                          fill={`url(#${chunkGridMajorId})`}
+                        />
+                        <line
+                          x1={center}
+                          y1={0}
+                          x2={center}
+                          y2={safeSize}
+                          stroke="rgba(255, 198, 92, 0.45)"
+                          strokeWidth={1}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                        <line
+                          x1={0}
+                          y1={center}
+                          x2={safeSize}
+                          y2={center}
+                          stroke="rgba(255, 198, 92, 0.45)"
+                          strokeWidth={1}
+                          vectorEffect="non-scaling-stroke"
+                        />
+                      </>
+                    ) : null}
+                    {showStartingArea && startingRadius > 0 ? (
+                      <circle
+                        cx={center}
+                        cy={center}
+                        r={startingRadius}
+                        fill="rgba(246, 178, 86, 0.08)"
+                        stroke="rgba(246, 178, 86, 0.88)"
+                        strokeWidth={1.75}
+                        strokeDasharray="6 4"
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    ) : null}
+                  </>
+                );
+              })()}
+            </svg>
           ) : null}
           {hasAnnotations || annotationLayerActive ? (
             <div

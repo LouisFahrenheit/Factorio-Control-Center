@@ -26,6 +26,7 @@ export interface MapGenSchemaResponse {
   space_age?: boolean;
   planets?: MapGenPlanetDef[];
   presets?: MapGenPresetDef[];
+  gui_descriptions?: Record<string, string>;
 }
 
 export async function fetchMapGenSchema(): Promise<MapGenSchemaResponse> {

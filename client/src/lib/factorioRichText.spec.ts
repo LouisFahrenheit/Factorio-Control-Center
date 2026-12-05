@@ -21,7 +21,9 @@ describe('factorioRichText', () => {
 
     it('parses RGB 0-255 numbers', () => {
       expect(parseFactorioColor('128,206,240')).toBe('rgb(128, 206, 240)');
-      expect(parseFactorioColor('255, 0, 128, 200')).toBe('rgba(255, 0, 128, 0.7843137254901961)');
+      expect(parseFactorioColor('255, 0, 128, 200')).toBe(
+        'rgba(255, 0, 128, 0.7843137254901961)',
+      );
     });
 
     it('parses RGB 0-1 floats', () => {
@@ -36,7 +38,9 @@ describe('factorioRichText', () => {
 
   describe('getFactorioFontStyle', () => {
     it('maps semibold and bold fonts', () => {
-      expect(getFactorioFontStyle('default-semibold')).toEqual({ fontWeight: 600 });
+      expect(getFactorioFontStyle('default-semibold')).toEqual({
+        fontWeight: 600,
+      });
       expect(getFactorioFontStyle('default-bold')).toEqual({ fontWeight: 700 });
     });
 
@@ -44,7 +48,9 @@ describe('factorioRichText', () => {
       expect(getFactorioFontStyle('default-mono')).toMatchObject({
         fontFamily: 'var(--font-mono, monospace)',
       });
-      expect(getFactorioFontStyle('default-italic')).toEqual({ fontStyle: 'italic' });
+      expect(getFactorioFontStyle('default-italic')).toEqual({
+        fontStyle: 'italic',
+      });
     });
   });
 
@@ -64,7 +70,9 @@ describe('factorioRichText', () => {
 
     it('strips item tags with custom label', () => {
       const raw = 'Produce [item=iron-plate|Железная плита] iron plates';
-      expect(stripFactorioRichText(raw)).toBe('Produce Железная плита iron plates');
+      expect(stripFactorioRichText(raw)).toBe(
+        'Produce Железная плита iron plates',
+      );
     });
 
     it('interpolates and humanizes __ITEM__ tags', () => {
@@ -77,13 +85,17 @@ describe('factorioRichText', () => {
     });
 
     it('normalizes literal \\n to actual newlines', () => {
-      expect(stripFactorioRichText('First line\\nSecond line')).toBe('First line\nSecond line');
+      expect(stripFactorioRichText('First line\\nSecond line')).toBe(
+        'First line\nSecond line',
+      );
     });
   });
 
   describe('renderFactorioRichText', () => {
     it('returns plain string when no tags present and no newlines', () => {
-      expect(renderFactorioRichText('Regular setting title')).toBe('Regular setting title');
+      expect(renderFactorioRichText('Regular setting title')).toBe(
+        'Regular setting title',
+      );
     });
 
     it('renders text with color and font spans', () => {
@@ -104,7 +116,8 @@ describe('factorioRichText', () => {
     });
 
     it('converts newlines into line breaks alongside tags', () => {
-      const raw = 'Header\\n[font=default-semibold]Subheader[/font]\\n[item=iron-plate]';
+      const raw =
+        'Header\\n[font=default-semibold]Subheader[/font]\\n[item=iron-plate]';
       const rendered = renderFactorioRichText(raw);
       expect(Array.isArray(rendered)).toBe(true);
     });
@@ -115,6 +128,22 @@ describe('factorioRichText', () => {
       expect(Array.isArray(rendered)).toBe(true);
       const arr = rendered as unknown[];
       expect(arr.length).toBe(2);
+    });
+
+    it('uses custom icon resolver and strips planet/space-location tags cleanly', () => {
+      expect(
+        stripFactorioRichText(
+          '[img=utility/warning_icon] [planet=nauvis] Test',
+        ),
+      ).toBe('Nauvis Test');
+      const rendered = renderFactorioRichText(
+        'Warn [img=utility/warning_icon] [planet=nauvis]',
+        'inst-1',
+        (tag, raw) =>
+          `/api/server/map-gen/icon?kind=rich&id=${tag === 'img' ? raw : `${tag}/${raw}`}`,
+      );
+      expect(Array.isArray(rendered)).toBe(true);
+      expect((rendered as unknown[]).length).toBe(4);
     });
   });
 });

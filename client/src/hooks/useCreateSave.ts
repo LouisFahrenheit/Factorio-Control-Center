@@ -45,6 +45,7 @@ import type { MapGenPlanetDef } from '../lib/mapGen/catalog';
 import type { MapGenUiState } from '../lib/mapGen/types';
 
 const PREVIEW_DEBOUNCE_MS = 400;
+const SCHEMA_STALE_MS = 5 * 60_000;
 
 export type MapPresetImportCandidate = {
   key: string;
@@ -168,8 +169,8 @@ export function useCreateSave(
   const schemaQuery = useQuery({
     queryKey: mapGenSchemaQueryKey(instanceId),
     queryFn: fetchMapGenSchema,
-    enabled: open && !!instanceId,
-    staleTime: 0,
+    enabled: !!instanceId,
+    staleTime: SCHEMA_STALE_MS,
   });
 
   const spaceAge = !!schemaQuery.data?.space_age;
@@ -219,7 +220,10 @@ export function useCreateSave(
     });
     setSelectedPresetValue('default');
     setSeedHistory(readSeedHistory());
-    setSchemaSettled(!instanceId);
+    const cachedSchema = instanceId
+      ? qc.getQueryData(mapGenSchemaQueryKey(instanceId))
+      : undefined;
+    setSchemaSettled(!instanceId || !!cachedSchema);
     setOpen(true);
 
     if (instanceId) {
@@ -227,7 +231,7 @@ export function useCreateSave(
         .fetchQuery({
           queryKey: mapGenSchemaQueryKey(instanceId),
           queryFn: fetchMapGenSchema,
-          staleTime: 0,
+          staleTime: SCHEMA_STALE_MS,
         })
         .catch((e) => {
           if (openSeqRef.current === seq) {
@@ -620,6 +624,7 @@ export function useCreateSave(
     setPreviewLoading(true);
     setPreviewRefining(false);
 
+    const delayMs = lastPreviewKey.current ? PREVIEW_DEBOUNCE_MS : 0;
     previewTimer.current = setTimeout(() => {
       void (async () => {
         previewAbort.current?.abort();
@@ -668,7 +673,7 @@ export function useCreateSave(
           }
         }
       })();
-    }, PREVIEW_DEBOUNCE_MS);
+    }, delayMs);
   }, [mapGenUi, schemaPlanets, downloadPreviewSize, previewUrl]);
 
   useEffect(() => {
@@ -985,11 +990,13 @@ export function useCreateSave(
     openSaveNameDialog,
     closeSaveNameDialog,
     confirmCreateSave,
+    instanceId,
     schemaPresets,
     spaceAge,
     schemaError,
     schemaLoading: open && (!schemaSettled || schemaQuery.isLoading),
     planets: planetsList,
+    guiDescriptions: schemaQuery.data?.gui_descriptions ?? {},
   };
 }
 

@@ -89,6 +89,20 @@ describe('MapGenController', () => {
       const bad = mockResponse();
       await controller.mapGenIcon('planet', '../bad', bad.res);
       expect(bad.status).toHaveBeenCalledWith(404);
+
+      mockMapGen.getIcon.mockResolvedValueOnce(png);
+      const richOk = mockResponse();
+      await controller.mapGenIcon('rich', 'utility/warning_icon', richOk.res);
+      expect(mockMapGen.getIcon).toHaveBeenCalledWith(
+        'rich',
+        'utility/warning_icon',
+        undefined,
+      );
+      expect(richOk.end).toHaveBeenCalledWith(png);
+
+      const richBad = mockResponse();
+      await controller.mapGenIcon('rich', '../secret', richBad.res);
+      expect(richBad.status).toHaveBeenCalledWith(404);
     });
   });
 

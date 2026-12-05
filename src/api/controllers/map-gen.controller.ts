@@ -49,7 +49,11 @@ export class MapGenController {
     @Query('instance_id') instanceId?: string,
   ) {
     const cleanId = String(id || '').trim();
-    if (!cleanId || /[^a-z0-9_.-]/i.test(cleanId)) {
+    const validId =
+      kind === 'rich'
+        ? cleanId && !cleanId.includes('..') && !/[^a-z0-9_./-]/i.test(cleanId)
+        : cleanId && !/[^a-z0-9_.-]/i.test(cleanId);
+    if (!validId) {
       return res.status(404).end();
     }
     const buf = await this.mapGen.getIcon(kind, cleanId, instanceId);

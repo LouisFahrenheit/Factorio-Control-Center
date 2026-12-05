@@ -6,11 +6,15 @@ import {
   type Variants,
 } from 'motion/react';
 import {
+  IconAspectRatio,
+  IconCurrentLocation,
   IconDice,
   IconEraser,
-  IconFocus2,
   IconHandMove,
+  IconInfoCircle,
   IconMapPin,
+  IconMaximize,
+  IconMinimize,
   IconPencil,
   IconTrash,
 } from '@tabler/icons-react';
@@ -19,6 +23,10 @@ import { CancelButton } from '../CancelButton';
 import { FccSwitch } from '../FccSwitch';
 import { TabPanelsTransition } from '../TabPanelsTransition';
 import type { CreateSaveApi } from '../../hooks/useCreateSave';
+import {
+  renderFactorioRichText,
+  stripFactorioRichText,
+} from '../../lib/factorioRichText';
 import { MAP_PREVIEW_DOWNLOAD_SIZES } from '../../lib/mapGen/previewSizes';
 import {
   controlRows,
@@ -55,7 +63,9 @@ import {
   isTerrainFrequencyInverted,
   percentToAsteroidSliderIndex,
   percentToAutoplaceSliderIndex,
+  sliderToBaselineValue,
 } from '../../lib/mapGen/sliderScale';
+import { STARTING_AREA_DEFAULT_MULT } from '../../lib/mapGen/presets';
 import { localizeCreateSaveError } from '../../lib/saveUtils';
 import type { ControlUi, MapGenUiState } from '../../lib/mapGen/types';
 import { MapGenIcon } from './MapGenIcon';
@@ -116,10 +126,20 @@ const PRESET_MENU_ITEM: Variants = {
   },
 };
 
+function SettingHint({ text }: { text?: string }) {
+  if (!text) return null;
+  return (
+    <span className="create-save__setting-hint" title={text} aria-label={text}>
+      <IconInfoCircle size={13} stroke={1.75} aria-hidden />
+    </span>
+  );
+}
+
 type GenSliderKind = 'autoplace' | 'asteroid' | 'bias';
 
 function GenSlider({
   label,
+  hint,
   value,
   onChange,
   disabled,
@@ -130,6 +150,7 @@ function GenSlider({
   showPercent = true,
 }: {
   label: string;
+  hint?: string;
   value: number;
   onChange: (v: number) => void;
   disabled?: boolean;
@@ -213,7 +234,10 @@ function GenSlider({
   }
   return (
     <div className={'create-save__slider' + (disabled ? ' is-disabled' : '')}>
-      <span className="create-save__slider-label">{label}</span>
+      <span className="create-save__slider-label" title={hint}>
+        <span>{label}</span>
+        <SettingHint text={hint} />
+      </span>
       <input
         type="range"
         className="create-save__range"
@@ -235,12 +259,14 @@ function GenSlider({
 /** Discrete MapGenSize / asteroid percent (Factorio 10 steps) — one slider + one % label. */
 function GenMapGenPercentSteps({
   label,
+  hint,
   value,
   onChange,
   variant,
   disabled,
 }: {
   label: string;
+  hint?: string;
   value: number;
   onChange: (percent: number) => void;
   variant: 'autoplace' | 'asteroid';
@@ -266,7 +292,10 @@ function GenMapGenPercentSteps({
 
   return (
     <div className={'create-save__slider' + (disabled ? ' is-disabled' : '')}>
-      <span className="create-save__slider-label">{label}</span>
+      <span className="create-save__slider-label" title={hint}>
+        <span>{label}</span>
+        <SettingHint text={hint} />
+      </span>
       <input
         type="range"
         className="create-save__range"
@@ -294,12 +323,14 @@ function GenMapGenPercentSteps({
 
 function GenPercentRow({
   label,
+  hint,
   value,
   onChange,
   spec,
   disabled,
 }: {
   label: string;
+  hint?: string;
   value: number;
   onChange: (v: number) => void;
   spec: NumericFieldSpec;
@@ -308,6 +339,7 @@ function GenPercentRow({
   return (
     <GenNumericRow
       label={label}
+      hint={hint}
       value={value}
       spec={spec}
       unit="%"
@@ -319,6 +351,7 @@ function GenPercentRow({
 
 function GenNumericRow({
   label,
+  hint,
   value,
   onChange,
   spec,
@@ -326,6 +359,7 @@ function GenNumericRow({
   unit,
 }: {
   label: string;
+  hint?: string;
   value: number;
   onChange: (v: number) => void;
   spec: NumericFieldSpec;
@@ -343,7 +377,10 @@ function GenNumericRow({
         (disabled ? ' is-disabled' : '')
       }
     >
-      <span className="create-save__slider-label">{label}</span>
+      <span className="create-save__slider-label" title={hint}>
+        <span>{label}</span>
+        <SettingHint text={hint} />
+      </span>
       <input
         type="range"
         className="create-save__range create-save__range--numeric"
@@ -434,16 +471,22 @@ const PREVIEW_ANNOTATION_TOOLS: {
 
 function MapGenAnimatedPicker({
   labelledBy,
+  ariaLabel,
   value,
   options,
   onChange,
   disabled,
+  wide = false,
+  renderLabel,
 }: {
-  labelledBy: string;
+  labelledBy?: string;
+  ariaLabel?: string;
   value: string;
   options: { value: string; label: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
+  wide?: boolean;
+  renderLabel?: (label: string) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -451,6 +494,7 @@ function MapGenAnimatedPicker({
   const triggerId = useId();
 
   const selectedLabel = options.find((o) => o.value === value)?.label ?? value;
+  const selectedTitle = stripFactorioRichText(selectedLabel) || selectedLabel;
 
   useEffect(() => {
     if (!open) return;
@@ -481,20 +525,32 @@ function MapGenAnimatedPicker({
   return (
     <div
       ref={rootRef}
-      className={'create-save__gen-preset-picker' + (open ? ' is-open' : '')}
+      className={
+        'create-save__gen-preset-picker' +
+        (wide ? ' create-save__gen-preset-picker--wide' : '') +
+        (open ? ' is-open' : '')
+      }
     >
       <button
         type="button"
         id={triggerId}
         className="input create-save__gen-preset-trigger"
+        title={selectedTitle}
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-labelledby={`${labelledBy} ${triggerId}`}
+        aria-labelledby={labelledBy ? `${labelledBy} ${triggerId}` : undefined}
+        aria-label={
+          labelledBy
+            ? undefined
+            : ariaLabel
+              ? `${ariaLabel}: ${selectedTitle}`
+              : selectedTitle
+        }
         disabled={disabled}
         onClick={() => setOpen((v) => !v)}
       >
         <span className="create-save__gen-preset-trigger-text">
-          {selectedLabel}
+          {renderLabel ? renderLabel(selectedLabel) : selectedLabel}
         </span>
         <span
           className="create-save__gen-preset-trigger-chevron"
@@ -507,6 +563,7 @@ function MapGenAnimatedPicker({
             className="create-save__gen-preset-menu"
             role="listbox"
             aria-labelledby={labelledBy}
+            aria-label={labelledBy ? undefined : ariaLabel}
             variants={reduced ? undefined : PRESET_MENU_LIST}
             initial={reduced ? false : 'hidden'}
             animate={reduced ? undefined : 'show'}
@@ -514,6 +571,8 @@ function MapGenAnimatedPicker({
           >
             {options.map((option) => {
               const active = option.value === value;
+              const optTitle =
+                stripFactorioRichText(option.label) || option.label;
               return (
                 <motion.li
                   key={option.value}
@@ -527,6 +586,7 @@ function MapGenAnimatedPicker({
                     type="button"
                     role="option"
                     aria-selected={active}
+                    title={optTitle}
                     className={
                       'create-save__gen-preset-option' +
                       (active ? ' is-active' : '')
@@ -536,7 +596,7 @@ function MapGenAnimatedPicker({
                       setOpen(false);
                     }}
                   >
-                    {option.label}
+                    {renderLabel ? renderLabel(option.label) : option.label}
                   </button>
                 </motion.li>
               );
@@ -555,13 +615,17 @@ interface MapGenCustomPanelProps {
 
 export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
   const ui = cs.mapGenUi;
-  const presetLabelId = useId();
   const previewSizeLabelId = useId();
   const markCenterSwitchId = useId();
+  const showGridSwitchId = useId();
+  const showStartingAreaSwitchId = useId();
   const [genTab, setGenTab] = useState<MapGenTabId>('resources');
   const [previewInteractionLocked, setPreviewInteractionLocked] =
     useState(false);
   const [showCenterMarker, setShowCenterMarker] = useState(false);
+  const [showChunkGrid, setShowChunkGrid] = useState(false);
+  const [showStartingArea, setShowStartingArea] = useState(false);
+  const [previewFullscreen, setPreviewFullscreen] = useState(false);
   const [annotationTool, setAnnotationTool] =
     useState<MapPreviewAnnotationTool>('pan');
   const [annotationColor, setAnnotationColor] = useState(
@@ -573,7 +637,33 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
   const [markerLabel, setMarkerLabel] = useState('');
   const [previewHasAnnotations, setPreviewHasAnnotations] = useState(false);
   const previewViewportRef = useRef<MapPreviewViewportHandle>(null);
+  const previewSquareRef = useRef<HTMLDivElement>(null);
   const presetImportRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      setPreviewFullscreen(
+        Boolean(
+          previewSquareRef.current &&
+          document.fullscreenElement === previewSquareRef.current,
+        ),
+      );
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const togglePreviewFullscreen = () => {
+    const el = previewSquareRef.current;
+    if (!el) return;
+    if (document.fullscreenElement === el) {
+      void document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (typeof el.requestFullscreen === 'function') {
+      void el.requestFullscreen().catch(() => {});
+    }
+  };
   const planets = cs.planets;
 
   const tabLabel = (id: MapGenTabId) => t(`map_gen_section_${id}`);
@@ -587,6 +677,18 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
   const selectedUserPresetId = parseUserPresetPickerValue(
     cs.selectedPresetValue,
   );
+  const selectedGamePreset = selectedUserPresetId
+    ? undefined
+    : cs.schemaPresets.find((p) => p.id === cs.selectedPresetValue);
+  const resolveMapGenRichIcon = (tagName: string, rawTagValue: string) => {
+    const ref = tagName === 'img' ? rawTagValue : `${tagName}/${rawTagValue}`;
+    const inst = cs.instanceId
+      ? `&instance_id=${encodeURIComponent(cs.instanceId)}`
+      : '';
+    return `/api/server/map-gen/icon?kind=rich&id=${encodeURIComponent(ref)}${inst}`;
+  };
+  const renderRichPresetText = (text: string) =>
+    renderFactorioRichText(text, cs.instanceId, resolveMapGenRichIcon);
   const presetOptions = [
     ...cs.schemaPresets.map((p) => ({
       value: p.id,
@@ -614,81 +716,67 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
           >
             <div className="create-save__gen-toolbar">
               <div className="create-save__gen-preset">
-                <span
-                  className="create-save__gen-preset-label"
-                  id={presetLabelId}
-                >
-                  {t('map_gen_preset_label')}
-                </span>
                 <div className="create-save__gen-preset-row">
                   <MapGenAnimatedPicker
-                    labelledBy={presetLabelId}
+                    ariaLabel={t('map_gen_preset_label')}
                     value={cs.selectedPresetValue}
                     disabled={editorLocked}
+                    wide
                     options={presetOptions}
+                    renderLabel={renderRichPresetText}
                     onChange={cs.setPreset}
                   />
-                  <button
-                    type="button"
-                    className="btn btn--icon create-save__gen-preset-action"
-                    title={t('map_gen_reset_btn')}
-                    aria-label={t('map_gen_reset_btn')}
-                    onClick={cs.resetMapGenSettings}
-                  >
-                    <AppIcon name="reset" size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--icon create-save__gen-preset-action"
-                    title={t('map_gen_user_preset_save_btn')}
-                    aria-label={t('map_gen_user_preset_save_btn')}
-                    onClick={cs.openSavePresetDialog}
-                  >
-                    <AppIcon name="save" size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--icon create-save__gen-preset-action"
-                    title={t('map_gen_preset_import_btn')}
-                    aria-label={t('map_gen_preset_import_btn')}
-                    onClick={() => presetImportRef.current?.click()}
-                  >
-                    <AppIcon name="upload" size={16} />
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn--icon create-save__gen-preset-action"
-                    title={t('map_gen_preset_export_btn')}
-                    aria-label={t('map_gen_preset_export_btn')}
-                    onClick={cs.openPresetExportDialog}
-                  >
-                    <AppIcon name="download" size={16} />
-                  </button>
-                  {selectedUserPresetId ? (
+                  <div className="create-save__gen-preset-actions">
                     <button
                       type="button"
-                      className="btn btn--icon create-save__gen-preset-action create-save__gen-preset-action--danger"
-                      title={t('map_gen_user_preset_delete_btn')}
-                      aria-label={t('map_gen_user_preset_delete_btn')}
-                      onClick={() => cs.removeUserPreset(selectedUserPresetId)}
+                      className="btn btn--icon create-save__gen-preset-action"
+                      title={t('map_gen_reset_btn')}
+                      aria-label={t('map_gen_reset_btn')}
+                      onClick={cs.resetMapGenSettings}
                     >
-                      <AppIcon name="delete" size={16} />
+                      <AppIcon name="reset" size={16} />
                     </button>
-                  ) : cs.schemaError ? (
-                    <div
-                      key="map-gen-schema-error"
-                      className="create-save__settings-loading"
-                      role="alert"
+                    <button
+                      type="button"
+                      className="btn btn--icon create-save__gen-preset-action"
+                      title={t('map_gen_user_preset_save_btn')}
+                      aria-label={t('map_gen_user_preset_save_btn')}
+                      onClick={cs.openSavePresetDialog}
                     >
-                      <div className="create-save__settings-loading-card">
-                        <div className="create-save__settings-loading-text">
-                          <span className="create-save__settings-loading-title">
-                            {localizeCreateSaveError(cs.schemaError, t)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
+                      <AppIcon name="save" size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--icon create-save__gen-preset-action"
+                      title={t('map_gen_preset_import_btn')}
+                      aria-label={t('map_gen_preset_import_btn')}
+                      onClick={() => presetImportRef.current?.click()}
+                    >
+                      <AppIcon name="upload" size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--icon create-save__gen-preset-action"
+                      title={t('map_gen_preset_export_btn')}
+                      aria-label={t('map_gen_preset_export_btn')}
+                      onClick={cs.openPresetExportDialog}
+                    >
+                      <AppIcon name="download" size={16} />
+                    </button>
+                    {selectedUserPresetId ? (
+                      <button
+                        type="button"
+                        className="btn btn--icon create-save__gen-preset-action create-save__gen-preset-action--danger"
+                        title={t('map_gen_user_preset_delete_btn')}
+                        aria-label={t('map_gen_user_preset_delete_btn')}
+                        onClick={() =>
+                          cs.removeUserPreset(selectedUserPresetId)
+                        }
+                      >
+                        <AppIcon name="delete" size={16} />
+                      </button>
+                    ) : null}
+                  </div>
                   <input
                     ref={presetImportRef}
                     type="file"
@@ -729,6 +817,12 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
               </div>
             </div>
 
+            {selectedGamePreset?.description ? (
+              <div className="create-save__gen-preset-desc" role="note">
+                {renderRichPresetText(selectedGamePreset.description)}
+              </div>
+            ) : null}
+
             <div
               className="create-save__gen-panel"
               role="tabpanel"
@@ -748,13 +842,24 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     t={t}
                     planets={planets}
                     locked={editorLocked}
+                    guiDescriptions={cs.guiDescriptions}
                   />
                 )}
                 {genTab === 'enemy' && (
-                  <EnemyTab cs={cs} t={t} planets={planets} />
+                  <EnemyTab
+                    cs={cs}
+                    t={t}
+                    planets={planets}
+                    guiDescriptions={cs.guiDescriptions}
+                  />
                 )}
                 {genTab === 'advanced' && (
-                  <AdvancedTab cs={cs} t={t} spaceAge={cs.spaceAge} />
+                  <AdvancedTab
+                    cs={cs}
+                    t={t}
+                    spaceAge={cs.spaceAge}
+                    guiDescriptions={cs.guiDescriptions}
+                  />
                 )}
               </TabPanelsTransition>
             </div>
@@ -1036,16 +1141,60 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                       {t('map_gen_exchange_export_btn')}
                     </button>
                     <div className="create-save__preview-center-row">
-                      <button
-                        type="button"
-                        className="btn btn--icon create-save__preview-recenter-btn"
-                        title={t('map_gen_preview_recenter')}
-                        aria-label={t('map_gen_preview_recenter')}
-                        disabled={!cs.previewUrl || previewInteractionLocked}
-                        onClick={() => previewViewportRef.current?.recenter()}
-                      >
-                        <IconFocus2 size={18} stroke={1.75} aria-hidden />
-                      </button>
+                      <div className="create-save__preview-view-actions">
+                        <button
+                          type="button"
+                          className="btn btn--icon create-save__preview-recenter-btn"
+                          title={t('map_gen_preview_recenter')}
+                          aria-label={t('map_gen_preview_recenter')}
+                          disabled={!cs.previewUrl || previewInteractionLocked}
+                          onClick={() => previewViewportRef.current?.recenter()}
+                        >
+                          <IconCurrentLocation
+                            size={18}
+                            stroke={1.75}
+                            aria-hidden
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--icon create-save__preview-recenter-btn"
+                          title={t('map_gen_preview_fit')}
+                          aria-label={t('map_gen_preview_fit')}
+                          disabled={!cs.previewUrl || previewInteractionLocked}
+                          onClick={() =>
+                            previewViewportRef.current?.fitToView()
+                          }
+                        >
+                          <IconAspectRatio
+                            size={18}
+                            stroke={1.75}
+                            aria-hidden
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--icon create-save__preview-recenter-btn"
+                          title={
+                            previewFullscreen
+                              ? t('map_gen_preview_exit_fullscreen')
+                              : t('map_gen_preview_fullscreen')
+                          }
+                          aria-label={
+                            previewFullscreen
+                              ? t('map_gen_preview_exit_fullscreen')
+                              : t('map_gen_preview_fullscreen')
+                          }
+                          disabled={!cs.previewUrl || previewInteractionLocked}
+                          onClick={togglePreviewFullscreen}
+                        >
+                          {previewFullscreen ? (
+                            <IconMinimize size={18} stroke={1.75} aria-hidden />
+                          ) : (
+                            <IconMaximize size={18} stroke={1.75} aria-hidden />
+                          )}
+                        </button>
+                      </div>
                       <FccSwitch
                         id={markCenterSwitchId}
                         className="create-save__preview-center-marker-option"
@@ -1053,6 +1202,22 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                         checked={showCenterMarker}
                         onChange={setShowCenterMarker}
                         label={t('map_gen_preview_mark_center')}
+                      />
+                      <FccSwitch
+                        id={showGridSwitchId}
+                        className="create-save__preview-center-marker-option"
+                        labelClassName="create-save__preview-center-marker-option-label"
+                        checked={showChunkGrid}
+                        onChange={setShowChunkGrid}
+                        label={t('map_gen_preview_show_grid')}
+                      />
+                      <FccSwitch
+                        id={showStartingAreaSwitchId}
+                        className="create-save__preview-center-marker-option"
+                        labelClassName="create-save__preview-center-marker-option-label"
+                        checked={showStartingArea}
+                        onChange={setShowStartingArea}
+                        label={t('map_gen_preview_show_starting_area')}
                       />
                     </div>
                   </div>
@@ -1076,20 +1241,6 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     <p className="create-save__preview-error modpack-import-dialog__error">
                       {cs.error}
                     </p>
-                  ) : cs.schemaError ? (
-                    <div
-                      key="map-gen-schema-error"
-                      className="create-save__settings-loading"
-                      role="alert"
-                    >
-                      <div className="create-save__settings-loading-card">
-                        <div className="create-save__settings-loading-text">
-                          <span className="create-save__settings-loading-title">
-                            {localizeCreateSaveError(cs.schemaError, t)}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
                   ) : null}
 
                   <div className="create-save__preview-actions">
@@ -1112,7 +1263,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                   className="create-save__fieldset-lock create-save__preview-slot-lock"
                 >
                   <div className="create-save__preview-toolbar">
-                    <div className="create-save__preview-tool-block">
+                    <div className="create-save__preview-toolbar-top">
                       <div
                         className="create-save__preview-tools"
                         role="toolbar"
@@ -1152,126 +1303,142 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                           <IconTrash size={18} stroke={1.75} aria-hidden />
                         </button>
                       </div>
-                      <div className="create-save__preview-style-row">
-                        <div
-                          className="create-save__preview-colors"
-                          role="group"
-                          aria-label={t('map_gen_preview_color_label')}
-                        >
-                          {MAP_PREVIEW_ANNOTATION_COLORS.map((color) => (
-                            <button
-                              key={color.id}
-                              type="button"
-                              className={
-                                'create-save__preview-color-btn' +
-                                (annotationColor === color.value
-                                  ? ' is-active'
-                                  : '')
-                              }
-                              style={{ backgroundColor: color.value }}
-                              title={t(`map_gen_preview_color_${color.id}`)}
-                              aria-label={t(
-                                `map_gen_preview_color_${color.id}`,
-                              )}
-                              aria-pressed={annotationColor === color.value}
-                              disabled={
-                                !cs.previewUrl || previewInteractionLocked
-                              }
-                              onClick={() => setAnnotationColor(color.value)}
-                            />
-                          ))}
-                        </div>
-                        <label
-                          className="create-save__preview-stroke-width"
-                          title={`${t('map_gen_preview_stroke_width_label')}: ${annotationStrokeWidth}`}
-                        >
-                          <span
-                            className="create-save__preview-stroke-dot-box"
-                            aria-hidden
-                          >
-                            <span
-                              className="create-save__preview-stroke-dot"
-                              style={{
-                                width: `${Math.round(
-                                  3 +
-                                    ((annotationStrokeWidth -
-                                      MAP_PREVIEW_STROKE_WIDTH_MIN) /
-                                      Math.max(
-                                        1,
-                                        MAP_PREVIEW_STROKE_WIDTH_MAX -
-                                          MAP_PREVIEW_STROKE_WIDTH_MIN,
-                                      )) *
-                                      11,
-                                )}px`,
-                                height: `${Math.round(
-                                  3 +
-                                    ((annotationStrokeWidth -
-                                      MAP_PREVIEW_STROKE_WIDTH_MIN) /
-                                      Math.max(
-                                        1,
-                                        MAP_PREVIEW_STROKE_WIDTH_MAX -
-                                          MAP_PREVIEW_STROKE_WIDTH_MIN,
-                                      )) *
-                                      11,
-                                )}px`,
-                                backgroundColor: annotationColor,
-                              }}
-                            />
-                          </span>
-                          <input
-                            type="range"
-                            className="create-save__range create-save__preview-stroke-range"
-                            min={MAP_PREVIEW_STROKE_WIDTH_MIN}
-                            max={MAP_PREVIEW_STROKE_WIDTH_MAX}
-                            step={1}
-                            value={annotationStrokeWidth}
-                            aria-label={t('map_gen_preview_stroke_width_label')}
-                            disabled={
-                              !cs.previewUrl || previewInteractionLocked
-                            }
-                            onChange={(e) =>
-                              setAnnotationStrokeWidth(
-                                normalizeAnnotationStrokeWidth(
-                                  Number(e.target.value),
-                                ),
-                              )
-                            }
-                          />
-                          <span className="create-save__preview-stroke-value">
-                            {annotationStrokeWidth}
-                          </span>
-                        </label>
-                      </div>
-                    </div>
-                    <div className="create-save__preview-mode-content">
-                      {annotationTool === 'marker' ? (
-                        <label className="create-save__preview-marker-label-field">
-                          <p className="create-save__preview-hint create-save__preview-hint--above-field">
-                            {t('map_gen_preview_tool_hint_marker')}
-                          </p>
+                      <div className="create-save__preview-mode-content">
+                        {annotationTool === 'marker' ? (
                           <input
                             type="text"
                             className="input create-save__preview-marker-input"
                             maxLength={48}
                             value={markerLabel}
+                            aria-label={t('map_gen_preview_marker_label')}
+                            title={t('map_gen_preview_tool_hint_marker')}
                             placeholder={t('map_gen_preview_marker_label')}
                             disabled={
                               !cs.previewUrl || previewInteractionLocked
                             }
                             onChange={(e) => setMarkerLabel(e.target.value)}
                           />
-                        </label>
-                      ) : (
-                        <p className="create-save__preview-hint">
-                          {annotationTool === 'pan'
-                            ? t('map_gen_preview_controls_hint')
-                            : t(`map_gen_preview_tool_hint_${annotationTool}`)}
-                        </p>
-                      )}
+                        ) : (
+                          <p className="create-save__preview-hint">
+                            {annotationTool === 'pan'
+                              ? t('map_gen_preview_controls_hint')
+                              : t(
+                                  `map_gen_preview_tool_hint_${annotationTool}`,
+                                )}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                    <div
+                      className={
+                        'create-save__preview-style-row' +
+                        (annotationTool === 'pan' || annotationTool === 'eraser'
+                          ? ' is-muted'
+                          : '')
+                      }
+                    >
+                      <div
+                        className="create-save__preview-colors"
+                        role="group"
+                        aria-label={t('map_gen_preview_color_label')}
+                      >
+                        {MAP_PREVIEW_ANNOTATION_COLORS.map((color) => (
+                          <button
+                            key={color.id}
+                            type="button"
+                            className={
+                              'create-save__preview-color-btn' +
+                              (annotationColor === color.value
+                                ? ' is-active'
+                                : '')
+                            }
+                            style={{ backgroundColor: color.value }}
+                            title={t(`map_gen_preview_color_${color.id}`)}
+                            aria-label={t(`map_gen_preview_color_${color.id}`)}
+                            aria-pressed={annotationColor === color.value}
+                            disabled={
+                              !cs.previewUrl || previewInteractionLocked
+                            }
+                            onClick={() => setAnnotationColor(color.value)}
+                          />
+                        ))}
+                      </div>
+                      <label
+                        className="create-save__preview-stroke-width"
+                        title={`${t('map_gen_preview_stroke_width_label')}: ${annotationStrokeWidth}`}
+                      >
+                        <span
+                          className="create-save__preview-stroke-dot-box"
+                          aria-hidden
+                        >
+                          <span
+                            className="create-save__preview-stroke-dot"
+                            style={{
+                              width: `${Math.round(
+                                3 +
+                                  ((annotationStrokeWidth -
+                                    MAP_PREVIEW_STROKE_WIDTH_MIN) /
+                                    Math.max(
+                                      1,
+                                      MAP_PREVIEW_STROKE_WIDTH_MAX -
+                                        MAP_PREVIEW_STROKE_WIDTH_MIN,
+                                    )) *
+                                    11,
+                              )}px`,
+                              height: `${Math.round(
+                                3 +
+                                  ((annotationStrokeWidth -
+                                    MAP_PREVIEW_STROKE_WIDTH_MIN) /
+                                    Math.max(
+                                      1,
+                                      MAP_PREVIEW_STROKE_WIDTH_MAX -
+                                        MAP_PREVIEW_STROKE_WIDTH_MIN,
+                                    )) *
+                                    11,
+                              )}px`,
+                              backgroundColor: annotationColor,
+                            }}
+                          />
+                        </span>
+                        <input
+                          type="range"
+                          className="create-save__range create-save__preview-stroke-range"
+                          min={MAP_PREVIEW_STROKE_WIDTH_MIN}
+                          max={MAP_PREVIEW_STROKE_WIDTH_MAX}
+                          step={1}
+                          value={annotationStrokeWidth}
+                          aria-label={t('map_gen_preview_stroke_width_label')}
+                          disabled={!cs.previewUrl || previewInteractionLocked}
+                          onChange={(e) =>
+                            setAnnotationStrokeWidth(
+                              normalizeAnnotationStrokeWidth(
+                                Number(e.target.value),
+                              ),
+                            )
+                          }
+                        />
+                        <span className="create-save__preview-stroke-value">
+                          {annotationStrokeWidth}
+                        </span>
+                      </label>
                     </div>
                   </div>
                   <div className="create-save__preview-viewport-wrap">
-                    <div className="create-save__preview-square">
+                    <div
+                      ref={previewSquareRef}
+                      className="create-save__preview-square"
+                    >
+                      {previewFullscreen ? (
+                        <button
+                          type="button"
+                          className="btn btn--icon create-save__preview-fs-exit"
+                          title={t('map_gen_preview_exit_fullscreen')}
+                          aria-label={t('map_gen_preview_exit_fullscreen')}
+                          onClick={togglePreviewFullscreen}
+                        >
+                          <IconMinimize size={18} stroke={1.75} aria-hidden />
+                        </button>
+                      ) : null}
                       <MapPreviewViewport
                         ref={previewViewportRef}
                         onInteractionLockChange={setPreviewInteractionLocked}
@@ -1282,6 +1449,13 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                           )
                         }
                         showCenterMarker={showCenterMarker}
+                        showChunkGrid={showChunkGrid}
+                        showStartingArea={showStartingArea}
+                        previewSizeTiles={cs.downloadPreviewSize}
+                        startingAreaMultiplier={sliderToBaselineValue(
+                          ui.startingArea,
+                          STARTING_AREA_DEFAULT_MULT,
+                        )}
                         annotationTool={annotationTool}
                         annotationColor={annotationColor}
                         annotationStrokeWidth={annotationStrokeWidth}
@@ -1502,20 +1676,6 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                       <span className="save-map-modal__exists-badge">
                         {t('map_gen_preset_import_exists')}
                       </span>
-                    ) : cs.schemaError ? (
-                      <div
-                        key="map-gen-schema-error"
-                        className="create-save__settings-loading"
-                        role="alert"
-                      >
-                        <div className="create-save__settings-loading-card">
-                          <div className="create-save__settings-loading-text">
-                            <span className="create-save__settings-loading-title">
-                              {localizeCreateSaveError(cs.schemaError, t)}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
                     ) : null}
                   </li>
                 );
@@ -1719,7 +1879,15 @@ function AutoplaceControlCell({
   );
 }
 
-function ResourceLabel({ iconUrl, name }: { iconUrl?: string; name: string }) {
+function ResourceLabel({
+  iconUrl,
+  name,
+  description,
+}: {
+  iconUrl?: string;
+  name: string;
+  description?: string;
+}) {
   return (
     <>
       {iconUrl ? (
@@ -1730,7 +1898,8 @@ function ResourceLabel({ iconUrl, name }: { iconUrl?: string; name: string }) {
           className="create-save__resource-icon"
         />
       ) : null}
-      <span>{name}</span>
+      <span title={description}>{name}</span>
+      <SettingHint text={description} />
     </>
   );
 }
@@ -1777,7 +1946,11 @@ function ResourcesTab({
                       )
                     }
                   >
-                    <ResourceLabel iconUrl={control.iconUrl} name={name} />
+                    <ResourceLabel
+                      iconUrl={control.iconUrl}
+                      name={name}
+                      description={control.description}
+                    />
                   </AutoplaceControlCell>
                 </td>
                 <td className="create-save__td-planet">
@@ -1892,7 +2065,11 @@ function AutoplaceTable({
                       )
                     }
                   >
-                    <span>{name}</span>
+                    <ResourceLabel
+                      iconUrl={control.iconUrl}
+                      name={name}
+                      description={control.description}
+                    />
                   </AutoplaceControlCell>
                 </td>
                 <td className="create-save__td-planet">
@@ -1946,16 +2123,19 @@ function NauvisPropertyTable({
   t,
   ui,
   planets,
+  guiDescriptions,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
   ui: MapGenUiState;
   planets: MapGenPlanetDef[];
+  guiDescriptions: Record<string, string>;
 }) {
   const rows = [
     {
       id: 'moisture',
       name: t('map_gen_moisture'),
+      description: guiDescriptions['moisture'],
       scale: ui.moistureScale,
       value: ui.moistureBias,
       onScale: (v: number) =>
@@ -1966,6 +2146,7 @@ function NauvisPropertyTable({
     {
       id: 'terrain_type',
       name: t('map_gen_terrain_type'),
+      description: guiDescriptions['aux'],
       scale: ui.auxScale,
       value: ui.auxBias,
       onScale: (v: number) => cs.setMapGenUi((p) => ({ ...p, auxScale: v })),
@@ -1990,7 +2171,8 @@ function NauvisPropertyTable({
           {rows.map((row) => (
             <tr key={row.id}>
               <td className="create-save__td-resource">
-                <span>{row.name}</span>
+                <span title={row.description}>{row.name}</span>
+                <SettingHint text={row.description} />
               </td>
               <td className="create-save__td-planet">
                 <PlanetBadge
@@ -2031,11 +2213,13 @@ function TerrainTab({
   t,
   planets,
   locked,
+  guiDescriptions,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
   planets: MapGenPlanetDef[];
   locked: boolean;
+  guiDescriptions: Record<string, string>;
 }) {
   const ui = cs.mapGenUi;
   const mapTypeLabelId = useId();
@@ -2093,7 +2277,13 @@ function TerrainTab({
       )}
 
       <section className="create-save__gen-section create-save__gen-section--divider">
-        <NauvisPropertyTable cs={cs} t={t} ui={ui} planets={planets} />
+        <NauvisPropertyTable
+          cs={cs}
+          t={t}
+          ui={ui}
+          planets={planets}
+          guiDescriptions={guiDescriptions}
+        />
       </section>
     </div>
   );
@@ -2103,10 +2293,12 @@ function EnemyTab({
   cs,
   t,
   planets,
+  guiDescriptions,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
   planets: MapGenPlanetDef[];
+  guiDescriptions: Record<string, string>;
 }) {
   const ui = cs.mapGenUi;
   const enemyRows = controlRows('enemy', planets);
@@ -2145,7 +2337,11 @@ function EnemyTab({
                             )
                           }
                         >
-                          <span>{name}</span>
+                          <ResourceLabel
+                            iconUrl={control.iconUrl}
+                            name={name}
+                            description={control.description}
+                          />
                         </AutoplaceControlCell>
                       </td>
                       <td className="create-save__td-planet">
@@ -2195,7 +2391,10 @@ function EnemyTab({
       )}
 
       <section className="create-save__gen-section create-save__gen-section--divider">
-        <label className="modpack-import-dialog__option">
+        <label
+          className="modpack-import-dialog__option"
+          title={guiDescriptions['no-enemies-mode']}
+        >
           <input
             type="checkbox"
             checked={ui.noEnemiesMode}
@@ -2204,8 +2403,12 @@ function EnemyTab({
             }
           />
           <span>{t('map_gen_no_enemies')}</span>
+          <SettingHint text={guiDescriptions['no-enemies-mode']} />
         </label>
-        <label className="modpack-import-dialog__option">
+        <label
+          className="modpack-import-dialog__option"
+          title={guiDescriptions['peaceful-mode']}
+        >
           <input
             type="checkbox"
             checked={ui.peacefulMode}
@@ -2214,21 +2417,33 @@ function EnemyTab({
             }
           />
           <span>{t('map_gen_peaceful')}</span>
+          <SettingHint text={guiDescriptions['peaceful-mode']} />
         </label>
         <GenSlider
           kind="autoplace"
           label={t('map_gen_starting_area')}
+          hint={guiDescriptions['starting-area-size']}
           value={ui.startingArea}
           onChange={(v) => cs.setMapGenUi((p) => ({ ...p, startingArea: v }))}
         />
       </section>
 
       <section className="create-save__gen-section create-save__gen-section--divider">
-        <ExpansionSection ui={ui} setUi={cs.setMapGenUi} t={t} />
+        <ExpansionSection
+          ui={ui}
+          setUi={cs.setMapGenUi}
+          t={t}
+          guiDescriptions={guiDescriptions}
+        />
       </section>
 
       <section className="create-save__gen-section create-save__gen-section--divider">
-        <EvolutionSection ui={ui} setUi={cs.setMapGenUi} t={t} />
+        <EvolutionSection
+          ui={ui}
+          setUi={cs.setMapGenUi}
+          t={t}
+          guiDescriptions={guiDescriptions}
+        />
       </section>
     </div>
   );
@@ -2238,10 +2453,12 @@ function AdvancedTab({
   cs,
   t,
   spaceAge,
+  guiDescriptions,
 }: {
   cs: CreateSaveApi;
   t: (key: string) => string;
   spaceAge: boolean;
+  guiDescriptions: Record<string, string>;
 }) {
   const ui = cs.mapGenUi;
   return (
@@ -2314,7 +2531,12 @@ function AdvancedTab({
       </section>
 
       <section className="create-save__gen-section create-save__gen-section--divider">
-        <PollutionSection ui={ui} setUi={cs.setMapGenUi} t={t} />
+        <PollutionSection
+          ui={ui}
+          setUi={cs.setMapGenUi}
+          t={t}
+          guiDescriptions={guiDescriptions}
+        />
       </section>
 
       {spaceAge && (
@@ -2324,6 +2546,7 @@ function AdvancedTab({
           </h4>
           <GenMapGenPercentSteps
             label={t('map_gen_asteroids_spawning_rate')}
+            hint={guiDescriptions['asteroids-spawning-rate']}
             value={ui.asteroidsSpawningRatePercent}
             variant="asteroid"
             onChange={(v) =>
@@ -2339,6 +2562,7 @@ function AdvancedTab({
         </h4>
         <GenMapGenPercentSteps
           label={t('map_gen_spoiling_rate')}
+          hint={guiDescriptions['spoiling-rate']}
           value={ui.spoilingRatePercent}
           variant="autoplace"
           onChange={(v) =>
@@ -2354,15 +2578,20 @@ function PollutionSection({
   ui,
   setUi,
   t,
+  guiDescriptions,
 }: {
   ui: MapGenUiState;
   setUi: CreateSaveApi['setMapGenUi'];
   t: (key: string) => string;
+  guiDescriptions: Record<string, string>;
 }) {
   const p = ui.pollution;
   return (
     <>
-      <label className="modpack-import-dialog__option">
+      <label
+        className="modpack-import-dialog__option"
+        title={guiDescriptions['pollution']}
+      >
         <input
           type="checkbox"
           checked={p.enabled}
@@ -2374,9 +2603,11 @@ function PollutionSection({
           }
         />
         <span>{t('map_gen_section_pollution')}</span>
+        <SettingHint text={guiDescriptions['pollution']} />
       </label>
       <GenPercentRow
         label={t('map_gen_pollution_absorption')}
+        hint={guiDescriptions['pollution-absorption-modifier']}
         value={p.absorptionModifierPercent}
         spec={POLLUTION_FIELD_SPECS.absorptionModifierPercent}
         disabled={!p.enabled}
@@ -2389,6 +2620,7 @@ function PollutionSection({
       />
       <GenPercentRow
         label={t('map_gen_pollution_attack_cost')}
+        hint={guiDescriptions['enemy-attack-pollution-consumption-modifier']}
         value={p.attackCostModifierPercent}
         spec={POLLUTION_FIELD_SPECS.attackCostModifierPercent}
         disabled={!p.enabled}
@@ -2401,6 +2633,7 @@ function PollutionSection({
       />
       <GenNumericRow
         label={t('map_gen_pollution_tree_damage')}
+        hint={guiDescriptions['minimum-pollution-to-damage-trees']}
         value={p.minPollutionToDamageTrees}
         spec={POLLUTION_FIELD_SPECS.minPollutionToDamageTrees}
         disabled={!p.enabled}
@@ -2413,6 +2646,7 @@ function PollutionSection({
       />
       <GenNumericRow
         label={t('map_gen_pollution_tree_restore')}
+        hint={guiDescriptions['pollution-absorbed-per-tree-damaged']}
         value={p.pollutionAbsorbedPerTree}
         spec={POLLUTION_FIELD_SPECS.pollutionAbsorbedPerTree}
         disabled={!p.enabled}
@@ -2425,6 +2659,7 @@ function PollutionSection({
       />
       <GenPercentRow
         label={t('map_gen_pollution_diffusion')}
+        hint={guiDescriptions['pollution-diffusion-ratio']}
         value={p.diffusionRatioPercent}
         spec={POLLUTION_FIELD_SPECS.diffusionRatioPercent}
         disabled={!p.enabled}
@@ -2443,15 +2678,20 @@ function EvolutionSection({
   ui,
   setUi,
   t,
+  guiDescriptions,
 }: {
   ui: MapGenUiState;
   setUi: CreateSaveApi['setMapGenUi'];
   t: (key: string) => string;
+  guiDescriptions: Record<string, string>;
 }) {
   const ev = ui.enemyEvolution;
   return (
     <>
-      <label className="modpack-import-dialog__option">
+      <label
+        className="modpack-import-dialog__option"
+        title={guiDescriptions['evolution']}
+      >
         <input
           type="checkbox"
           checked={ev.enabled}
@@ -2466,9 +2706,11 @@ function EvolutionSection({
           }
         />
         <span>{t('map_gen_evolution_enabled')}</span>
+        <SettingHint text={guiDescriptions['evolution']} />
       </label>
       <GenNumericRow
         label={t('map_gen_evolution_time')}
+        hint={guiDescriptions['evolution-time-factor']}
         value={ev.timeFactor}
         spec={EVOLUTION_FIELD_SPECS.timeFactor}
         disabled={!ev.enabled}
@@ -2481,6 +2723,7 @@ function EvolutionSection({
       />
       <GenNumericRow
         label={t('map_gen_evolution_destroy')}
+        hint={guiDescriptions['evolution-destroy-factor']}
         value={ev.destroyFactor}
         spec={EVOLUTION_FIELD_SPECS.destroyFactor}
         disabled={!ev.enabled}
@@ -2493,6 +2736,7 @@ function EvolutionSection({
       />
       <GenNumericRow
         label={t('map_gen_evolution_pollution')}
+        hint={guiDescriptions['evolution-pollution-factor']}
         value={ev.pollutionFactor}
         spec={EVOLUTION_FIELD_SPECS.pollutionFactor}
         disabled={!ev.enabled}
@@ -2511,15 +2755,20 @@ function ExpansionSection({
   ui,
   setUi,
   t,
+  guiDescriptions,
 }: {
   ui: MapGenUiState;
   setUi: CreateSaveApi['setMapGenUi'];
   t: (key: string) => string;
+  guiDescriptions: Record<string, string>;
 }) {
   const ex = ui.enemyExpansion;
   return (
     <>
-      <label className="modpack-import-dialog__option">
+      <label
+        className="modpack-import-dialog__option"
+        title={guiDescriptions['enemy-expansion-group-tile']}
+      >
         <input
           type="checkbox"
           checked={ex.enabled}
@@ -2534,9 +2783,11 @@ function ExpansionSection({
           }
         />
         <span>{t('map_gen_expansion_enabled')}</span>
+        <SettingHint text={guiDescriptions['enemy-expansion-group-tile']} />
       </label>
       <GenNumericRow
         label={t('map_gen_expansion_distance')}
+        hint={guiDescriptions['enemy-expansion-maximum-expansion-distance']}
         value={ex.maxExpansionDistance}
         spec={EXPANSION_FIELD_SPECS.maxExpansionDistance}
         disabled={!ex.enabled}
@@ -2549,6 +2800,7 @@ function ExpansionSection({
       />
       <GenNumericRow
         label={t('map_gen_expansion_group_min')}
+        hint={guiDescriptions['enemy-expansion-evolution-group-size-factor']}
         value={ex.settlerGroupMin}
         spec={EXPANSION_FIELD_SPECS.settlerGroupMin}
         disabled={!ex.enabled}
@@ -2564,6 +2816,7 @@ function ExpansionSection({
       />
       <GenNumericRow
         label={t('map_gen_expansion_group_max')}
+        hint={guiDescriptions['enemy-expansion-evolution-group-size-factor']}
         value={ex.settlerGroupMax}
         spec={EXPANSION_FIELD_SPECS.settlerGroupMax}
         disabled={!ex.enabled}
@@ -2579,6 +2832,7 @@ function ExpansionSection({
       />
       <GenNumericRow
         label={t('map_gen_expansion_cooldown_min')}
+        hint={guiDescriptions['enemy-expansion-minimum-expansion-cooldown']}
         value={ex.minCooldownMinutes}
         spec={EXPANSION_FIELD_SPECS.minCooldownMinutes}
         unit={t('map_gen_minutes_abbr')}
@@ -2592,6 +2846,7 @@ function ExpansionSection({
       />
       <GenNumericRow
         label={t('map_gen_expansion_cooldown_max')}
+        hint={guiDescriptions['enemy-expansion-maximum-expansion-cooldown']}
         value={ex.maxCooldownMinutes}
         spec={EXPANSION_FIELD_SPECS.maxCooldownMinutes}
         unit={t('map_gen_minutes_abbr')}

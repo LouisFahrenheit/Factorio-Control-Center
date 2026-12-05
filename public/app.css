@@ -9349,15 +9349,15 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  border-radius: 10px;
+  border-radius: 8px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--bg-data) 84%, var(--bg-widget) 16%);
-  border: 1px solid color-mix(in srgb, var(--border-dark) 88%, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  background: var(--bg-data);
+  border: 1px solid var(--border-dark);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.16);
 }
 
 .map-gen-card--preview {
-  border-color: color-mix(in srgb, var(--accent) 16%, var(--border-dark) 84%);
+  border-color: var(--border-dark);
   width: 100%;
   min-width: 0;
 }
@@ -9367,10 +9367,9 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   align-items: center;
   gap: 8px;
   flex: 0 0 auto;
-  padding: 9px 12px;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--border-dark) 78%, transparent);
-  background: color-mix(in srgb, var(--bg-widget) 82%, var(--bg-main) 18%);
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--border-dark);
+  background: var(--bg-widget);
 }
 
 .map-gen-card__header--preview {
@@ -9734,22 +9733,25 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 .create-save__preview-toolbar {
   flex: 0 0 auto;
   display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 16px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  min-height: 56px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-widget) 46%, var(--bg-panel));
+  border: 1px solid color-mix(in srgb, var(--border-dark) 75%, transparent);
 }
 
-.create-save__preview-tool-block {
-  flex: 0 0 auto;
+.create-save__preview-toolbar-top {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
 }
 
 .create-save__preview-tools {
@@ -9757,10 +9759,10 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px;
+  padding: 3px;
   border-radius: 8px;
-  background: color-mix(in srgb, var(--bg-widget) 70%, transparent);
-  border: 1px solid color-mix(in srgb, var(--border-dark) 70%, transparent);
+  background: color-mix(in srgb, var(--bg-widget) 78%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 75%, transparent);
 }
 
 .create-save__preview-tool-btn.is-active {
@@ -9775,20 +9777,18 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 }
 
 .create-save__preview-mode-content {
-  flex: 1 1 auto;
-  min-width: 120px;
-  max-width: 420px;
+  flex: 1 1 180px;
+  min-width: 150px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  justify-content: flex-end;
 }
 
 .create-save__preview-hint {
-  flex: 1 1 auto;
   margin: 0;
   min-width: 0;
-  text-align: left;
-  font-size: 0.82em;
+  text-align: right;
+  font-size: 0.8em;
   line-height: 1.35;
   color: var(--text-muted);
   letter-spacing: 0.01em;
@@ -9796,23 +9796,50 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 
 .create-save__preview-center-row {
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
   width: 100%;
 }
 
-.create-save__preview-center-row .create-save__preview-recenter-btn {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 2.25em;
-  padding: 4px 10px;
+.create-save__preview-view-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+}
+
+.create-save__preview-view-actions .create-save__preview-recenter-btn {
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  padding: 4px 8px;
+  justify-content: center;
 }
 
 .create-save__preview-center-row .create-save__preview-center-marker-option {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
   margin-top: 0;
   max-width: none;
+}
+
+.create-save__setting-hint {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 5px;
+  color: var(--text-muted);
+  opacity: 0.55;
+  cursor: help;
+  vertical-align: middle;
+  transition:
+    opacity 0.15s ease,
+    color 0.15s ease;
+}
+
+.create-save__setting-hint:hover {
+  opacity: 0.95;
+  color: var(--accent, #f6b256);
 }
 
 .create-save__preview-recenter-btn {
@@ -10080,6 +10107,43 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   touch-action: none;
 }
 
+.create-save__preview-guides-svg {
+  position: absolute;
+  display: block;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.create-save__preview-square:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  max-width: none;
+  max-height: none;
+  aspect-ratio: auto;
+  border-radius: 0;
+  background: #141619;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.create-save__preview-square:fullscreen .create-save__preview-viewport {
+  width: min(100vw, 100vh);
+  height: min(100vw, 100vh);
+}
+
+.create-save__preview-fs-exit {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 20;
+  width: auto;
+  min-width: 2.25em;
+  padding: 6px 10px;
+  background: rgba(20, 22, 25, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
 .create-save__preview-annotations-svg {
   display: block;
   width: 100%;
@@ -10127,30 +10191,71 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 .create-save__gen-preset-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
 }
 
 .create-save__gen-preset-row .create-save__gen-preset-picker {
   flex: 1 1 auto;
-  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  min-width: 10rem;
+}
+
+.create-save__gen-preset-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 3px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-log) 55%, var(--bg-main) 45%);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 82%, transparent);
 }
 
 .create-save__gen-preset-action {
   flex: 0 0 auto;
+  box-sizing: border-box;
+  min-width: 28px;
+  width: 28px;
+  min-height: 28px;
+  height: 28px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted, #aaa);
+  box-shadow: none;
+}
+
+.create-save__gen-preset-action:not(:disabled):hover {
+  color: var(--text, #fff);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-widget) 90%);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--border) 74%);
 }
 
 .create-save__gen-preset-action--danger {
   color: #ffb4b4;
 }
 
+.create-save__gen-preset-action--danger:not(:disabled):hover {
+  color: #ffd0d0;
+  background: color-mix(in srgb, #e05050 18%, var(--bg-widget) 82%);
+  border-color: color-mix(in srgb, #e05050 40%, var(--border) 60%);
+}
+
 .create-save__seed-history-panel {
   margin-top: 8px;
-  padding: 8px 10px 10px;
-  border-radius: 6px;
+  padding: 10px 12px;
+  border-radius: 8px;
   border: 1px solid var(--border-dark);
-  border-top-color: var(--border-inset-t);
-  border-left-color: var(--border-inset-t);
-  background: transparent;
+  background: color-mix(in srgb, var(--bg-widget) 78%, var(--bg-data) 22%);
   min-height: 92px;
 }
 
@@ -10162,16 +10267,19 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   font-weight: 600;
   letter-spacing: 0.02em;
   text-transform: uppercase;
+  text-align: center;
 }
 
 .create-save__seed-history-slots {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
   gap: 6px;
   min-height: 62px;
 }
 
 .create-save__seed-history-slot--empty {
+  width: 100%;
   min-height: 28px;
   border-radius: 6px;
   border: 1px dashed color-mix(in srgb, var(--border-dark) 72%, transparent);
@@ -10181,6 +10289,9 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 
 .create-save__seed-history-btn {
   appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   min-height: 28px;
   min-width: 0;
   max-width: none;
@@ -10236,16 +10347,26 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 
 .create-save__preview-style-row {
   display: flex;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 8px 12px;
+  width: 100%;
+  padding: 7px 2px 2px;
+  border-top: 1px solid color-mix(in srgb, var(--border-dark) 55%, transparent);
+  transition: opacity 0.15s ease;
+}
+
+.create-save__preview-style-row.is-muted {
+  opacity: 0.58;
 }
 
 .create-save__preview-colors {
   display: flex;
   flex-wrap: nowrap;
+  align-items: center;
   justify-content: flex-start;
-  gap: 6px;
+  gap: 7px;
 }
 
 .create-save__preview-stroke-width {
@@ -10297,13 +10418,18 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 }
 
 .create-save__preview-color-btn {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   border: 2px solid rgba(255, 255, 255, 0.35);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: pointer;
   padding: 0;
+  transition: transform 0.12s ease;
+}
+
+.create-save__preview-color-btn:hover {
+  transform: scale(1.08);
 }
 
 .create-save__preview-color-btn.is-active {
@@ -10314,17 +10440,18 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 .create-save__preview-marker-label-field {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 5px;
   margin-top: 0;
   width: 100%;
   max-width: 100%;
 }
 
 .create-save__preview-marker-input {
-  height: 28px;
-  padding: 2px 8px;
+  height: 32px;
+  padding: 4px 10px;
   font-size: 0.85em;
   width: 100%;
+  max-width: 260px;
 }
 
 .create-save__preview-hint--above-field {
@@ -10964,34 +11091,78 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 
 .create-save__gen-toolbar {
   display: flex;
-  align-items: center;
+  flex-direction: row;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px 12px;
-  padding: 10px 12px;
-  border-bottom: 1px solid
-    color-mix(in srgb, var(--border-dark) 78%, transparent);
-  background: color-mix(in srgb, var(--bg-widget) 82%, var(--bg-main) 18%);
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border-dark);
+  background: var(--bg-widget);
   position: relative;
-  z-index: 4;
+  z-index: 12;
   overflow: visible;
 }
 
 .create-save__gen-preset {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
+  flex: 1 1 16rem;
+  min-width: 0;
   padding: 0;
   margin: 0;
   border: none;
 }
 
-.create-save__gen-preset-label {
-  white-space: nowrap;
-  color: var(--text-muted, #aaa);
+.create-save__gen-preset-desc {
+  padding: 6px 14px;
   font-size: 0.82em;
-  font-weight: 550;
-  letter-spacing: 0.02em;
+  line-height: 1.35;
+  color: var(--text-muted);
+  border-bottom: 1px solid var(--border-dark);
+  background: color-mix(in srgb, var(--bg-data) 80%, var(--bg-widget) 20%);
+  word-break: break-word;
+}
+
+.create-save__gen-preset-desc .factorio-rich-badge,
+.create-save__gen-preset-picker--wide .factorio-rich-badge {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  margin: 0 3px;
+}
+
+.create-save__gen-preset-picker--wide {
+  width: 100%;
+  max-width: 100%;
+}
+
+.create-save__gen-preset-picker--wide .create-save__gen-preset-trigger {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  height: auto;
+  border-radius: 8px;
+}
+
+.create-save__gen-preset-picker--wide .create-save__gen-preset-trigger-text {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: unset;
+  line-height: 1.3;
+}
+
+.create-save__gen-preset-picker--wide .create-save__gen-preset-menu {
+  max-width: min(calc(100vw - 48px), 34rem);
+  max-height: min(60vh, 24rem);
+  overflow-y: auto;
+}
+
+.create-save__gen-preset-picker--wide .create-save__gen-preset-option {
+  white-space: normal;
 }
 
 .create-save__gen-preset-picker {
@@ -11105,10 +11276,17 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 
 .create-save__gen-tabs {
   display: flex;
-  flex: 1;
-  flex-wrap: wrap;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 4px;
+  box-sizing: border-box;
+  height: 36px;
+  width: auto;
+  max-width: 100%;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
   padding: 3px;
   border-radius: 8px;
   background: color-mix(in srgb, var(--bg-log) 55%, var(--bg-main) 45%);
@@ -11118,8 +11296,13 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 .create-save__gen-tab {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  height: 28px;
+  white-space: nowrap;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
@@ -11184,13 +11367,16 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   width: 100%;
   overflow-x: auto;
   overflow-y: auto;
-  padding: 12px 14px 14px;
+  padding: 10px 12px 12px;
   box-sizing: border-box;
 }
 
 .create-save__table-wrap {
   overflow-x: auto;
   overflow-y: visible;
+  border-radius: 8px;
+  border: 1px solid var(--border-dark);
+  background: var(--bg-data);
 }
 
 .create-save__gen-table {
@@ -11209,37 +11395,45 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   text-align: left;
   color: var(--text-muted, #aaa);
   font-weight: 700;
-  font-size: 0.78em;
-  letter-spacing: 0.06em;
+  font-size: 0.74rem;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
-  padding: 8px 6px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 75%, transparent);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border-dark);
   white-space: nowrap;
-  background: color-mix(in srgb, var(--bg-widget) 70%, var(--bg-main) 30%);
+  background: var(--bg-widget);
   position: sticky;
   top: 0;
   z-index: 1;
 }
 
 .create-save__gen-table tbody td {
-  padding: 6px;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  padding: 4px 10px;
+  border-bottom: 1px solid
+    color-mix(in srgb, var(--border-dark) 80%, transparent);
   vertical-align: middle;
   overflow: visible;
-  transition: background-color 0.15s ease;
+  transition: background-color 0.12s ease;
+}
+
+.create-save__gen-table tbody tr:nth-child(even) td {
+  background: color-mix(in srgb, var(--bg-widget) 26%, transparent);
 }
 
 .create-save__gen-table tbody tr:hover td {
   background: var(--fcc-row-hover-bg);
 }
 
-.create-save__gen-table thead th:not(.create-save__th-resource),
+.create-save__gen-table thead th:not(.create-save__th-resource) {
+  text-align: center;
+}
+
 .create-save__gen-table tbody td:not(.create-save__td-resource) {
   text-align: right;
 }
 
 .create-save__gen-table tbody tr {
-  min-height: 34px;
+  min-height: 30px;
 }
 
 .create-save__gen-table tbody tr:last-child td {
@@ -11264,6 +11458,7 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   min-width: 6.5rem;
   padding-left: 6px;
   padding-right: 6px;
+  text-align: center !important;
   white-space: normal;
   line-height: 1.25;
   vertical-align: bottom;
@@ -11274,23 +11469,36 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   min-width: 6.5rem;
   padding-left: 6px;
   padding-right: 6px;
+  text-align: center !important;
   vertical-align: middle;
+}
+
+.create-save__td-planet .create-save__planet-badges {
+  justify-content: center;
 }
 
 .create-save__td-planet .create-save__planet-badge {
   display: inline-flex;
-  margin-left: auto;
+  margin-left: 0;
 }
 
 .create-save__gen-table
   thead
   th:not(.create-save__th-resource):not(.create-save__th-planet),
 .create-save__gen-table td.create-save__td-slider {
-  width: 180px;
-  min-width: 180px;
+  width: 184px;
+  min-width: 184px;
   max-width: none;
-  padding-left: 4px;
-  padding-right: 4px;
+  padding-left: 8px;
+  padding-right: 10px;
+}
+
+.create-save__gen-table td.create-save__td-slider .muted {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 3.25rem;
+  opacity: 0.55;
 }
 
 .create-save__slider-compact {
@@ -11398,6 +11606,21 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   accent-color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.create-save__resource-icon {
+  border-radius: 6px;
+  padding: 2px;
+  box-sizing: content-box;
+  background: color-mix(in srgb, var(--bg-main) 50%, var(--bg-widget) 50%);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 82%, transparent);
+}
+
+.create-save__planet-badge {
+  border-radius: 999px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--bg-main) 55%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 78%, transparent);
 }
 
 .create-save__map-gen-icon {

@@ -58,7 +58,9 @@ export function parseFactorioColor(rawColor: string): string | null {
       .map((p) => Number(p));
 
     if (parts.length >= 3 && parts.every((n) => !Number.isNaN(n))) {
-      const isFloat = parts.slice(0, 3).some((n) => n > 0 && n <= 1 && n % 1 !== 0);
+      const isFloat = parts
+        .slice(0, 3)
+        .some((n) => n > 0 && n <= 1 && n % 1 !== 0);
       const to255 = (n: number) => {
         if (isFloat) return Math.max(0, Math.min(255, Math.round(n * 255)));
         return Math.max(0, Math.min(255, Math.round(n)));
@@ -69,7 +71,10 @@ export function parseFactorioColor(rawColor: string): string | null {
 
       if (parts.length >= 4) {
         const rawA = parts[3]!;
-        const a = rawA > 1 ? Math.max(0, Math.min(1, rawA / 255)) : Math.max(0, Math.min(1, rawA));
+        const a =
+          rawA > 1
+            ? Math.max(0, Math.min(1, rawA / 255))
+            : Math.max(0, Math.min(1, rawA));
         return `rgba(${r}, ${g}, ${b}, ${a})`;
       }
       return `rgb(${r}, ${g}, ${b})`;
@@ -126,11 +131,17 @@ export function stripFactorioRichText(text: string): string {
   if (!text || typeof text !== 'string') return '';
   return text
     .replace(/\\n/g, '\n')
-    .replace(/__([A-Z_]+)__([^_\s]+(?:-[^_\s]+)*)__/g, (_m, _type, id: string) => humanizeFactorioId(id))
-    .replace(/\[(?:item|entity|fluid|recipe|technology)=([^\]|]+)(?:\|([^\]]+))?\]/gi, (_m, id, label) => label || humanizeFactorioId(id))
+    .replace(
+      /__([A-Z_]+)__([^_\s]+(?:-[^_\s]+)*)__/g,
+      (_m, _type, id: string) => humanizeFactorioId(id),
+    )
+    .replace(
+      /\[(?:item|entity|fluid|recipe|technology|planet|space-location)=([^\]|]+)(?:\|([^\]]+))?\]/gi,
+      (_m, id, label) => label || humanizeFactorioId(id),
+    )
     .replace(/\[\/?(?:font|color)[^\]]*\]/gi, '')
     .replace(
-      /\[(?:item|entity|fluid|recipe|virtual-signal|technology|achievement|tile|item-group|gps|special-item|utility|img)[^\]]*\]/gi,
+      /\[(?:item|entity|fluid|recipe|virtual-signal|technology|achievement|tile|item-group|gps|special-item|utility|planet|space-location|img)[^\]]*\]/gi,
       '',
     )
     .trim();
@@ -150,6 +161,11 @@ interface FormatState {
 export function renderFactorioRichText(
   text: string,
   instanceId?: string,
+  resolveIconUrl?: (
+    tagName: string,
+    rawTagId: string,
+    cleanId: string,
+  ) => string,
 ): ReactNode {
   if (!text || typeof text !== 'string') return null;
 
@@ -220,7 +236,10 @@ export function renderFactorioRichText(
 
     // Output any text before this tag
     if (matchIndex > lastIndex) {
-      pushTextSpan(normalized.substring(lastIndex, matchIndex), `t-${tokenIndex++}`);
+      pushTextSpan(
+        normalized.substring(lastIndex, matchIndex),
+        `t-${tokenIndex++}`,
+      );
     }
     lastIndex = matchIndex + fullTag.length;
 
@@ -263,22 +282,25 @@ export function renderFactorioRichText(
         tagName === 'fluid' ||
         tagName === 'recipe' ||
         tagName === 'technology' ||
+        tagName === 'planet' ||
+        tagName === 'space-location' ||
         tagName === 'img' ||
         tagName === 'tile' ||
         tagName === 'virtual-signal') &&
       tagValue
     ) {
       // Support [item=iron-gear-wheel], [item=iron-gear-wheel|Железная шестерня],
-      // [tile=oil-ocean-shallow], and [img=item/aai-signal-receiver]
-      let id = tagValue.trim();
+      // [tile=oil-ocean-shallow], [planet=nauvis], and [img=item/aai-signal-receiver]
+      let rawId = tagValue.trim();
       let customLabel: string | undefined;
 
-      if (id.includes('|')) {
-        const pipeIdx = id.indexOf('|');
-        customLabel = id.slice(pipeIdx + 1).trim();
-        id = id.slice(0, pipeIdx).trim();
+      if (rawId.includes('|')) {
+        const pipeIdx = rawId.indexOf('|');
+        customLabel = rawId.slice(pipeIdx + 1).trim();
+        rawId = rawId.slice(0, pipeIdx).trim();
       }
 
+      let id = rawId;
       if (tagName === 'img' && id.includes('/')) {
         const slashIdx = id.indexOf('/');
         id = id.slice(slashIdx + 1).trim();
@@ -301,8 +323,12 @@ export function renderFactorioRichText(
         continue;
       }
 
-      const instParam = instanceId ? `&instance_id=${encodeURIComponent(instanceId)}` : '';
-      const iconUrl = `/api/mod-settings/icon?id=${encodeURIComponent(id)}${instParam}`;
+      const instParam = instanceId
+        ? `&instance_id=${encodeURIComponent(instanceId)}`
+        : '';
+      const iconUrl = resolveIconUrl
+        ? resolveIconUrl(tagName, rawId, id)
+        : `/api/mod-settings/icon?id=${encodeURIComponent(id)}${instParam}`;
 
       nodes.push(
         <span
@@ -319,11 +345,17 @@ export function renderFactorioRichText(
               // Hide broken image smoothly and show fallback icon
               (e.currentTarget as HTMLElement).style.display = 'none';
               const parent = e.currentTarget.parentElement;
-              const fallback = parent?.querySelector<HTMLElement>('.factorio-rich-badge__icon');
+              const fallback = parent?.querySelector<HTMLElement>(
+                '.factorio-rich-badge__icon',
+              );
               if (fallback) fallback.style.display = 'inline-block';
             }}
           />
-          <span className="factorio-rich-badge__icon" aria-hidden="true" style={{ display: 'none' }} />
+          <span
+            className="factorio-rich-badge__icon"
+            aria-hidden="true"
+            style={{ display: 'none' }}
+          />
         </span>,
       );
     }
@@ -336,4 +368,3 @@ export function renderFactorioRichText(
 
   return nodes;
 }
-

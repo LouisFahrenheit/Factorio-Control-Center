@@ -5,6 +5,7 @@ export type MapGenControlDef = {
   category: 'resource' | 'terrain' | 'enemy' | 'cliff' | 'special';
   canBeDisabled?: boolean;
   label?: string;
+  description?: string;
   iconUrl?: string;
 };
 
@@ -20,6 +21,7 @@ export type MapGenPlanetDef = {
 export type MapGenPresetDef = {
   id: string;
   label?: string;
+  description?: string;
   basic_settings?: Record<string, unknown>;
   advanced_settings?: Record<string, unknown>;
 };

@@ -19,11 +19,13 @@ import {
 } from './map-gen-presets';
 import {
   getCachedModMapGenDump,
+  getLastMapGenDumpError,
   getModMapGenDump,
   modsStateFingerprint,
   readEnabledThirdPartyMods,
   readFactorioVirtualAssetPng,
   resolveDynamicSchemaForServer,
+  resolveRichTextIcon,
 } from './map-gen-mod-dump';
 import { hasSpaceAge, isErrorResult, selectedInstance } from '../ops-utils';
 import { PathManager } from '../path-manager';
@@ -203,7 +205,11 @@ export class MapGenOpsService {
       uiLang,
     });
     if (!dynamic) {
-      return { ok: false, error: 'map_gen_schema_failed' };
+      return {
+        ok: false,
+        error:
+          getLastMapGenDumpError(exe, serverPath) || 'map_gen_schema_failed',
+      };
     }
     return {
       ok: true,
@@ -211,6 +217,7 @@ export class MapGenOpsService {
       slider_steps: 10,
       planets: dynamic.planets,
       presets: dynamic.presets,
+      gui_descriptions: dynamic.guiDescriptions,
     };
   }
 
@@ -234,7 +241,12 @@ export class MapGenOpsService {
     instanceId?: string,
   ): Promise<Buffer | null> {
     const cleanId = String(id || '').trim();
-    if (!cleanId || (kind !== 'planet' && kind !== 'control')) return null;
+    if (
+      !cleanId ||
+      (kind !== 'planet' && kind !== 'control' && kind !== 'rich')
+    ) {
+      return null;
+    }
     const instId = String(instanceId || '').trim();
     const item = instId
       ? this.instances.getById(instId)
@@ -246,7 +258,9 @@ export class MapGenOpsService {
     const virtualPath =
       kind === 'planet'
         ? dump.planetIcons.get(cleanId)
-        : dump.controlIcons.get(cleanId);
+        : kind === 'control'
+          ? dump.controlIcons.get(cleanId)
+          : resolveRichTextIcon(cleanId, dump);
     if (!virtualPath) return null;
     return readFactorioVirtualAssetPng(item.serverPath, virtualPath);
   }
