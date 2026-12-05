@@ -667,6 +667,8 @@
   "modpack_rename_btn": "Rename…",
   "modpack_delete_btn": "Delete",
   "modpack_export_btn": "Export modpack",
+  "modpack_download_btn": "Download...",
+  "modpack_export_large_warning": "This modpack is {0}. Packing and downloading a full ZIP archive may take a while and use significant bandwidth; consider using the lightweight .fcc manifest instead.",
   "modpack_import_btn": "Import modpack",
   "modpack_import_confirm_btn": "Add",
   "modpack_save_dialog_title": "Save modpack",

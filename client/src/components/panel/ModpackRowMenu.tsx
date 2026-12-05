@@ -12,6 +12,7 @@ interface ModpackRowMenuProps {
   position: { x: number; y: number };
   onClose: () => void;
   onActivate: () => void;
+  onExport: () => void;
   onRename: () => void;
   onDelete: () => void;
   t: (key: string) => string;
@@ -25,6 +26,7 @@ export function ModpackRowMenu({
   position,
   onClose,
   onActivate,
+  onExport,
   onRename,
   onDelete,
   t,
@@ -56,6 +58,18 @@ export function ModpackRowMenu({
       >
         <AppIcon name="folder_check" size={16} />
         {t('modpack_activate_btn')}
+      </button>
+      <button
+        type="button"
+        className="btn instance-row-menu__item btn--with-icon"
+        id="btnModpackMenuDownload"
+        onClick={(ev) => {
+          ev.stopPropagation();
+          onExport();
+        }}
+      >
+        <AppIcon name="download" size={16} />
+        {t('modpack_download_btn')}
       </button>
       <button
         type="button"

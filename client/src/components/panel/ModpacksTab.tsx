@@ -634,6 +634,10 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
           closeMenu();
           modpacks.openActivateDialog(menuName);
         }}
+        onExport={() => {
+          closeMenu();
+          modpacks.exportPack(menuName);
+        }}
         onRename={() => {
           closeMenu();
           modpacks.openRenameDialog(menuName);

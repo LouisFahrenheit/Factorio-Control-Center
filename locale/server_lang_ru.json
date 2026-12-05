@@ -668,6 +668,8 @@
   "modpack_rename_btn": "Переименовать…",
   "modpack_delete_btn": "Удалить",
   "modpack_export_btn": "Экспорт модпака",
+  "modpack_download_btn": "Скачать...",
+  "modpack_export_large_warning": "Размер модпака — {0}. Упаковка и скачивание полного ZIP-архива могут занять заметное время и трафик; при необходимости используйте лёгкий манифест .fcc.",
   "modpack_import_btn": "Импорт модпака",
   "modpack_import_confirm_btn": "Добавить",
   "modpack_save_dialog_title": "Сохранение модпака",

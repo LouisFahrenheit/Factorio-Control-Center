@@ -109,6 +109,7 @@ export function useModpacks(
 
   const [exportOpen, setExportOpen] = useState(false);
   const [exportName, setExportName] = useState('');
+  const [exportSizeBytes, setExportSizeBytes] = useState(0);
   const [exportHasSettings, setExportHasSettings] = useState(false);
   const [exportIncludeSettings, setExportIncludeSettings] = useState(false);
   const [exportFormat, setExportFormat] = useState<'zip' | 'fcc'>('zip');
@@ -495,6 +496,7 @@ export function useModpacks(
       const row = rows.find((x) => x.name === name);
       const hasSettings = !!row?.has_mod_settings;
       setExportName(name);
+      setExportSizeBytes(Number(row?.size_bytes) || 0);
       setExportHasSettings(hasSettings);
       setExportIncludeSettings(hasSettings);
       setExportFormat('zip');
@@ -506,6 +508,7 @@ export function useModpacks(
   const closeExportDialog = useCallback(() => {
     setExportOpen(false);
     setExportName('');
+    setExportSizeBytes(0);
   }, []);
 
   const submitExport = useCallback(async () => {
@@ -864,6 +867,7 @@ export function useModpacks(
     submitImport,
     exportOpen,
     exportName,
+    exportSizeBytes,
     exportHasSettings,
     exportIncludeSettings,
     setExportIncludeSettings,
