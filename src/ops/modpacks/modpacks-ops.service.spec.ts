@@ -301,5 +301,22 @@ describe('ModpacksOpsService', () => {
       const res = service.exportPrepare('non-existent');
       expect(res).toEqual({ ok: false, error: 'not_found' });
     });
+
+    it('passes exact pinned versions to modJobs.start when version_mode is exact', () => {
+      mockModJobs.start = jest.fn().mockReturnValue({ ok: true });
+      const expRes = service.exportPrepare('exportable-pack', false, '', 'fcc');
+      const filePath = String(expRes.path);
+      service.importUpload(filePath, 'imported-exact');
+      fs.rmSync(filePath, { force: true });
+
+      service.importStartDownload('imported-exact', { version_mode: 'exact' });
+      const call = (mockModJobs.start as jest.Mock).mock.calls[0] as [
+        string,
+        { modpack_name: string; mods: string[] },
+      ];
+      expect(call[0]).toBe('import_modpack');
+      expect(call[1].modpack_name).toBe('imported-exact');
+      expect(call[1].mods.some((m) => m.includes('@'))).toBe(true);
+    });
   });
 });

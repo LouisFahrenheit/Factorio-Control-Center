@@ -255,10 +255,12 @@ export class ModPlanService {
     modsDir: string,
     rootModInput: string,
     rootVersion?: string,
+    gameVersionOverride?: string,
   ): Promise<ModPlanItem[]> {
     const parsed = this.portal.parseModInput(rootModInput);
     const rootModId = parsed.modName;
     const targetVersion = rootVersion || parsed.version;
+    const gvOverride = safeTrim(gameVersionOverride) || undefined;
 
     const seen = new Set<string>();
     const plan: ModPlanItem[] = [];
@@ -275,7 +277,8 @@ export class ModPlanService {
 
       const pv = await this.portalVersionsForMod(n, {
         version: isRoot ? targetVersion : undefined,
-        serverPath,
+        serverPath: gvOverride ? undefined : serverPath,
+        gameVersion: gvOverride,
         versionConstraints: !isRoot ? constraints : undefined,
       });
       if (!pv.ok) {
@@ -298,7 +301,8 @@ export class ModPlanService {
         throw err;
       }
 
-      const localVer = latestVersion(installedModVersions(modsDir, n)) || '';
+      const installedVers = installedModVersions(modsDir, n);
+      const localVer = latestVersion(installedVers) || '';
       const localIncompatible =
         Boolean(localVer) &&
         (this.localModIncompatibleWithServer(
@@ -311,7 +315,7 @@ export class ModPlanService {
             !satisfiesAllModVersionConstraints(localVer, constraints)));
       const need =
         isRoot && targetVersion
-          ? localVer !== targetVersion
+          ? !installedVers.includes(targetVersion)
           : !localVer ||
             this.portal.versionNewer(pv.version, localVer) ||
             (localIncompatible && localVer !== pv.version);
@@ -359,6 +363,7 @@ export class ModPlanService {
     serverPath: string,
     modsDir: string,
     roots: (string | { name: string; version?: string })[],
+    gameVersionOverride?: string,
   ): Promise<ModPlanItem[]> {
     const merged: ModPlanItem[] = [];
     for (const root of roots) {
@@ -369,7 +374,13 @@ export class ModPlanService {
         typeof root === 'object' && root.version
           ? root.version
           : parsed.version;
-      const sub = await this.planInstall(serverPath, modsDir, modName, ver);
+      const sub = await this.planInstall(
+        serverPath,
+        modsDir,
+        modName,
+        ver,
+        gameVersionOverride,
+      );
       merged.push(...sub);
     }
     return this.mergePlanItems(merged);

@@ -831,13 +831,25 @@ export class ModsController {
   @ApiOperation({ summary: 'Get download plan for imported modpack' })
   @ApiParam({ name: 'name', description: 'Modpack name' })
   @ApiQuery({ name: 'instance_id', required: false })
+  @ApiQuery({ name: 'version_mode', required: false })
+  @ApiQuery({ name: 'target_game_version', required: false })
   @ApiResponse({ status: 200, description: 'Download plan' })
   modpackImportDownloadPlan(
     @Param('name') name: string,
     @Query('instance_id') instanceId?: string,
+    @Query('version_mode') versionMode?: string,
+    @Query('target_game_version') targetGameVersion?: string,
   ) {
     const iid = this.explicitInstanceId(instanceId);
-    return this.bridge.submit('modpack_import_download_plan', { name }, iid);
+    return this.bridge.submit(
+      'modpack_import_download_plan',
+      {
+        name,
+        version_mode: versionMode,
+        target_game_version: targetGameVersion,
+      },
+      iid,
+    );
   }
 
   @Post('modpacks/:name/import-download-append-deps')
@@ -886,16 +898,27 @@ export class ModsController {
   @ApiOperation({ summary: 'Export modpack file (.fcc or .zip)' })
   @ApiParam({ name: 'name', description: 'Modpack name' })
   @ApiQuery({ name: 'instance_id', required: false })
+  @ApiQuery({ name: 'format', required: false })
+  @ApiQuery({ name: 'include_settings', required: false })
+  @ApiQuery({ name: 'description', required: false })
   @ApiResponse({ status: 200, description: 'Modpack file download' })
   async modpackExport(
     @Param('name') name: string,
     @Res() res: Response,
     @Query('instance_id') instanceId?: string,
+    @Query('format') format?: string,
+    @Query('include_settings') includeSettings?: string,
+    @Query('description') description?: string,
   ) {
     const iid = this.explicitInstanceId(instanceId);
     const data = (await this.bridge.submit(
       'modpack_export_prepare',
-      { name },
+      {
+        name,
+        format,
+        include_settings: includeSettings === '1' || includeSettings === 'true',
+        description,
+      },
       iid,
     )) as { path?: string; name?: string };
     const path = safeStr(data?.path);
@@ -919,6 +942,41 @@ export class ModsController {
     );
   }
 
+  @Post('modpacks/import-preview')
+  @ApiOperation({ summary: 'Preview mods inside a .zip modpack archive' })
+  @ApiConsumes('multipart/form-data')
+  @ApiQuery({ name: 'instance_id', required: false })
+  @UseInterceptors(FileInterceptor('file'))
+  async modpackImportPreview(
+    @UploadedFile() file: Express.Multer.File,
+    @Query('instance_id') instanceId?: string,
+  ) {
+    if (!file || !file.buffer) {
+      throw new BadRequestException('File is required');
+    }
+    const ext =
+      extname(String(file.originalname || '')).toLowerCase() || '.zip';
+    const tmp = join(
+      tmpdir(),
+      `fcc-modpack-prev-${randomBytes(8).toString('hex')}${ext}`,
+    );
+    writeFileSync(tmp, file.buffer);
+    try {
+      const iid = this.explicitInstanceId(instanceId);
+      return await this.bridge.submit(
+        'modpack_import_preview',
+        { tmp_path: tmp },
+        iid,
+      );
+    } finally {
+      try {
+        unlinkSync(tmp);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
   @Post('modpacks/import-upload')
   @ApiOperation({ summary: 'Upload modpack file (.fcc or .zip) for import' })
   @ApiConsumes('multipart/form-data')
@@ -928,6 +986,7 @@ export class ModsController {
     @UploadedFile() file: Express.Multer.File,
     @Req() req: Request,
     @Query('instance_id') instanceId?: string,
+    @Body() body?: { name?: string; apply_settings?: string },
   ) {
     if (!file || !file.buffer) {
       throw new BadRequestException('File is required');
@@ -944,6 +1003,9 @@ export class ModsController {
         'modpack_import_upload',
         {
           tmp_path: tmp,
+          name: body?.name,
+          apply_settings:
+            body?.apply_settings === '1' || body?.apply_settings === 'true',
           actor: this.bridge.webActor(this.me(req)),
         },
         iid,

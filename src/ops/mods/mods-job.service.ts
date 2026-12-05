@@ -17,11 +17,13 @@ import { ModPortalService } from '../mod-portal/mod-portal.service';
 import { RuntimeService } from '../runtime.service';
 import {
   OpResult,
+  gameVersion,
   installedModVersions,
   isErrorResult,
   latestVersion,
   selectedInstance,
 } from '../ops-utils';
+import { panelTimestamp } from '../../common/datetime.util';
 import { firstPlanItemRequiringNewerGame } from './mod-game-req';
 import { ModPlanItem, ModPlanService } from './mod-plan.service';
 import { trackModInstallMeta } from '../instance-server-data';
@@ -201,15 +203,33 @@ export class ModsJobService {
         this.guardGameVersion(serverPath, plan, allowRequiresGameUpdate, modId);
       } else if (mode === 'install_many' || isImportModpack) {
         const mods = this.parseModNames(params.mods);
-        if (!mods.length) throw new Error('empty_name');
-        this.appendLog('info', 'mod_job_log_dependency');
-        plan = await this.plan.planInstallMany(serverPath, modsDir, mods);
-        this.guardGameVersion(
-          serverPath,
-          plan,
-          allowRequiresGameUpdate,
-          mods[0] || '?',
-        );
+        const isMatchSync =
+          mode === 'install_many' &&
+          safeStr(params.sync_mode).toLowerCase() === 'match';
+        const matchMods = isMatchSync
+          ? this.parseModNames(params.match_mods)
+          : [];
+        if (!mods.length && !matchMods.length) throw new Error('empty_name');
+        if (mods.length) {
+          this.appendLog('info', 'mod_job_log_dependency');
+          const targetGv = isImportModpack
+            ? safeTrim(params.target_game_version) || undefined
+            : undefined;
+          plan = await this.plan.planInstallMany(
+            serverPath,
+            modsDir,
+            mods,
+            targetGv,
+          );
+          if (!targetGv) {
+            this.guardGameVersion(
+              serverPath,
+              plan,
+              allowRequiresGameUpdate,
+              mods[0] || '?',
+            );
+          }
+        }
       } else if (mode === 'update_one') {
         const parsed = this.portal.parseModInput(
           safeStr(params.name || params.mod),
@@ -291,6 +311,7 @@ export class ModsJobService {
       this.state.current_step = 0;
 
       if (!plan.length) {
+        this.maybeApplySaveMatchMode(mode, params, modsDir);
         this.state.phase = 'done';
         this.appendLog('info', 'mod_job_log_nothing');
         return;
@@ -325,8 +346,15 @@ export class ModsJobService {
       }
 
       if (isImportModpack) {
-        this.refreshModpackMetadata(safeStr(params.modpack_name), modsDir);
+        this.refreshModpackMetadata(
+          safeStr(params.modpack_name),
+          modsDir,
+          params,
+          serverPath,
+        );
       }
+
+      this.maybeApplySaveMatchMode(mode, params, modsDir);
 
       const installed = this.state.summary.installed.length;
       const updated = this.state.summary.updated.length;
@@ -859,6 +887,58 @@ export class ModsJobService {
     if (this.state.stop_requested) throw new Error('cancelled');
   }
 
+  private maybeApplySaveMatchMode(
+    mode: string,
+    params: Record<string, unknown>,
+    modsDir: string,
+  ): void {
+    if (
+      mode !== 'install_many' ||
+      safeStr(params.sync_mode).toLowerCase() !== 'match'
+    ) {
+      return;
+    }
+    const matchMods = this.parseModNames(params.match_mods).map((m) =>
+      this.portal.modIdFromInput(m),
+    );
+    this.applySaveMatchModList(modsDir, matchMods);
+  }
+
+  private applySaveMatchModList(modsDir: string, keepNames: string[]): void {
+    const listPath = join(modsDir, 'mod-list.json');
+    let data: { mods: Record<string, unknown>[] } = { mods: [] };
+    if (existsSync(listPath)) {
+      try {
+        data = JSON.parse(readFileSync(listPath, 'utf-8')) as {
+          mods: Record<string, unknown>[];
+        };
+        if (!Array.isArray(data.mods)) data.mods = [];
+      } catch {
+        data = { mods: [] };
+      }
+    }
+    const keepSet = new Set(
+      keepNames.map((n) => n.trim().toLowerCase()).filter(Boolean),
+    );
+    const seen = new Set<string>();
+    for (const entry of data.mods) {
+      const n = safeStr(entry.name);
+      if (!n) continue;
+      const key = n.toLowerCase();
+      seen.add(key);
+      if (this.portal.isBuiltin(n)) continue;
+      entry.enabled = keepSet.has(key);
+    }
+    for (const n of keepNames) {
+      const name = n.trim();
+      const key = name.toLowerCase();
+      if (!name || seen.has(key) || this.portal.isBuiltin(name)) continue;
+      seen.add(key);
+      data.mods.push({ name, enabled: true });
+    }
+    writeFileSync(listPath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
+  }
+
   private ensureModListEntryInDir(
     modsDir: string,
     name: string,
@@ -882,7 +962,12 @@ export class ModsJobService {
     return true;
   }
 
-  private refreshModpackMetadata(_modpackName: string, modsDir: string): void {
+  private refreshModpackMetadata(
+    _modpackName: string,
+    modsDir: string,
+    params: Record<string, unknown>,
+    serverPath: string,
+  ): void {
     const packDir = join(modsDir, '..');
     const metaPath = join(packDir, 'metadata.json');
     if (!existsSync(metaPath)) return;
@@ -896,6 +981,17 @@ export class ModsJobService {
             .length
         : 0;
       meta.mods_count = count;
+      const downloadedAny =
+        this.state.summary.installed.length > 0 ||
+        this.state.summary.updated.length > 0;
+      if (downloadedAny) {
+        meta.created_at = panelTimestamp();
+        if (safeTrim(params.version_mode).toLowerCase() !== 'exact') {
+          const resolvedGv =
+            safeTrim(params.target_game_version) || gameVersion(serverPath);
+          if (resolvedGv) meta.factorio_version = resolvedGv;
+        }
+      }
       writeFileSync(metaPath, JSON.stringify(meta, null, 2) + '\n', 'utf-8');
       const importPath = join(packDir, 'import.json');
       if (existsSync(importPath)) rmSync(importPath, { force: true });

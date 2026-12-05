@@ -10,6 +10,10 @@ import {
   formatModpackFactorioDisplay,
   formatModpackSizeBytes,
 } from '../lib/modUtils';
+import { modsNeedingGameLinesFromPlan } from '../lib/modErrorUtils';
+import { openModGameVersionConfirm } from '../lib/modGameVersionConfirm';
+import type { ModInstallPlan } from '../types/modJob';
+import type { ModVersionDownloadMode } from './useMods';
 import {
   localizeModpackError,
   modpackPayloadImpliesSpaceAge,
@@ -29,6 +33,7 @@ import type {
   ModpackRow,
 } from '../types/modpack';
 import type { ModRow } from '../types/mods';
+import type { InstanceItem } from '../types/instance';
 
 export type ModpackSaveModEntry = {
   name: string;
@@ -74,6 +79,8 @@ export function useModpacks(
   removeOldZips: boolean,
   modJob: ModJobApi,
   t: (key: string, ...args: (string | number)[]) => string,
+  instances: InstanceItem[] = [],
+  currentInstanceId = '',
 ) {
   const qc = useQueryClient();
   const { startUploadBatch, startDownload } = useUploadProgress();
@@ -104,6 +111,14 @@ export function useModpacks(
   const [importState, setImportState] = useState<ImportState | null>(null);
   const [importTargetName, setImportTargetName] = useState('');
   const [importApplySettings, setImportApplySettings] = useState(false);
+  const [importVersionMode, setImportVersionMode] =
+    useState<ModVersionDownloadMode>('latest');
+  const [importTargetInstanceId, setImportTargetInstanceId] = useState(
+    currentInstanceId || '',
+  );
+  const [importTargetGameVersion, setImportTargetGameVersion] = useState(
+    gameVersion || '',
+  );
   const [importError, setImportError] = useState('');
   const [importSubmitting, setImportSubmitting] = useState(false);
 
@@ -278,30 +293,109 @@ export function useModpacks(
     setImportSubmitting(false);
   }, []);
 
+  const selectImportTargetInstance = useCallback(
+    (instanceId: string) => {
+      setImportTargetInstanceId(instanceId);
+      const found = instances.find((x) => String(x.id) === instanceId);
+      const gv = String(found?.gameVersion || '').trim();
+      if (gv) {
+        setImportTargetGameVersion(gv);
+      } else if (instanceId === currentInstanceId && gameVersion) {
+        setImportTargetGameVersion(gameVersion);
+      }
+    },
+    [currentInstanceId, gameVersion, instances],
+  );
+
   const handleImportFile = useCallback(
     async (fileList: FileList | null) => {
       if (!fileList?.length) return;
       const f = fileList[0];
       const isZip = f.name.toLowerCase().endsWith('.zip');
+      const defInstId =
+        currentInstanceId || String(instances[0]?.id || '').trim();
+      const defInst = instances.find((x) => String(x.id) === defInstId);
+      const defGv =
+        String(defInst?.gameVersion || '').trim() || gameVersion || '';
 
       if (isZip) {
         const baseName = f.name.replace(/\.zip$/i, '');
         const suggested = modpackSuggestName(baseName, existingLower);
+        let previewMods: {
+          name: string;
+          version?: string;
+          enabled?: boolean;
+        }[] = [];
+        let previewName = '';
+        let previewDesc = t('modpack_import_zip_archive_desc');
+        let previewFv = '';
+        let previewHasSettings = true;
+
+        try {
+          const batchRes = await startUploadBatch<{
+            ok?: boolean;
+            error?: string;
+            name?: string;
+            description?: string;
+            factorio_version?: string;
+            has_settings?: boolean;
+            mods?: { name: string; version?: string; enabled?: boolean }[];
+          }>(
+            t('upload_progress_title_modpack'),
+            [f],
+            async (file, signal, onProgress) => {
+              const fd = new FormData();
+              fd.append('file', file, file.name || 'modpack.zip');
+              return await uploadWithProgress(
+                '/api/modpacks/import-preview',
+                fd,
+                {
+                  signal,
+                  onProgress,
+                },
+              );
+            },
+          );
+          if (batchRes.cancelled) return;
+          const prev = batchRes.results[0];
+          if (prev?.ok) {
+            previewMods = Array.isArray(prev.mods) ? prev.mods : [];
+            previewName = String(prev.name || '').trim();
+            if (prev.description) previewDesc = String(prev.description).trim();
+            previewFv = String(prev.factorio_version || '').trim();
+            if (typeof prev.has_settings === 'boolean') {
+              previewHasSettings = prev.has_settings;
+            }
+          }
+        } catch {
+          /* fallback to basic zip info */
+        }
+
+        const finalSuggested = previewName
+          ? modpackSuggestName(previewName, existingLower)
+          : suggested;
+        const factorioLabel = previewFv
+          ? formatModpackFactorioDisplay(previewFv, false) || previewFv
+          : '—';
         setImportState({
           file: f,
           payload: {
-            name: suggested,
-            description: t('modpack_import_zip_archive_desc'),
-            mods: [],
+            name: previewName || finalSuggested,
+            description: previewDesc,
+            factorio_version: previewFv,
+            mods: previewMods,
           },
-          userMods: [],
-          hasSettings: true,
-          factorioLabel: '—',
+          userMods: previewMods,
+          hasSettings: previewHasSettings,
+          factorioLabel,
           existingLower: new Set(existingLower),
           isZip: true,
         });
-        setImportTargetName(suggested);
-        setImportApplySettings(true);
+        setImportTargetName(finalSuggested);
+        setImportApplySettings(previewHasSettings);
+        setImportVersionMode('latest');
+        setImportTargetInstanceId(defInstId);
+        setImportTargetGameVersion(defGv);
         setImportError('');
         setImportOpen(true);
         return;
@@ -369,10 +463,21 @@ export function useModpacks(
         nameInFile || modpackSuggestName('imported', existingLower),
       );
       setImportApplySettings(hasSettings);
+      setImportVersionMode('latest');
+      setImportTargetInstanceId(defInstId);
+      setImportTargetGameVersion(defGv);
       setImportError('');
       setImportOpen(true);
     },
-    [existingLower, setModpackMsg, t],
+    [
+      currentInstanceId,
+      existingLower,
+      gameVersion,
+      instances,
+      setModpackMsg,
+      startUploadBatch,
+      t,
+    ],
   );
 
   const submitImport = useCallback(async () => {
@@ -392,43 +497,30 @@ export function useModpacks(
       return;
     }
     const applySettings = importApplySettings && st.hasSettings;
-    const title = t('upload_progress_title_modpack');
 
     setImportSubmitting(true);
     setImportError('');
-    closeImportDialog();
     try {
-      const batchRes = await startUploadBatch<{
+      const fd = new FormData();
+      fd.append(
+        'file',
+        st.file,
+        st.file.name || (st.isZip ? 'modpack.zip' : 'modpack.fcc'),
+      );
+      fd.append('name', name);
+      if (applySettings) fd.append('apply_settings', '1');
+      const j = await uploadWithProgress<{
         ok?: boolean;
         error?: string;
         detail?: string;
         name?: string;
         user_mods_count?: number;
         has_local_zips?: boolean;
-      }>(title, [st.file], async (file, signal, onProgress) => {
-        const fd = new FormData();
-        fd.append(
-          'file',
-          file,
-          file.name || (st.isZip ? 'modpack.zip' : 'modpack.fcc'),
-        );
-        fd.append('name', name);
-        if (applySettings) fd.append('apply_settings', '1');
-        return await uploadWithProgress('/api/modpacks/import-upload', fd, {
-          signal,
-          onProgress,
-        });
-      });
+      }>('/api/modpacks/import-upload', fd);
 
-      if (batchRes.cancelled || !batchRes.results.length) {
-        return;
+      if (!j || j.ok === false) {
+        throw new Error(String(j?.error || 'modpack_import_failed'));
       }
-
-      if (batchRes.errors.length) {
-        throw batchRes.errors[0].error;
-      }
-
-      const j = batchRes.results[0];
       const finalName = String(j?.name || name);
       const modsToDownload = Number(
         j?.user_mods_count || st.userMods?.length || 0,
@@ -437,26 +529,42 @@ export function useModpacks(
       await reload();
 
       if (j?.has_local_zips) {
+        closeImportDialog();
         modJob.close();
         setModpackMsg(t('modpack_import_archive_done', finalName), false);
         return;
       }
 
       if (modsToDownload <= 0) {
+        closeImportDialog();
         modJob.close();
         setModpackMsg(t('modpack_save_done', finalName), false);
         return;
       }
 
-      const plan = await api<{ dependencies?: string[] }>(
-        `/api/modpacks/${encodeURIComponent(finalName)}/import-download-plan`,
+      const versionMode = importVersionMode;
+      const targetInstanceId = importTargetInstanceId.trim();
+      const targetGameVersion = importTargetGameVersion.trim();
+      const planParams = new URLSearchParams({ version_mode: versionMode });
+      if (targetInstanceId) planParams.set('instance_id', targetInstanceId);
+      if (targetGameVersion)
+        planParams.set('target_game_version', targetGameVersion);
+      const instQuery = targetInstanceId
+        ? `?instance_id=${encodeURIComponent(targetInstanceId)}`
+        : '';
+
+      const plan = await api<{
+        dependencies?: string[];
+        mods_with_versions?: string[];
+      }>(
+        `/api/modpacks/${encodeURIComponent(finalName)}/import-download-plan?${planParams.toString()}`,
       );
       const extraDeps = Array.isArray(plan?.dependencies)
         ? plan.dependencies
         : [];
       if (extraDeps.length) {
         const appended = await api<{ ok?: boolean; error?: string }>(
-          `/api/modpacks/${encodeURIComponent(finalName)}/import-download-append-deps`,
+          `/api/modpacks/${encodeURIComponent(finalName)}/import-download-append-deps${instQuery}`,
           { method: 'POST', body: JSON.stringify({}) },
         );
         if (!appended?.ok)
@@ -464,16 +572,52 @@ export function useModpacks(
             String(appended?.error || 'modpack_import_deps_append_failed'),
           );
       }
+
+      let allowRequiresGameUpdate = false;
+      const modsForCheck = Array.isArray(plan?.mods_with_versions)
+        ? plan.mods_with_versions
+        : [];
+      if (modsForCheck.length && !targetGameVersion) {
+        try {
+          const batch = await api<ModInstallPlan>(
+            `/api/mods/install-plan-batch${instQuery}`,
+            {
+              method: 'POST',
+              body: JSON.stringify({ mods: modsForCheck }),
+            },
+          );
+          if (
+            batch &&
+            batch.ok !== false &&
+            batch.requires_game_update_confirmation
+          ) {
+            const flow = await openModGameVersionConfirm(t, {
+              title: t('mod_install_requires_newer_game_title'),
+              gameVersion: String(batch.game_version || '').trim() || '—',
+              modLines: modsNeedingGameLinesFromPlan(batch),
+            });
+            if (!flow.ok) return;
+            allowRequiresGameUpdate = flow.allow_requires_game_update;
+          }
+        } catch {
+          /* ignore preflight check errors; backend guard still applies */
+        }
+      }
+
+      closeImportDialog();
       await modJob.start(
-        `/api/modpacks/${encodeURIComponent(finalName)}/import-download`,
+        `/api/modpacks/${encodeURIComponent(finalName)}/import-download${instQuery}`,
         {
           remove_old_zips: removeOldZips,
+          version_mode: versionMode,
+          target_game_version: targetGameVersion || undefined,
+          allow_requires_game_update: allowRequiresGameUpdate,
         },
       );
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);
       const text = localizeModpackError(raw, t);
-      modJob.fail(text);
+      setImportError(text);
       setModpackMsg(text, true);
     } finally {
       setImportSubmitting(false);
@@ -482,12 +626,14 @@ export function useModpacks(
     closeImportDialog,
     importApplySettings,
     importState,
+    importTargetGameVersion,
+    importTargetInstanceId,
     importTargetName,
+    importVersionMode,
     modJob,
     reload,
     removeOldZips,
     setModpackMsg,
-    startUploadBatch,
     t,
   ]);
 
@@ -861,6 +1007,13 @@ export function useModpacks(
     setImportTargetName,
     importApplySettings,
     setImportApplySettings,
+    importVersionMode,
+    setImportVersionMode,
+    importInstances: instances,
+    importTargetInstanceId,
+    selectImportTargetInstance,
+    importTargetGameVersion,
+    setImportTargetGameVersion,
     importError,
     importSubmitting,
     closeImportDialog,

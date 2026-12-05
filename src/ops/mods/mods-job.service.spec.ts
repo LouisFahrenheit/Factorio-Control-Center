@@ -1,3 +1,4 @@
+import { existsSync, readFileSync, writeFileSync } from 'fs';
 import { ModsJobService } from './mods-job.service';
 import type { InstancesService } from '../../instances/instances.service';
 import type { ModPortalService } from '../mod-portal/mod-portal.service';
@@ -485,6 +486,50 @@ describe('ModsJobService', () => {
 
       expect(mockPlan.conflictsToDisableForInstall).toHaveBeenCalled();
       expect(mockPlan.disableConflictingMods).toHaveBeenCalled();
+    });
+  });
+
+  describe('sync_mode match in install_many', () => {
+    it('enables match_mods and disables non-builtin mods not in save even when mods array is empty', async () => {
+      mockPortal.isBuiltin.mockImplementation((n: string) => n === 'base');
+      (existsSync as jest.Mock).mockImplementation((p: string) =>
+        p.endsWith('mod-list.json'),
+      );
+      (readFileSync as jest.Mock).mockReturnValue(
+        JSON.stringify({
+          mods: [
+            { name: 'base', enabled: true },
+            { name: 'save-mod', enabled: false },
+            { name: 'extra-mod', enabled: true },
+          ],
+        }),
+      );
+
+      service.start('install_many', {
+        mods: [],
+        sync_mode: 'match',
+        match_mods: ['save-mod'],
+      });
+      await new Promise((resolve) => setTimeout(resolve, 40));
+
+      const status = service.status();
+      expect(status['phase']).toBe('done');
+      const writeCalls = (writeFileSync as jest.Mock).mock.calls as [
+        string,
+        string,
+      ][];
+      const modListCall = writeCalls.find((c) =>
+        c[0].endsWith('mod-list.json'),
+      );
+      expect(modListCall).toBeDefined();
+      const updated = JSON.parse(modListCall![1]) as {
+        mods: { name: string; enabled: boolean }[];
+      };
+      expect(updated.mods).toEqual([
+        { name: 'base', enabled: true },
+        { name: 'save-mod', enabled: true },
+        { name: 'extra-mod', enabled: false },
+      ]);
     });
   });
 });

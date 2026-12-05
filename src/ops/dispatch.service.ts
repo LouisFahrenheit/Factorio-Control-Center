@@ -489,6 +489,8 @@ export class DispatchService {
           s(kwargs.description, ''),
           s(kwargs.format, 'zip'),
         );
+      case 'modpack_import_preview':
+        return this.modpacks.importPreviewZip(s(kwargs.tmp_path, ''));
       case 'modpack_import_upload':
         return this.modpacks.importUpload(
           s(kwargs.tmp_path, ''),
@@ -498,7 +500,11 @@ export class DispatchService {
       case 'modpack_import_start_download':
         return this.modpacks.importStartDownload(s(kwargs.name, ''), kwargs);
       case 'modpack_import_download_plan':
-        return this.modpacks.importDownloadPlan(s(kwargs.name, ''));
+        return this.modpacks.importDownloadPlan(
+          s(kwargs.name, ''),
+          s(kwargs.version_mode, ''),
+          s(kwargs.target_game_version, ''),
+        );
       case 'modpack_import_append_dependencies':
         return this.modpacks.importAppendDependencies(s(kwargs.name, ''));
       case 'map_preset_list':
@@ -631,6 +637,8 @@ export class DispatchService {
         };
       case 'modpack_activate':
       case 'modpack_save_current':
+      case 'modpack_import_preview':
+        return this.modpacks.importPreviewZip(s(kwargs.tmp_path, ''));
       case 'modpack_import_upload':
         return {
           name: s(kwargs.name ?? result.name),

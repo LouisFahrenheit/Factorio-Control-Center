@@ -524,6 +524,168 @@ export class ModpacksOpsService {
     return { ok: true, path: outZip, name: `${safeStub}.zip` };
   }
 
+  importPreviewZip(tmpPath: string): OpResult {
+    if (!existsSync(tmpPath)) return { ok: false, error: 'tmp_not_found' };
+    let zip: AdmZip;
+    try {
+      zip = new AdmZip(tmpPath);
+    } catch {
+      return { ok: false, error: 'invalid_zip_archive' };
+    }
+    const entries = zip.getEntries();
+    if (!entries || !entries.length) {
+      return { ok: false, error: 'invalid_zip_archive' };
+    }
+
+    let metaName = '';
+    let metaDesc = '';
+    let factorioVersion = '';
+    let hasSettings = false;
+    let modListMods: { name: string; version?: string; enabled?: boolean }[] =
+      [];
+    let importEntries: { name: string; version?: string; enabled?: boolean }[] =
+      [];
+    let fccMods: { name: string; version?: string; enabled?: boolean }[] = [];
+    const zipModVersions = new Map<string, string>();
+
+    for (const entry of entries) {
+      if (entry.isDirectory) continue;
+      const lower = entry.entryName.toLowerCase().replace(/\\/g, '/');
+      const baseName = lower.split('/').pop() || '';
+      const rawBaseName =
+        entry.entryName.replace(/\\/g, '/').split('/').pop() || '';
+
+      if (baseName === 'mod-settings.dat') {
+        hasSettings = true;
+        continue;
+      }
+
+      if (baseName.endsWith('.zip')) {
+        const m = /^(.*)_(\d+\.\d+\.\d+(?:\.\d+)?)\.zip$/i.exec(rawBaseName);
+        if (m) {
+          const modName = m[1].trim();
+          const modVer = m[2].trim();
+          if (modName && !this.portal.isBuiltin(modName)) {
+            zipModVersions.set(modName.toLowerCase(), modVer);
+          }
+        }
+        continue;
+      }
+
+      if (
+        baseName === 'metadata.json' ||
+        baseName === 'mod-list.json' ||
+        baseName === 'import.json' ||
+        baseName.endsWith('.fcc')
+      ) {
+        try {
+          const parsed = JSON.parse(zip.readAsText(entry)) as Record<
+            string,
+            unknown
+          >;
+          if (!parsed || typeof parsed !== 'object') continue;
+          if (baseName === 'metadata.json') {
+            if (!metaName) metaName = safeTrim(parsed.name);
+            if (!metaDesc)
+              metaDesc = safeTrim(parsed.description || parsed.desc);
+            if (!factorioVersion)
+              factorioVersion = safeTrim(parsed.factorio_version);
+            if (parsed.has_mod_settings === true) hasSettings = true;
+          } else if (
+            baseName === 'mod-list.json' &&
+            Array.isArray(parsed.mods)
+          ) {
+            modListMods = parsed.mods
+              .map((x) => {
+                const obj = x as Record<string, unknown>;
+                return {
+                  name: safeTrim(obj?.name),
+                  version: safeTrim(obj?.version) || undefined,
+                  enabled: obj?.enabled !== false,
+                };
+              })
+              .filter((m) => m.name && !this.portal.isBuiltin(m.name));
+          } else if (
+            baseName === 'import.json' &&
+            Array.isArray(parsed.mod_entries)
+          ) {
+            importEntries = parsed.mod_entries
+              .map((x) => {
+                const obj = x as Record<string, unknown>;
+                return {
+                  name: safeTrim(obj?.name),
+                  version: safeTrim(obj?.version) || undefined,
+                  enabled: obj?.enabled !== false,
+                };
+              })
+              .filter((m) => m.name && !this.portal.isBuiltin(m.name));
+          } else if (baseName.endsWith('.fcc')) {
+            const payload = unwrapModpackPayload(parsed) || parsed;
+            if (!metaName) metaName = safeTrim(payload.name);
+            if (!metaDesc)
+              metaDesc = safeTrim(parsed.description || payload.description);
+            if (!factorioVersion)
+              factorioVersion = safeTrim(payload.factorio_version);
+            if (
+              typeof payload.mod_settings_b64 === 'string' &&
+              payload.mod_settings_b64.length > 0
+            ) {
+              hasSettings = true;
+            }
+            fccMods = this.userModsFromPayload(payload);
+          }
+        } catch {
+          /* ignore malformed json inside archive */
+        }
+      }
+    }
+
+    const sourceMods =
+      importEntries.length > 0
+        ? importEntries
+        : fccMods.length > 0
+          ? fccMods
+          : modListMods;
+
+    const merged = new Map<
+      string,
+      { name: string; version: string; enabled: boolean }
+    >();
+    for (const m of sourceMods) {
+      const key = m.name.toLowerCase();
+      merged.set(key, {
+        name: m.name,
+        version: m.version || zipModVersions.get(key) || '',
+        enabled: m.enabled !== false,
+      });
+    }
+    for (const [key, ver] of zipModVersions.entries()) {
+      if (!merged.has(key)) {
+        const rawEntry = entries.find((e) => {
+          const b = e.entryName.replace(/\\/g, '/').split('/').pop() || '';
+          return b.toLowerCase().startsWith(`${key}_`);
+        });
+        const rawBase =
+          rawEntry?.entryName.replace(/\\/g, '/').split('/').pop() || key;
+        const m = /^(.*)_(\d+\.\d+\.\d+(?:\.\d+)?)\.zip$/i.exec(rawBase);
+        merged.set(key, {
+          name: m ? m[1].trim() : key,
+          version: ver,
+          enabled: true,
+        });
+      }
+    }
+
+    return {
+      ok: true,
+      name: metaName,
+      description: metaDesc,
+      factorio_version: factorioVersion,
+      has_settings: hasSettings,
+      mods: Array.from(merged.values()),
+    };
+  }
+
   importUpload(tmpPath: string, name: string, applySettings = false): OpResult {
     const nm = this.validName(name);
     if (!nm) return { ok: false, error: 'invalid_name' };
@@ -537,17 +699,49 @@ export class ModpacksOpsService {
     return this.importUploadZip(tmpPath, nm);
   }
 
-  async importDownloadPlan(name: string): Promise<OpResult> {
+  private modIdFromInput(raw: string): string {
+    if (typeof this.portal.modIdFromInput === 'function') {
+      return this.portal.modIdFromInput(raw);
+    }
+    return safeTrim(raw).split('@')[0]?.trim() || '';
+  }
+
+  private pinnedModVersionsMap(imp: ImportManifest): Map<string, string> {
+    const map = new Map<string, string>();
+    for (const entry of imp.mod_entries || []) {
+      const id = this.modIdFromInput(String(entry?.name || ''));
+      const ver = safeTrim(entry?.version);
+      if (id && ver) map.set(id.toLowerCase(), ver);
+    }
+    return map;
+  }
+
+  async importDownloadPlan(
+    name: string,
+    versionModeRaw = '',
+    targetGameVersionRaw = '',
+  ): Promise<OpResult> {
     const nm = this.validName(name);
     if (!nm || !existsSync(this.dir(nm)))
       return { ok: false, error: 'not_found' };
     const imp = this.ensureImportManifest(nm);
     if (!imp?.mods?.length)
-      return { ok: true, dependencies: [], requires_confirmation: false };
+      return {
+        ok: true,
+        dependencies: [],
+        requires_confirmation: false,
+        mods_with_versions: [],
+      };
 
+    const exactMode =
+      String(versionModeRaw || '')
+        .trim()
+        .toLowerCase() === 'exact';
+    const pinned = this.pinnedModVersionsMap(imp);
     const sel = selectedInstance(this.instances);
     const serverPath = !isErrorResult(sel) ? sel.item.serverPath : undefined;
-    const gv = serverPath ? gameVersion(serverPath) : undefined;
+    const overrideGv = safeTrim(targetGameVersionRaw) || undefined;
+    const gv = overrideGv || (serverPath ? gameVersion(serverPath) : undefined);
 
     const planned = new Set(
       imp.mods
@@ -560,14 +754,19 @@ export class ModpacksOpsService {
     );
     const extra: string[] = [];
     for (const mod of imp.mods) {
-      const id = this.portal.modIdFromInput(String(mod || ''));
+      const id = this.modIdFromInput(String(mod || ''));
       if (!id || this.portal.isBuiltin(id.toLowerCase())) continue;
+      const exactVer = exactMode ? pinned.get(id.toLowerCase()) : undefined;
       try {
         const meta = await this.portal.fetchFull(id);
-        const rel = this.portal.resolveRelease(meta, {
-          serverPath,
+        let rel = this.portal.resolveRelease(meta, {
+          ...(exactVer ? { version: exactVer } : {}),
+          serverPath: overrideGv ? undefined : serverPath,
           gameVersion: gv,
         });
+        if (!rel && exactVer) {
+          rel = this.portal.resolveRelease(meta, { version: exactVer });
+        }
         for (const dep of portalDependencyNames(rel)) {
           const depName = this.portal.modIdFromInput(dep);
           const depKey = depName.toLowerCase();
@@ -582,10 +781,19 @@ export class ModpacksOpsService {
     }
     imp.pending_extra_deps = extra;
     this.writeImportManifest(nm, imp);
+    const modsWithVersions = [...imp.mods, ...extra]
+      .map((m) => {
+        const id = this.portal.modIdFromInput(String(m || ''));
+        if (!id || this.portal.isBuiltin(id.toLowerCase())) return '';
+        const exactVer = exactMode ? pinned.get(id.toLowerCase()) : undefined;
+        return exactVer ? `${id}@${exactVer}` : id;
+      })
+      .filter(Boolean);
     return {
       ok: true,
       dependencies: extra,
       requires_confirmation: extra.length > 0,
+      mods_with_versions: modsWithVersions,
     };
   }
 
@@ -626,13 +834,25 @@ export class ModpacksOpsService {
       return { ok: false, error: 'not_found' };
     const imp = this.ensureImportManifest(nm);
     if (!imp?.mods?.length) return { ok: false, error: 'no_mods' };
+    const exactMode = safeTrim(params.version_mode).toLowerCase() === 'exact';
+    const pinned: Map<string, string> = exactMode
+      ? this.pinnedModVersionsMap(imp)
+      : new Map<string, string>();
+    const modsForJob = imp.mods.map((m) => {
+      const id = this.modIdFromInput(String(m || ''));
+      const ver = exactMode && id ? pinned.get(id.toLowerCase()) : undefined;
+      return ver ? `${id}@${ver}` : m;
+    });
     const modsDir = join(this.dir(nm), 'mods');
     mkdirSync(modsDir, { recursive: true });
     return this.modJobs.start('import_modpack', {
-      mods: imp.mods,
+      mods: modsForJob,
       mods_dir: modsDir,
       modpack_name: nm,
       remove_old_zips: params.remove_old_zips !== false,
+      allow_requires_game_update: !!params.allow_requires_game_update,
+      version_mode: exactMode ? 'exact' : 'latest',
+      target_game_version: safeTrim(params.target_game_version) || undefined,
     });
   }
 

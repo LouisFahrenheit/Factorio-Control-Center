@@ -1487,14 +1487,26 @@ export class ModsOpsService {
     if (isErrorResult(sel)) return sel;
     const names = Array.isArray(mods)
       ? mods
-          .map((m) => this.portal.modIdFromInput(String(m || '')))
-          .filter(
-            (m) =>
-              m &&
-              !m.startsWith('!') &&
-              !this.portal.isBuiltin(m) &&
-              this.portal.isValidPortalModId(m),
-          )
+          .map((m) => {
+            const raw = String(m || '');
+            if (typeof this.portal.parseModInput === 'function') {
+              const parsed = this.portal.parseModInput(raw);
+              if (!parsed.modName) return '';
+              return parsed.version
+                ? `${parsed.modName}@${parsed.version}`
+                : parsed.modName;
+            }
+            return this.portal.modIdFromInput(raw);
+          })
+          .filter((m) => {
+            const id = this.portal.modIdFromInput(m);
+            return (
+              id &&
+              !id.startsWith('!') &&
+              !this.portal.isBuiltin(id) &&
+              this.portal.isValidPortalModId(id)
+            );
+          })
       : [];
     if (!names.length) return { ok: false, error: 'empty_name' };
 

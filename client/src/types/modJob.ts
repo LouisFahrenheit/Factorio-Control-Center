@@ -81,6 +81,7 @@ export interface ModSavePreviewMod {
   display_name?: string;
   version?: string;
   installed?: boolean;
+  installed_versions?: string[];
 }
 
 export interface ModSavePreview {

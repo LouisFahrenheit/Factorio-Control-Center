@@ -69,13 +69,32 @@ interface ModsResponse {
   portal_username_source?: string;
 }
 
+export type SaveSyncMode = 'add' | 'match';
+export type ModVersionDownloadMode = 'latest' | 'exact';
+
 interface FromSaveState {
   filename: string;
   factorio: string;
   mods: ModSavePreviewMod[];
   missingCount: number;
+  hasServerMods: boolean;
+  syncMode: SaveSyncMode;
+  versionMode: ModVersionDownloadMode;
   error: string;
   preparing: boolean;
+}
+
+export function isSaveModInstalledForMode(
+  mod: ModSavePreviewMod,
+  versionMode: ModVersionDownloadMode,
+): boolean {
+  if (versionMode === 'exact') {
+    const ver = String(mod.version || '').trim();
+    if (ver && Array.isArray(mod.installed_versions)) {
+      return mod.installed_versions.includes(ver);
+    }
+  }
+  return Boolean(mod.installed);
 }
 
 async function downloadBlob(
@@ -714,11 +733,18 @@ export function useMods(
         const mods = Array.isArray(j?.mods) ? j.mods : [];
         const fvRaw = String(j?.factorio_version || '').trim();
         const fvDisp = normalizeFactorioDisplayVersion(fvRaw);
+        const initialSyncMode: SaveSyncMode = hasPortalMods ? 'match' : 'add';
+        const initialVersionMode: ModVersionDownloadMode = 'latest';
         setFromSaveState({
           filename: file.name || '',
           factorio: fvDisp || fvRaw,
           mods,
-          missingCount: mods.filter((m) => !m.installed).length,
+          missingCount: mods.filter(
+            (m) => !isSaveModInstalledForMode(m, initialVersionMode),
+          ).length,
+          hasServerMods: hasPortalMods,
+          syncMode: initialSyncMode,
+          versionMode: initialVersionMode,
           error: '',
           preparing: false,
         });
@@ -733,7 +759,31 @@ export function useMods(
         );
       }
     },
-    [setModsMsg, startUploadBatch, t],
+    [hasPortalMods, setModsMsg, startUploadBatch, t],
+  );
+
+  const setFromSaveSyncMode = useCallback((syncMode: SaveSyncMode) => {
+    setFromSaveState((prev) =>
+      prev ? { ...prev, syncMode, error: '' } : null,
+    );
+  }, []);
+
+  const setFromSaveVersionMode = useCallback(
+    (versionMode: ModVersionDownloadMode) => {
+      setFromSaveState((prev) =>
+        prev
+          ? {
+              ...prev,
+              versionMode,
+              missingCount: prev.mods.filter(
+                (m) => !isSaveModInstalledForMode(m, versionMode),
+              ).length,
+              error: '',
+            }
+          : null,
+      );
+    },
+    [],
   );
 
   const closeFromSaveDialog = useCallback(() => {
@@ -747,28 +797,45 @@ export function useMods(
       setModsMsg(t('updates_blocked_by_instance_setting'), true);
       return;
     }
-    const names = st.mods
-      .filter((m) => m?.name && !m.installed)
-      .map((m) => String(m.name || '').trim())
+    const missingMods = st.mods.filter(
+      (m) => m?.name && !isSaveModInstalledForMode(m, st.versionMode),
+    );
+    const names = missingMods
+      .map((m) => {
+        const n = String(m.name || '').trim();
+        const v = String(m.version || '').trim();
+        if (!n) return '';
+        return st.versionMode === 'exact' && v ? `${n}@${v}` : n;
+      })
       .filter(Boolean);
-    if (!names.length) {
+    const allSaveNames = st.mods
+      .map((m) => String(m?.name || '').trim())
+      .filter(Boolean);
+
+    if (!names.length && st.syncMode !== 'match') {
       setFromSaveState({
         ...st,
         error: t('mods_from_save_nothing_to_download'),
       });
       return;
     }
-    setFromSaveState({ ...st, preparing: true, error: '' });
     let gvOk = { ok: true, allow_requires_game_update: false };
-    try {
-      gvOk = await confirmPortalGameVersion(names);
-    } finally {
-      setFromSaveState((prev) => (prev ? { ...prev, preparing: false } : null));
+    if (names.length > 0) {
+      setFromSaveState({ ...st, preparing: true, error: '' });
+      try {
+        gvOk = await confirmPortalGameVersion(names);
+      } finally {
+        setFromSaveState((prev) =>
+          prev ? { ...prev, preparing: false } : null,
+        );
+      }
+      if (!gvOk.ok) return;
     }
-    if (!gvOk.ok) return;
     closeFromSaveDialog();
     await modJob.start('/api/mods/job/start-install-save', {
       mods: names,
+      sync_mode: st.syncMode,
+      match_mods: st.syncMode === 'match' ? allSaveNames : undefined,
       remove_old_zips: removeOldZips,
       allow_requires_game_update: gvOk.allow_requires_game_update,
     });
@@ -1426,6 +1493,8 @@ export function useMods(
     uploadArchives,
     previewFromSave,
     fromSaveState,
+    setFromSaveSyncMode,
+    setFromSaveVersionMode,
     closeFromSaveDialog,
     confirmFromSaveDialog,
     updateSelected,

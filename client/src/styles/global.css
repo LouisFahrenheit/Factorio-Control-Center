@@ -3787,27 +3787,117 @@ table#tblBackups thead th.backup-sort-th--asc::after {
 /* Import mods from save dialog */
 
 .fu-modal.mods-from-save-dialog {
-  width: min(760px, 96vw);
+  width: min(960px, 96vw);
   padding: 0;
   border-radius: 10px;
 }
 
+.fu-modal.modpack-import-dialog--panel {
+  width: min(620px, 96vw);
+  padding: 0;
+  border-radius: 10px;
+}
+
+.fu-modal.modpack-import-dialog--wide {
+  width: min(940px, 96vw);
+  padding: 0;
+  border-radius: 10px;
+}
+
+.modpack-import-panel__controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modpack-import-panel__file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 7px;
+  border: 1px solid color-mix(in srgb, var(--border-dark) 84%, transparent);
+  background: color-mix(in srgb, var(--bg-main) 68%, var(--bg-widget) 32%);
+  color: var(--text);
+  font-size: 0.85rem;
+  min-width: 0;
+}
+
+.modpack-import-panel__file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modpack-import-panel__server-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(130px, 0.7fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.modpack-import-panel__desc {
+  margin: 0;
+  font-size: 0.84rem;
+  color: var(--text-muted);
+}
+
 .mods-from-save-dialog__flow {
-  max-height: min(90vh, 760px);
+  max-height: min(90vh, 720px);
+  display: flex;
+  flex-direction: column;
 }
 
 .mods-from-save-dialog__panel {
   display: flex;
   flex-direction: column;
   gap: 0;
+  flex: 1 1 auto;
   min-height: 0;
+  overflow: hidden;
+}
+
+.mods-from-save-dialog__split {
+  display: grid;
+  grid-template-columns: minmax(320px, 1fr) minmax(320px, 1.15fr);
+  gap: 16px;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.mods-from-save-dialog__left {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mods-from-save-dialog__right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .mods-from-save-dialog__split {
+    grid-template-columns: 1fr;
+    overflow: auto;
+  }
+  .mods-from-save-dialog__right {
+    min-height: 220px;
+  }
 }
 
 .mods-from-save-dialog__stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
 }
 
 .mods-from-save-dialog__stat {
@@ -3858,6 +3948,225 @@ table#tblBackups thead th.backup-sort-th--asc::after {
   color: var(--running);
 }
 
+.mods-from-save-dialog__options {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.mods-from-save-dialog__options-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 12px;
+}
+
+.mods-from-save-dialog__option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mods-from-save-dialog__option-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.mods-from-save-dialog__segmented {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  padding: 3px;
+  width: fit-content;
+  max-width: 100%;
+  background: color-mix(in srgb, var(--bg-main) 70%, var(--bg-widget) 30%);
+  border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+  border-radius: 6px;
+}
+
+.fcc-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 4px;
+  font-size: calc(var(--ui-font-size) * 0.82);
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.fcc-mode-btn:hover:not(:disabled):not(.fcc-mode-btn--active) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+
+.fcc-mode-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.fcc-mode-btn--active {
+  color: var(--text);
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--accent) 18%, var(--bg-widget) 82%) 0%,
+    color-mix(in srgb, var(--bg-main) 70%, var(--bg-widget) 30%) 100%
+  );
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mods-from-save-dialog__option-hint {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: color-mix(in srgb, var(--text) 82%, var(--text-muted) 18%);
+}
+
+.mods-mode-diagram {
+  width: 100%;
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 170px;
+}
+
+.mods-mode-diagram__svg {
+  display: block;
+  width: 100%;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 170px;
+}
+
+.mods-mode-diagram__bg {
+  fill: color-mix(in srgb, var(--bg-log) 68%, var(--bg-main) 32%);
+  stroke: color-mix(in srgb, var(--border-dark) 88%, transparent);
+  stroke-width: 1.2;
+}
+
+.mods-mode-diagram__card {
+  fill: color-mix(in srgb, var(--bg-widget) 92%, var(--bg-main) 8%);
+  stroke: color-mix(in srgb, var(--border-dark) 86%, transparent);
+  stroke-width: 1.2;
+}
+
+.mods-mode-diagram__header {
+  fill: var(--text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.mods-mode-diagram__divider {
+  stroke: color-mix(in srgb, var(--border-dark) 75%, transparent);
+  stroke-width: 1;
+}
+
+.mods-mode-diagram__item {
+  stroke-width: 1;
+}
+
+.mods-mode-diagram__item--neutral {
+  fill: color-mix(in srgb, var(--bg-main) 72%, var(--bg-widget) 28%);
+  stroke: color-mix(in srgb, var(--border-dark) 80%, transparent);
+}
+
+.mods-mode-diagram__item--empty {
+  fill: transparent;
+  stroke: color-mix(in srgb, var(--border-dark) 55%, transparent);
+  stroke-dasharray: 4 3;
+}
+
+.mods-mode-diagram__empty-text {
+  fill: var(--text-muted);
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.mods-mode-diagram__item--ok {
+  fill: color-mix(in srgb, var(--running) 12%, var(--bg-widget) 88%);
+  stroke: color-mix(in srgb, var(--running) 46%, transparent);
+}
+
+.mods-mode-diagram__item--kept {
+  fill: color-mix(in srgb, var(--bg-main) 68%, var(--bg-widget) 32%);
+  stroke: color-mix(in srgb, var(--border-dark) 82%, transparent);
+}
+
+.mods-mode-diagram__item--off {
+  fill: color-mix(in srgb, var(--accent) 7%, var(--bg-main) 93%);
+  stroke: color-mix(in srgb, var(--accent-selected) 36%, transparent);
+  stroke-dasharray: 3 2;
+}
+
+.mods-mode-diagram__item-text {
+  fill: var(--text);
+  font-size: 9.5px;
+  font-weight: 600;
+}
+
+.mods-mode-diagram__item-text--off {
+  fill: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.mods-mode-diagram__badge {
+  stroke-width: 1;
+}
+
+.mods-mode-diagram__badge--on {
+  fill: color-mix(in srgb, var(--running) 18%, var(--bg-widget) 82%);
+  stroke: color-mix(in srgb, var(--running) 48%, transparent);
+}
+
+.mods-mode-diagram__badge--off {
+  fill: color-mix(in srgb, var(--accent) 12%, var(--bg-main) 88%);
+  stroke: color-mix(in srgb, var(--accent-selected) 40%, transparent);
+}
+
+.mods-mode-diagram__badge-text {
+  fill: var(--text);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.mods-mode-diagram__mode-pill {
+  stroke-width: 1;
+}
+
+.mods-mode-diagram__mode-pill--sync {
+  fill: color-mix(in srgb, var(--accent) 20%, var(--bg-widget) 80%);
+  stroke: color-mix(in srgb, var(--accent-selected) 56%, transparent);
+}
+
+.mods-mode-diagram__mode-pill--add {
+  fill: color-mix(in srgb, var(--running) 18%, var(--bg-widget) 82%);
+  stroke: color-mix(in srgb, var(--running) 52%, transparent);
+}
+
+.mods-mode-diagram__mode-pill-text {
+  fill: var(--text);
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
 .mods-from-save-dialog__list-head {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 6.5rem 7.5rem;
@@ -3868,10 +4177,13 @@ table#tblBackups thead th.backup-sort-th--asc::after {
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
+  flex-shrink: 0;
 }
 
 .mods-from-save-dialog__list-wrap {
-  max-height: min(340px, 42vh);
+  flex: 1 1 auto;
+  min-height: 140px;
+  max-height: min(440px, 56vh);
   overflow: auto;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--border-dark) 84%, transparent);

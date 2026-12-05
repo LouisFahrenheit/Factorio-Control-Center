@@ -170,6 +170,8 @@ export default function PanelPage() {
     activeTab === 'mods' ? mods.removeOldZips : true,
     modJob,
     t,
+    instances.rows,
+    selectedId,
   );
   const players = usePlayers(
     (activeTab === 'stats' || activeTab === 'history') && !!selectedId,

@@ -2,7 +2,8 @@ import { useMemo } from 'react';
 import { AppIcon } from '../AppIcon';
 import { CancelButton } from '../CancelButton';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
-import type { ModsApi } from '../../hooks/useMods';
+import { ModImportModeDiagram } from './ModImportModeDiagram';
+import { isSaveModInstalledForMode, type ModsApi } from '../../hooks/useMods';
 import type { ModSavePreviewMod } from '../../types/modJob';
 
 interface ModsFromSaveModalProps {
@@ -28,7 +29,8 @@ export function ModsFromSaveModal({ mods, t }: ModsFromSaveModalProps) {
 
   const totalCount = st.mods.length;
   const missingCount = st.missingCount;
-  const canDownload = missingCount > 0 && !st.preparing;
+  const canConfirm =
+    !st.preparing && (missingCount > 0 || st.syncMode === 'match');
 
   return (
     <ModalBackdrop
@@ -69,123 +71,240 @@ export function ModsFromSaveModal({ mods, t }: ModsFromSaveModalProps) {
 
           <div className="mod-update-all-flow__body">
             <div className="fcc-confirm-modal__content mod-update-all-flow__panel mods-from-save-dialog__panel">
-              <div
-                className="mods-from-save-dialog__stats"
-                aria-label={t(
-                  'mods_from_save_summary',
-                  totalCount,
-                  missingCount,
-                )}
-              >
-                <div className="mods-from-save-dialog__stat">
-                  <span className="mods-from-save-dialog__stat-label">
-                    {t('mods_from_save_stat_factorio')}
-                  </span>
-                  <span
-                    className="mods-from-save-dialog__stat-value"
-                    id="modsFromSaveFactorio"
+              <div className="mods-from-save-dialog__split">
+                <div className="mods-from-save-dialog__left">
+                  <div
+                    className="mods-from-save-dialog__stats"
+                    aria-label={t(
+                      'mods_from_save_summary',
+                      totalCount,
+                      missingCount,
+                    )}
                   >
-                    {st.factorio || '—'}
-                  </span>
-                </div>
-                <div className="mods-from-save-dialog__stat">
-                  <span className="mods-from-save-dialog__stat-label">
-                    {t('mods_from_save_stat_total')}
-                  </span>
-                  <span
-                    className="mods-from-save-dialog__stat-value"
-                    id="modsFromSaveTotal"
-                  >
-                    {totalCount}
-                  </span>
-                </div>
-                <div
-                  className={
-                    'mods-from-save-dialog__stat' +
-                    (missingCount > 0
-                      ? ' mods-from-save-dialog__stat--accent'
-                      : ' mods-from-save-dialog__stat--ok')
-                  }
-                >
-                  <span className="mods-from-save-dialog__stat-label">
-                    {t('mods_from_save_stat_missing')}
-                  </span>
-                  <span
-                    className="mods-from-save-dialog__stat-value"
-                    id="modsFromSaveSummary"
-                  >
-                    {missingCount}
-                  </span>
-                </div>
-              </div>
-
-              <div className="mods-from-save-dialog__list-head">
-                <span>{t('mods_from_save_list_col_mod')}</span>
-                <span>{t('mods_from_save_list_col_version')}</span>
-                <span>{t('mods_from_save_list_col_status')}</span>
-              </div>
-
-              <div className="mods-from-save-dialog__list-wrap">
-                <ul
-                  id="modsFromSaveList"
-                  className="mods-from-save-dialog__list"
-                  role="list"
-                  aria-live="polite"
-                >
-                  {sortedMods.map((m) => {
-                    const ver = String(m.version || '').trim();
-                    const installed = !!m.installed;
-                    return (
-                      <li
-                        key={m.name}
-                        className={
-                          'mods-from-save-dialog__row' +
-                          (installed
-                            ? ' mods-from-save-dialog__row--installed'
-                            : '')
-                        }
+                    <div className="mods-from-save-dialog__stat">
+                      <span className="mods-from-save-dialog__stat-label">
+                        {t('mods_from_save_stat_factorio')}
+                      </span>
+                      <span
+                        className="mods-from-save-dialog__stat-value"
+                        id="modsFromSaveFactorio"
                       >
-                        <span
-                          className="mods-from-save-dialog__name"
-                          title={m.name}
+                        {st.factorio || '—'}
+                      </span>
+                    </div>
+                    <div className="mods-from-save-dialog__stat">
+                      <span className="mods-from-save-dialog__stat-label">
+                        {t('mods_from_save_stat_total')}
+                      </span>
+                      <span
+                        className="mods-from-save-dialog__stat-value"
+                        id="modsFromSaveTotal"
+                      >
+                        {totalCount}
+                      </span>
+                    </div>
+                    <div
+                      className={
+                        'mods-from-save-dialog__stat' +
+                        (missingCount > 0
+                          ? ' mods-from-save-dialog__stat--accent'
+                          : ' mods-from-save-dialog__stat--ok')
+                      }
+                    >
+                      <span className="mods-from-save-dialog__stat-label">
+                        {t('mods_from_save_stat_missing')}
+                      </span>
+                      <span
+                        className="mods-from-save-dialog__stat-value"
+                        id="modsFromSaveSummary"
+                      >
+                        {missingCount}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mods-from-save-dialog__options">
+                    <div className="mods-from-save-dialog__options-row">
+                      {st.hasServerMods ? (
+                        <div className="mods-from-save-dialog__option-group">
+                          <span className="mods-from-save-dialog__option-label">
+                            {t('mods_from_save_sync_mode_label')}
+                          </span>
+                          <div
+                            className="mods-from-save-dialog__segmented"
+                            role="radiogroup"
+                            aria-label={t('mods_from_save_sync_mode_label')}
+                          >
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={st.syncMode === 'match'}
+                              className={
+                                'fcc-mode-btn' +
+                                (st.syncMode === 'match'
+                                  ? ' fcc-mode-btn--active'
+                                  : '')
+                              }
+                              disabled={st.preparing}
+                              onClick={() => mods.setFromSaveSyncMode('match')}
+                            >
+                              {t('mods_from_save_sync_mode_match')}
+                            </button>
+                            <button
+                              type="button"
+                              role="radio"
+                              aria-checked={st.syncMode === 'add'}
+                              className={
+                                'fcc-mode-btn' +
+                                (st.syncMode === 'add'
+                                  ? ' fcc-mode-btn--active'
+                                  : '')
+                              }
+                              disabled={st.preparing}
+                              onClick={() => mods.setFromSaveSyncMode('add')}
+                            >
+                              {t('mods_from_save_sync_mode_add')}
+                            </button>
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <div className="mods-from-save-dialog__option-group">
+                        <span className="mods-from-save-dialog__option-label">
+                          {t('mods_import_version_mode_label')}
+                        </span>
+                        <div
+                          className="mods-from-save-dialog__segmented"
+                          role="radiogroup"
+                          aria-label={t('mods_import_version_mode_label')}
                         >
-                          {m.display_name || m.name}
-                        </span>
-                        <span className="mods-from-save-dialog__version">
-                          {ver ? `v${ver}` : '—'}
-                        </span>
-                        <span
-                          className={
-                            'mods-from-save-dialog__badge' +
-                            (installed
-                              ? ' mods-from-save-dialog__badge--installed'
-                              : ' mods-from-save-dialog__badge--missing')
-                          }
-                        >
-                          {installed ? (
-                            <>
-                              <AppIcon
-                                name="folder_check"
-                                size={14}
-                                className="mods-from-save-dialog__badge-icon"
-                              />
-                              {t('mods_from_save_status_installed')}
-                            </>
-                          ) : (
-                            <>
-                              <AppIcon
-                                name="download"
-                                size={14}
-                                className="mods-from-save-dialog__badge-icon"
-                              />
-                              {t('mods_from_save_status_missing')}
-                            </>
-                          )}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={st.versionMode === 'latest'}
+                            className={
+                              'fcc-mode-btn' +
+                              (st.versionMode === 'latest'
+                                ? ' fcc-mode-btn--active'
+                                : '')
+                            }
+                            disabled={st.preparing}
+                            onClick={() =>
+                              mods.setFromSaveVersionMode('latest')
+                            }
+                          >
+                            {t('mods_import_version_mode_latest')}
+                          </button>
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={st.versionMode === 'exact'}
+                            className={
+                              'fcc-mode-btn' +
+                              (st.versionMode === 'exact'
+                                ? ' fcc-mode-btn--active'
+                                : '')
+                            }
+                            disabled={st.preparing}
+                            onClick={() => mods.setFromSaveVersionMode('exact')}
+                          >
+                            {t('mods_import_version_mode_exact')}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    {st.hasServerMods ? (
+                      <p className="mods-from-save-dialog__option-hint">
+                        {st.syncMode === 'match'
+                          ? t('mods_from_save_sync_mode_match_hint')
+                          : t('mods_from_save_sync_mode_add_hint')}
+                      </p>
+                    ) : null}
+
+                    {st.hasServerMods ? (
+                      <ModImportModeDiagram
+                        syncMode={st.syncMode}
+                        modsCount={totalCount}
+                        t={t}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="mods-from-save-dialog__right">
+                  <div className="mods-from-save-dialog__list-head">
+                    <span>{t('mods_from_save_list_col_mod')}</span>
+                    <span>{t('mods_from_save_list_col_version')}</span>
+                    <span>{t('mods_from_save_list_col_status')}</span>
+                  </div>
+
+                  <div className="mods-from-save-dialog__list-wrap">
+                    <ul
+                      id="modsFromSaveList"
+                      className="mods-from-save-dialog__list"
+                      role="list"
+                      aria-live="polite"
+                    >
+                      {sortedMods.map((m) => {
+                        const ver = String(m.version || '').trim();
+                        const installed = isSaveModInstalledForMode(
+                          m,
+                          st.versionMode,
+                        );
+                        return (
+                          <li
+                            key={m.name}
+                            className={
+                              'mods-from-save-dialog__row' +
+                              (installed
+                                ? ' mods-from-save-dialog__row--installed'
+                                : '')
+                            }
+                          >
+                            <span
+                              className="mods-from-save-dialog__name"
+                              title={m.name}
+                            >
+                              {m.display_name || m.name}
+                            </span>
+                            <span className="mods-from-save-dialog__version">
+                              {ver ? `v${ver}` : '—'}
+                            </span>
+                            <span
+                              className={
+                                'mods-from-save-dialog__badge' +
+                                (installed
+                                  ? ' mods-from-save-dialog__badge--installed'
+                                  : ' mods-from-save-dialog__badge--missing')
+                              }
+                            >
+                              {installed ? (
+                                <>
+                                  <AppIcon
+                                    name="folder_check"
+                                    size={14}
+                                    className="mods-from-save-dialog__badge-icon"
+                                  />
+                                  {t('mods_from_save_status_installed')}
+                                </>
+                              ) : (
+                                <>
+                                  <AppIcon
+                                    name="download"
+                                    size={14}
+                                    className="mods-from-save-dialog__badge-icon"
+                                  />
+                                  {t('mods_from_save_status_missing')}
+                                </>
+                              )}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                </div>
               </div>
 
               {st.error ? (
@@ -253,9 +372,9 @@ export function ModsFromSaveModal({ mods, t }: ModsFromSaveModalProps) {
               type="button"
               className="btn btn--primary btn--with-icon"
               id="modsFromSaveConfirm"
-              disabled={!canDownload}
+              disabled={!canConfirm}
               title={
-                !missingCount
+                !canConfirm
                   ? t('mods_from_save_nothing_to_download')
                   : undefined
               }
