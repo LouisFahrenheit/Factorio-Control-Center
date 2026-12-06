@@ -69,12 +69,63 @@ echo "Using port: $PANEL_PORT"
 echo "================================================="
 echo
 
-echo "1. Downloading latest release..."
-curl -fsSL -o /tmp/fcc.tar.gz "https://github.com/LouisFahrenheit/Factorio-Control-Center/releases/latest/download/factorio-control-center-linux.tar.gz"
+REPO_SLUG="LouisFahrenheit/Factorio-Control-Center"
+ARCHIVE_NAME="factorio-control-center-linux.tar.gz"
+LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO_SLUG}/releases/latest" 2>/dev/null || true)"
+RELEASE_TAG="${LATEST_URL##*/}"
+if [[ "$LATEST_URL" == *"/releases/tag/"* && -n "$RELEASE_TAG" ]]; then
+  RELEASE_BASE="https://github.com/${REPO_SLUG}/releases/download/${RELEASE_TAG}"
+  RELEASE_API="https://api.github.com/repos/${REPO_SLUG}/releases/tags/${RELEASE_TAG}"
+else
+  RELEASE_BASE="https://github.com/${REPO_SLUG}/releases/latest/download"
+  RELEASE_API="https://api.github.com/repos/${REPO_SLUG}/releases/latest"
+fi
+TMP_ARCHIVE="$(mktemp /tmp/fcc.XXXXXX.tar.gz)"
+cleanup() {
+  rm -f "${TMP_ARCHIVE:-}"
+}
+trap cleanup EXIT
 
-echo "2. Extracting to /opt..."
-tar -xzf /tmp/fcc.tar.gz -C /opt
-rm /tmp/fcc.tar.gz
+echo "1. Downloading latest release..."
+curl -fsSL -o "$TMP_ARCHIVE" "${RELEASE_BASE}/${ARCHIVE_NAME}"
+
+echo "2. Verifying SHA-256 checksum..."
+EXPECTED_SHA256="$(curl -fsSL "${RELEASE_BASE}/${ARCHIVE_NAME}.sha256" 2>/dev/null | awk '{print $1}' | tr '[:upper:]' '[:lower:]' || true)"
+if ! [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+  EXPECTED_SHA256="$(curl -fsSL "$RELEASE_API" 2>/dev/null | node -e '
+    try {
+      const rel = JSON.parse(require("fs").readFileSync(0, "utf8"));
+      const asset = (rel.assets || []).find((a) => a && a.name === process.argv[1]);
+      const m = String((asset && asset.digest) || "").match(/^sha256:([0-9a-fA-F]{64})$/);
+      if (m) process.stdout.write(m[1].toLowerCase());
+    } catch {}
+  ' "$ARCHIVE_NAME" || true)"
+fi
+
+if ! [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "ERROR: Could not retrieve expected SHA-256 checksum for ${ARCHIVE_NAME}."
+  exit 1
+fi
+
+if command -v sha256sum >/dev/null 2>&1; then
+  ACTUAL_SHA256="$(sha256sum "$TMP_ARCHIVE" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
+elif command -v shasum >/dev/null 2>&1; then
+  ACTUAL_SHA256="$(shasum -a 256 "$TMP_ARCHIVE" | awk '{print $1}' | tr '[:upper:]' '[:lower:]')"
+else
+  ACTUAL_SHA256="$(node -e 'const fs=require("fs"),crypto=require("crypto");process.stdout.write(crypto.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"));' "$TMP_ARCHIVE")"
+fi
+
+if [ "$ACTUAL_SHA256" != "$EXPECTED_SHA256" ]; then
+  echo "ERROR: SHA-256 checksum verification failed!"
+  echo "  Expected: $EXPECTED_SHA256"
+  echo "  Actual:   $ACTUAL_SHA256"
+  exit 1
+fi
+echo "Checksum verified: $ACTUAL_SHA256"
+
+echo "3. Extracting to /opt..."
+tar -xzf "$TMP_ARCHIVE" -C /opt
+rm -f "$TMP_ARCHIVE"
 
 # Set up .env file
 if [ ! -f /opt/factorio-control-center/.env ]; then
@@ -103,7 +154,7 @@ echo "  2) I will open ports manually. Panel will run as a normal user."
 read -r -p "Select option [1-2] (default 1): " FIREWALL_CHOICE
 
 echo
-echo "3. Ready! Starting Factorio Control Center..."
+echo "4. Ready! Starting Factorio Control Center..."
 cd /opt/factorio-control-center
 
 if [ "$FIREWALL_CHOICE" = "2" ]; then

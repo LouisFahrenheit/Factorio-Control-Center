@@ -68,18 +68,18 @@ if /I not "!CONFIRM!"=="y" (
 )
 echo.
 
-call "%SCRIPT_DIR%\stop-panel.bat"
-
 if /I "!ARCHIVE_SOURCE!"=="download" (
-    echo Downloading from GitHub...
     set "ARCHIVE=%TEMP%\fcc-update-download.zip"
     if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
-    curl -fsSL -o "!ARCHIVE!" "%RELEASE_URL%"
+    node "%SCRIPT_DIR%\verify-release-archive.mjs" --download "factorio-control-center-win.zip" "!ARCHIVE!"
     if errorlevel 1 (
-        echo ERROR: Download failed: %RELEASE_URL%
+        if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
         echo Put factorio-control-center-win.zip next to the panel folder and retry.
         exit /b 1
     )
+) else (
+    node "%SCRIPT_DIR%\verify-release-archive.mjs" --local "!ARCHIVE!"
+    if errorlevel 1 exit /b 1
 )
 
 echo Using archive:
@@ -90,12 +90,15 @@ set "STAGING=%TEMP%\fcc-update-%RANDOM%%RANDOM%"
 mkdir "%STAGING%" 2>nul
 if not exist "%STAGING%" (
     echo ERROR: Could not create temp folder.
+    if /I "!ARCHIVE_SOURCE!"=="download" if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
     exit /b 1
 )
 
 echo Extracting...
 tar -xf "!ARCHIVE!" -C "%STAGING%"
-if errorlevel 1 (
+set "TAR_ERR=!ERRORLEVEL!"
+if /I "!ARCHIVE_SOURCE!"=="download" if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
+if not "!TAR_ERR!"=="0" (
     echo ERROR: Could not extract archive.
     rmdir /s /q "%STAGING%" 2>nul
     exit /b 1
@@ -112,6 +115,8 @@ if not exist "%SRC%\dist\main.js" (
     rmdir /s /q "%STAGING%" 2>nul
     exit /b 1
 )
+
+call "%SCRIPT_DIR%\stop-panel.bat"
 
 (
 echo Updating %FCC_DIR% ...

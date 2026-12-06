@@ -67,25 +67,7 @@ if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
 fi
 echo
 
-bash "$SCRIPT_DIR/stop-panel.sh" || true
-
 DOWNLOADED=0
-if [[ "$ARCHIVE_SOURCE" == "download" ]]; then
-  echo "Downloading from GitHub..."
-  ARCHIVE="$(mktemp -t fcc-update-download.XXXXXX.tar.gz)"
-  DOWNLOADED=1
-  if ! curl -fsSL -o "$ARCHIVE" "$RELEASE_URL"; then
-    rm -f "$ARCHIVE"
-    echo "ERROR: Download failed: $RELEASE_URL"
-    echo "Put factorio-control-center-linux.tar.gz next to the panel folder and retry."
-    exit 1
-  fi
-fi
-
-echo "Using archive:"
-echo "  $ARCHIVE"
-echo
-
 STAGING="$(mktemp -d)"
 cleanup() {
   rm -rf "$STAGING"
@@ -94,6 +76,21 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+if [[ "$ARCHIVE_SOURCE" == "download" ]]; then
+  ARCHIVE="$(mktemp -t fcc-update-download.XXXXXX.tar.gz)"
+  DOWNLOADED=1
+  if ! node "$SCRIPT_DIR/verify-release-archive.mjs" --download "factorio-control-center-linux.tar.gz" "$ARCHIVE"; then
+    echo "Put factorio-control-center-linux.tar.gz next to the panel folder and retry."
+    exit 1
+  fi
+else
+  node "$SCRIPT_DIR/verify-release-archive.mjs" --local "$ARCHIVE"
+fi
+
+echo "Using archive:"
+echo "  $ARCHIVE"
+echo
 
 echo "Extracting..."
 case "$ARCHIVE" in
@@ -124,6 +121,8 @@ if [[ -z "$SRC" || ! -f "$SRC/dist/main.js" ]]; then
   echo "ERROR: Invalid release archive (dist/main.js not found)."
   exit 1
 fi
+
+bash "$SCRIPT_DIR/stop-panel.sh" || true
 
 echo "Updating $FCC_DIR ..."
 if [[ -f "$FCC_DIR/data/db/fcc_database.sqlite" ]]; then

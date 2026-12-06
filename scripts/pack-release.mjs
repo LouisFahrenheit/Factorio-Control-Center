@@ -7,6 +7,7 @@
  *   release/factorio-control-center-linux.tar.gz
  */
 import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import { createHash } from 'crypto';
 import { basename, dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import { execFileSync, execSync } from 'child_process';
@@ -171,6 +172,13 @@ function tarGzDir(sourceDir, tarPath) {
   });
 }
 
+function writeSha256File(archivePath) {
+  const digest = createHash('sha256').update(readFileSync(archivePath)).digest('hex');
+  const shaPath = `${archivePath}.sha256`;
+  writeFileSync(shaPath, `${digest}  ${basename(archivePath)}\n`, 'utf8');
+  return shaPath;
+}
+
 function assertReleaseArtifacts() {
   const required = [
     [join(nestRoot, 'dist/main.js'), 'dist/main.js'],
@@ -206,6 +214,7 @@ function stageAppTree(destNest) {
     'read-app-version.mjs',
     'read-panel-log.mjs',
     'check-update.mjs',
+    'verify-release-archive.mjs',
     'run-prod-service.bat',
     'run-prod-service.sh',
     'install-service.bat',
@@ -316,14 +325,18 @@ if (buildWin) {
   const zipPath = join(releaseDir, 'factorio-control-center-win.zip');
   console.log(`\nCreating ${zipPath} …`);
   zipDir(winBundleDir, zipPath);
+  const zipShaPath = writeSha256File(zipPath);
   console.log(`  Windows: ${zipPath}`);
+  console.log(`  SHA256:  ${zipShaPath}`);
 }
 
 if (buildLinux) {
   const tarPath = join(releaseDir, 'factorio-control-center-linux.tar.gz');
   console.log(`\nCreating ${tarPath} …`);
   tarGzDir(linuxBundleDir, tarPath);
+  const tarShaPath = writeSha256File(tarPath);
   console.log(`  Linux:   ${tarPath}`);
+  console.log(`  SHA256:  ${tarShaPath}`);
 }
 
 rmSync(stagingRoot, { recursive: true, force: true });
