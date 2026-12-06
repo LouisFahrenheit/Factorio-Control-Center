@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { api } from '../api/client';
 import {
   collectReleaseVersions,
@@ -9,7 +17,10 @@ import {
   type InstanceEditorForm,
   type ReleaseVersions,
 } from '../lib/instanceEditorUtils';
-import { findInstanceByServerPath, localizeInstanceError } from '../lib/instanceUtils';
+import {
+  findInstanceByServerPath,
+  localizeInstanceError,
+} from '../lib/instanceUtils';
 import { localizeApiError } from '../lib/apiErrorUtils';
 import type { InstanceItem } from '../types/instance';
 
@@ -21,7 +32,10 @@ interface InstanceApiErrorPayload {
 }
 
 function instanceApiErrorMessage(
-  payload: (InstanceApiErrorPayload & { error_args?: (string | number)[] }) | null | undefined,
+  payload:
+    | (InstanceApiErrorPayload & { error_args?: (string | number)[] })
+    | null
+    | undefined,
   fallback: string,
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
@@ -36,6 +50,15 @@ export interface FsDirItem {
   path?: string;
 }
 
+export interface WindowsClientCandidate {
+  path: string;
+  binDir: string;
+  version: string;
+  source: string;
+  hasSteamApi: boolean;
+  label?: string;
+}
+
 export interface InstanceEditorApi {
   open: boolean;
   mode: InstanceEditorMode;
@@ -46,6 +69,11 @@ export interface InstanceEditorApi {
   saving: boolean;
   hasFactorioCredentials: boolean;
   showPackageBuild: boolean;
+  isHybridBuild: boolean;
+  needsCredentialsForSelectedBuild: boolean;
+  windowsClients: WindowsClientCandidate[];
+  windowsClientsLoading: boolean;
+  refreshWindowsClients: () => Promise<void>;
   versionOptions: { value: string; label: string }[];
   showCustomVersion: boolean;
   downloadOptionsExpanded: boolean;
@@ -69,6 +97,7 @@ export interface InstanceEditorApi {
   close: () => void;
   save: () => Promise<void>;
   openPathBrowser: () => void;
+  openHybridClientPathBrowser: () => void;
   closePathBrowser: () => void;
   pathBrowseUp: () => void;
   pathBrowseRoot: () => void;
@@ -99,27 +128,51 @@ export function useInstanceEditor({
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<InstanceEditorMode>('add');
   const [editId, setEditId] = useState('');
-  const [form, setForm] = useState<InstanceEditorForm>(() => emptyEditorForm(rows));
+  const [form, setForm] = useState<InstanceEditorForm>(() =>
+    emptyEditorForm(rows),
+  );
   const [saving, setSaving] = useState(false);
   const [isDocker, setIsDocker] = useState(false);
   const [dockerVolumes, setDockerVolumes] = useState<string[]>([]);
   const [hasFactorioCredentials, setHasFactorioCredentials] = useState(false);
   const [hostOs, setHostOs] = useState('');
-  const [releases, setReleases] = useState<ReleaseVersions>({ stable: [], experimental: [] });
+  const [releases, setReleases] = useState<ReleaseVersions>({
+    stable: [],
+    experimental: [],
+  });
+  const [windowsClients, setWindowsClients] = useState<
+    {
+      path: string;
+      binDir: string;
+      version: string;
+      source: string;
+      hasSteamApi: boolean;
+      label?: string;
+    }[]
+  >([]);
+  const [windowsClientsLoading, setWindowsClientsLoading] = useState(false);
 
   const [pathBrowserOpen, setPathBrowserOpen] = useState(false);
   const [pathBrowseCurrent, setPathBrowseCurrent] = useState('');
   const [pathBrowseParent, setPathBrowseParent] = useState('');
   const [pathBrowseItems, setPathBrowseItems] = useState<FsDirItem[]>([]);
   const [pathBrowseLoading, setPathBrowseLoading] = useState(false);
-  const [pathBrowseFactorioOk, setPathBrowseFactorioOk] = useState<boolean | null>(null);
+  const [pathBrowseFactorioOk, setPathBrowseFactorioOk] = useState<
+    boolean | null
+  >(null);
   const [pathBrowseCreateOpen, setPathBrowseCreateOpen] = useState(false);
   const [pathBrowseCreateName, setPathBrowseCreateName] = useState('');
   const [pathBrowseCreateError, setPathBrowseCreateError] = useState('');
   const [pathBrowseCreateSaving, setPathBrowseCreateSaving] = useState(false);
+  const pathBrowseTargetRef = useRef<'serverPath' | 'hybridClient'>(
+    'serverPath',
+  );
+  const pathBrowseEmptyRef = useRef(false);
+  const autoDownloadCheckedPathRef = useRef('');
 
   const [bootstrapOpen, setBootstrapOpen] = useState(false);
-  const [bootstrapStatus, setBootstrapStatus] = useState<BootstrapStatus | null>(null);
+  const [bootstrapStatus, setBootstrapStatus] =
+    useState<BootstrapStatus | null>(null);
   const [bootstrapCanClose, setBootstrapCanClose] = useState(false);
   const [bootstrapStopRequested, setBootstrapStopRequested] = useState(false);
   const bootstrapPollRef = useRef<number | null>(null);
@@ -138,28 +191,87 @@ export function useInstanceEditor({
     merged.forEach((v) => {
       opts.push({
         value: v,
-        label: form.showExperimental && expSet.has(v) ? t('instances_download_version_experimental', v) : v,
+        label:
+          form.showExperimental && expSet.has(v)
+            ? t('instances_download_version_experimental', v)
+            : v,
       });
     });
-    opts.push({ value: '__custom__', label: t('instances_download_version_custom') });
+    opts.push({
+      value: '__custom__',
+      label: t('instances_download_version_custom'),
+    });
     return opts;
   }, [form.showExperimental, releases, t]);
 
+  const isHybridBuild =
+    showPackageBuild && form.packageBuild === 'hybrid_headless';
+  const needsCredentialsForSelectedBuild =
+    mode === 'add' &&
+    form.downloadServerPackage &&
+    showPackageBuild &&
+    !isHybridBuild &&
+    !hasFactorioCredentials;
   const showCustomVersion =
-    form.downloadServerPackage && form.packageVersion === '__custom__' && mode === 'add';
-  const downloadOptionsExpanded = mode === 'add' && form.downloadServerPackage && hasFactorioCredentials;
+    form.downloadServerPackage &&
+    !isHybridBuild &&
+    form.packageVersion === '__custom__' &&
+    mode === 'add';
+  const downloadOptionsExpanded = mode === 'add' && form.downloadServerPackage;
 
-  const loadEditorBootstrap = useCallback(async (): Promise<boolean> => {
+  const loadWindowsClients = useCallback(async () => {
+    setWindowsClientsLoading(true);
+    try {
+      const res = await api<{
+        ok?: boolean;
+        clients?: {
+          path: string;
+          binDir: string;
+          version: string;
+          source: string;
+          hasSteamApi: boolean;
+          label?: string;
+        }[];
+      }>('/api/instances/bootstrap/windows-clients');
+      const list = Array.isArray(res?.clients) ? res.clients : [];
+      setWindowsClients(list);
+      setForm((prev) => {
+        if (prev.hybridClientPath) return prev;
+        return {
+          ...prev,
+          hybridClientPath: list.length ? list[0].path : '__custom__',
+        };
+      });
+    } catch {
+      setWindowsClients([]);
+    } finally {
+      setWindowsClientsLoading(false);
+    }
+  }, []);
+
+  const loadEditorBootstrap = useCallback(async (): Promise<{
+    hasCreds: boolean;
+    isWindows: boolean;
+  }> => {
+    const clientsPromise = loadWindowsClients();
     const [health, program, rel] = await Promise.all([
-      api<{ host_os?: string; is_docker?: boolean; docker_volumes?: string[] }>('/api/health').catch(() => ({ host_os: '', is_docker: false, docker_volumes: [] })),
-      api<{ factorio_global_credentials_present?: boolean }>('/api/config/program').catch(() => ({
+      api<{ host_os?: string; is_docker?: boolean; docker_volumes?: string[] }>(
+        '/api/health',
+      ).catch(() => ({ host_os: '', is_docker: false, docker_volumes: [] })),
+      api<{ factorio_global_credentials_present?: boolean }>(
+        '/api/config/program',
+      ).catch(() => ({
         factorio_global_credentials_present: false,
       })),
-      api<{ ok?: boolean; releases?: unknown; error?: string }>('/api/factorio/releases').catch(() => ({
+      api<{ ok?: boolean; releases?: unknown; error?: string }>(
+        '/api/factorio/releases',
+      ).catch(() => ({
         ok: false as const,
       })),
     ]);
-    setHostOs(String(health.host_os || '').toLowerCase());
+    const osLower = String(health.host_os || '').toLowerCase();
+    const isWindows = osLower === 'windows';
+    setHostOs(osLower);
     setIsDocker(!!health.is_docker);
     setDockerVolumes(health.docker_volumes || []);
     const hasCreds = !!program.factorio_global_credentials_present;
@@ -169,18 +281,18 @@ export function useInstanceEditor({
     } else {
       setReleases({ stable: [], experimental: [] });
     }
-    return hasCreds;
-  }, []);
+    await clientsPromise;
+    return { hasCreds, isWindows };
+  }, [loadWindowsClients]);
 
   const openAdd = useCallback(() => {
+    autoDownloadCheckedPathRef.current = '';
     setMode('add');
     setEditId('');
     setForm(emptyEditorForm(rows));
     setOpen(true);
-    void loadEditorBootstrap().then((hasCreds) => {
-      if (!hasCreds) setInstanceMsgTimed(t('instances_download_creds_settings_hint'), false, 6500);
-    });
-  }, [loadEditorBootstrap, rows, setInstanceMsgTimed, t]);
+    void loadEditorBootstrap();
+  }, [loadEditorBootstrap, rows]);
 
   const openEdit = useCallback(
     (item: InstanceItem) => {
@@ -234,16 +346,26 @@ export function useInstanceEditor({
         void (async () => {
           try {
             ticks += 1;
-            const st = await api<BootstrapStatus>('/api/instances/bootstrap/status');
+            const st = await api<BootstrapStatus>(
+              '/api/instances/bootstrap/status',
+            );
             if (!st || st.ok === false) {
               stopBootstrapPoll();
-              setBootstrapStatus({ phase: 'error', error: st?.error || 'instance_template_download_failed', error_args: st?.error_args });
+              setBootstrapStatus({
+                phase: 'error',
+                error: st?.error || 'instance_template_download_failed',
+                error_args: st?.error_args,
+              });
               setBootstrapCanClose(true);
-              reject(new Error(instanceApiErrorMessage(
-                { error: st?.error, errorArgs: st?.error_args },
-                'instance_template_download_failed',
-                t,
-              )));
+              reject(
+                new Error(
+                  instanceApiErrorMessage(
+                    { error: st?.error, errorArgs: st?.error_args },
+                    'instance_template_download_failed',
+                    t,
+                  ),
+                ),
+              );
               return;
             }
             setBootstrapStatus(st);
@@ -257,11 +379,15 @@ export function useInstanceEditor({
             if (phase === 'error') {
               stopBootstrapPoll();
               setBootstrapCanClose(true);
-              reject(new Error(instanceApiErrorMessage(
-                { error: st.error, errorArgs: st.error_args },
-                'instance_template_download_failed',
-                t,
-              )));
+              reject(
+                new Error(
+                  instanceApiErrorMessage(
+                    { error: st.error, errorArgs: st.error_args },
+                    'instance_template_download_failed',
+                    t,
+                  ),
+                ),
+              );
               return;
             }
             if (phase === 'cancelled') {
@@ -272,9 +398,16 @@ export function useInstanceEditor({
             }
             if (ticks >= 7200) {
               stopBootstrapPoll();
-              setBootstrapStatus({ phase: 'error', error: 'instance_template_download_failed' });
+              setBootstrapStatus({
+                phase: 'error',
+                error: 'instance_template_download_failed',
+              });
               setBootstrapCanClose(true);
-              reject(new Error(localizeInstanceError('instance_template_download_failed', t)));
+              reject(
+                new Error(
+                  localizeInstanceError('instance_template_download_failed', t),
+                ),
+              );
             }
           } catch (e) {
             stopBootstrapPoll();
@@ -290,7 +423,7 @@ export function useInstanceEditor({
 
   const resolvePackageBuild = useCallback(async (): Promise<string> => {
     if (hostOs === 'linux') return 'headless';
-    return (form.packageBuild || 'alpha').trim() || 'alpha';
+    return (form.packageBuild || 'hybrid_headless').trim() || 'hybrid_headless';
   }, [form.packageBuild, hostOs]);
 
   const save = useCallback(async () => {
@@ -309,11 +442,19 @@ export function useInstanceEditor({
       setInstanceMsg(t('instances_error_path_required'), true);
       return;
     }
-    if (!Number.isInteger(serverPortNum) || serverPortNum < 1 || serverPortNum > 65535) {
+    if (
+      !Number.isInteger(serverPortNum) ||
+      serverPortNum < 1 ||
+      serverPortNum > 65535
+    ) {
       setInstanceMsg(t('instances_error_invalid_port'), true);
       return;
     }
-    if (!Number.isInteger(rconPortNum) || rconPortNum < 1 || rconPortNum > 65535) {
+    if (
+      !Number.isInteger(rconPortNum) ||
+      rconPortNum < 1 ||
+      rconPortNum > 65535
+    ) {
       setInstanceMsg(t('instances_error_invalid_rcon_port'), true);
       return;
     }
@@ -323,14 +464,27 @@ export function useInstanceEditor({
     }
 
     const excludeId = mode === 'edit' ? editId : undefined;
-    const duplicate = findInstanceByServerPath(rows, serverPath, hostOs, excludeId);
+    const duplicate = findInstanceByServerPath(
+      rows,
+      serverPath,
+      hostOs,
+      excludeId,
+    );
     if (duplicate) {
-      setInstanceMsg(t('instances_error_path_exists', String(duplicate.name || '').trim() || '?'), true);
+      setInstanceMsg(
+        t(
+          'instances_error_path_exists',
+          String(duplicate.name || '').trim() || '?',
+        ),
+        true,
+      );
       return;
     }
 
     const packageVersionRaw =
-      form.packageVersion === '__custom__' ? form.packageVersionCustom.trim() : form.packageVersion.trim();
+      form.packageVersion === '__custom__'
+        ? form.packageVersionCustom.trim()
+        : form.packageVersion.trim();
     const packageVersion = packageVersionRaw || 'latest';
 
     setSaving(true);
@@ -349,7 +503,9 @@ export function useInstanceEditor({
           has_factorio_executable?: boolean;
         }>(`/api/fs/path-info?path=${encodeURIComponent(path)}`);
         if (!info || info.ok === false) {
-          throw new Error(localizeInstanceError(info?.error || 'instance_path_invalid', t));
+          throw new Error(
+            localizeInstanceError(info?.error || 'instance_path_invalid', t),
+          );
         }
         return info;
       };
@@ -357,7 +513,9 @@ export function useInstanceEditor({
       const assertExecutableForManualAdd = async (path: string) => {
         const info = await loadPathInfo(path);
         if (!info.has_factorio_executable) {
-          throw new Error(localizeInstanceError('instance_executable_missing', t));
+          throw new Error(
+            localizeInstanceError('instance_executable_missing', t),
+          );
         }
       };
 
@@ -368,13 +526,21 @@ export function useInstanceEditor({
         if (!isEmpty) {
           if (isFactorioServer) {
             if (!pathInfo.has_factorio_executable) {
-              throw new Error(localizeInstanceError('instance_executable_missing', t));
+              throw new Error(
+                localizeInstanceError('instance_executable_missing', t),
+              );
             }
             shouldDownloadPackage = false;
             setForm((f) => ({ ...f, downloadServerPackage: false }));
-            setInstanceMsgTimed(t('instances_download_existing_server_disable_package'), false, 5000);
+            setInstanceMsgTimed(
+              t('instances_download_existing_server_disable_package'),
+              false,
+              5000,
+            );
           } else {
-            throw new Error(localizeInstanceError('instance_path_not_empty', t));
+            throw new Error(
+              localizeInstanceError('instance_path_not_empty', t),
+            );
           }
         }
       }
@@ -384,31 +550,49 @@ export function useInstanceEditor({
       }
 
       if (shouldDownloadPackage) {
-        const started = await api<InstanceApiErrorPayload>('/api/instances/bootstrap/start', {
-          method: 'POST',
-          body: JSON.stringify({
-            name,
-            serverPath,
-            ip,
-            port: serverPortNum,
-            rconPort: rconPortNum,
-            rconPassword,
-            autostartServer: form.autostartServer,
-            autoEnterPanel: form.autoEnterPanel,
-            blockUpdates: form.blockUpdates,
-            experimentalUpdates: form.experimentalUpdates,
-            packageBuild,
-            packageVersion,
-            showExperimental: form.showExperimental,
-          }),
-        });
+        const hybridClientPath =
+          packageBuild === 'hybrid_headless'
+            ? form.hybridClientPath === '__custom__'
+              ? form.hybridClientCustom.trim()
+              : form.hybridClientPath.trim()
+            : '';
+        const started = await api<InstanceApiErrorPayload>(
+          '/api/instances/bootstrap/start',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              name,
+              serverPath,
+              ip,
+              port: serverPortNum,
+              rconPort: rconPortNum,
+              rconPassword,
+              autostartServer: form.autostartServer,
+              autoEnterPanel: form.autoEnterPanel,
+              blockUpdates: form.blockUpdates,
+              experimentalUpdates: form.experimentalUpdates,
+              packageBuild,
+              packageVersion,
+              showExperimental: form.showExperimental,
+              ...(hybridClientPath ? { hybridClientPath } : {}),
+            }),
+          },
+        );
         if (!started || started.ok === false) {
-          setInstanceMsg(instanceApiErrorMessage(started, 'instance_template_download_failed', t), true);
+          setInstanceMsg(
+            instanceApiErrorMessage(
+              started,
+              'instance_template_download_failed',
+              t,
+            ),
+            true,
+          );
           return;
         }
         const bootStatus = await pollBootstrap();
         if (bootStatus.server_path) {
-          serverPathForCreate = String(bootStatus.server_path).trim() || serverPath;
+          serverPathForCreate =
+            String(bootStatus.server_path).trim() || serverPath;
           setForm((f) => ({ ...f, serverPath: serverPathForCreate }));
         }
         bootstrapAddedId = String(bootStatus.added_id || '').trim();
@@ -444,7 +628,10 @@ export function useInstanceEditor({
         if (mode === 'add' && shouldDownloadPackage && bootstrapAddedId) {
           if (bootstrapAddedId) {
             try {
-              await api('/api/instances/select', { method: 'POST', body: JSON.stringify({ id: bootstrapAddedId }) });
+              await api('/api/instances/select', {
+                method: 'POST',
+                body: JSON.stringify({ id: bootstrapAddedId }),
+              });
             } catch {
               /* ignore */
             }
@@ -480,7 +667,10 @@ export function useInstanceEditor({
         const addedId = String(j.addedId || '').trim();
         if (addedId) {
           try {
-            await api('/api/instances/select', { method: 'POST', body: JSON.stringify({ id: addedId }) });
+            await api('/api/instances/select', {
+              method: 'POST',
+              body: JSON.stringify({ id: addedId }),
+            });
           } catch {
             /* ignore */
           }
@@ -518,11 +708,18 @@ export function useInstanceEditor({
     setPathBrowseLoading(true);
     try {
       const q = String(path || '').trim();
-      const url = q ? `/api/fs/dirs?path=${encodeURIComponent(q)}` : '/api/fs/dirs';
-      const j = await api<{ ok?: boolean; current?: string; parent?: string; items?: FsDirItem[]; error?: string }>(
-        url,
-      );
-      if (!j || j.ok === false) throw new Error(String(j?.error || 'browse_failed'));
+      const url = q
+        ? `/api/fs/dirs?path=${encodeURIComponent(q)}`
+        : '/api/fs/dirs';
+      const j = await api<{
+        ok?: boolean;
+        current?: string;
+        parent?: string;
+        items?: FsDirItem[];
+        error?: string;
+      }>(url);
+      if (!j || j.ok === false)
+        throw new Error(String(j?.error || 'browse_failed'));
       const cur = String(j.current || '');
       setPathBrowseCurrent(cur);
       setPathBrowseParent(String(j.parent || ''));
@@ -531,16 +728,23 @@ export function useInstanceEditor({
         try {
           const info = await api<{
             ok?: boolean;
+            is_empty?: boolean;
             is_factorio_server?: boolean;
             has_factorio_executable?: boolean;
           }>(`/api/fs/path-info?path=${encodeURIComponent(cur)}`);
+          pathBrowseEmptyRef.current = !!(info?.ok && info.is_empty);
           setPathBrowseFactorioOk(
-            !!(info?.ok && (info.is_factorio_server || info.has_factorio_executable)),
+            !!(
+              info?.ok &&
+              (info.is_factorio_server || info.has_factorio_executable)
+            ),
           );
         } catch {
+          pathBrowseEmptyRef.current = false;
           setPathBrowseFactorioOk(false);
         }
       } else {
+        pathBrowseEmptyRef.current = false;
         setPathBrowseFactorioOk(null);
       }
     } finally {
@@ -549,6 +753,7 @@ export function useInstanceEditor({
   }, []);
 
   const openPathBrowser = useCallback(() => {
+    pathBrowseTargetRef.current = 'serverPath';
     setPathBrowserOpen(true);
     let startPath = form.serverPath?.trim();
     if (!startPath && isDocker) {
@@ -562,10 +767,33 @@ export function useInstanceEditor({
         '';
     }
     void loadPathBrowser(startPath || '').catch((e) => {
-      setInstanceMsg(localizeInstanceError(e instanceof Error ? e.message : String(e), t), true);
+      setInstanceMsg(
+        localizeInstanceError(e instanceof Error ? e.message : String(e), t),
+        true,
+      );
       setPathBrowserOpen(false);
     });
-  }, [dockerVolumes, form.serverPath, isDocker, loadPathBrowser, setInstanceMsg, t]);
+  }, [
+    dockerVolumes,
+    form.serverPath,
+    isDocker,
+    loadPathBrowser,
+    setInstanceMsg,
+    t,
+  ]);
+
+  const openHybridClientPathBrowser = useCallback(() => {
+    pathBrowseTargetRef.current = 'hybridClient';
+    setPathBrowserOpen(true);
+    const startPath = form.hybridClientCustom?.trim() || '';
+    void loadPathBrowser(startPath).catch((e) => {
+      setInstanceMsg(
+        localizeInstanceError(e instanceof Error ? e.message : String(e), t),
+        true,
+      );
+      setPathBrowserOpen(false);
+    });
+  }, [form.hybridClientCustom, loadPathBrowser, setInstanceMsg, t]);
 
   const closePathBrowseCreate = useCallback(() => {
     setPathBrowseCreateOpen(false);
@@ -580,13 +808,17 @@ export function useInstanceEditor({
     setPathBrowseParent('');
     setPathBrowseItems([]);
     setPathBrowseFactorioOk(null);
+    pathBrowseEmptyRef.current = false;
     closePathBrowseCreate();
   }, [closePathBrowseCreate]);
 
   const pathBrowseUp = useCallback(() => {
     if (!pathBrowseParent) return;
     void loadPathBrowser(pathBrowseParent).catch((e) => {
-      setInstanceMsg(localizeInstanceError(e instanceof Error ? e.message : String(e), t), true);
+      setInstanceMsg(
+        localizeInstanceError(e instanceof Error ? e.message : String(e), t),
+        true,
+      );
     });
   }, [loadPathBrowser, pathBrowseParent, setInstanceMsg, t]);
 
@@ -601,14 +833,20 @@ export function useInstanceEditor({
         ''
       : '';
     void loadPathBrowser(rootPath).catch((e) => {
-      setInstanceMsg(localizeInstanceError(e instanceof Error ? e.message : String(e), t), true);
+      setInstanceMsg(
+        localizeInstanceError(e instanceof Error ? e.message : String(e), t),
+        true,
+      );
     });
   }, [dockerVolumes, isDocker, loadPathBrowser, setInstanceMsg, t]);
 
   const pathBrowseEnter = useCallback(
     (path: string) => {
       void loadPathBrowser(path).catch((e) => {
-        setInstanceMsg(localizeInstanceError(e instanceof Error ? e.message : String(e), t), true);
+        setInstanceMsg(
+          localizeInstanceError(e instanceof Error ? e.message : String(e), t),
+          true,
+        );
       });
     },
     [loadPathBrowser, setInstanceMsg, t],
@@ -616,10 +854,57 @@ export function useInstanceEditor({
 
   const pathBrowseSelect = useCallback(() => {
     if (pathBrowseCurrent) {
-      setForm((f) => ({ ...f, serverPath: pathBrowseCurrent }));
+      if (pathBrowseTargetRef.current === 'hybridClient') {
+        setForm((f) => ({
+          ...f,
+          hybridClientPath: '__custom__',
+          hybridClientCustom: pathBrowseCurrent,
+        }));
+      } else {
+        const isEmpty = pathBrowseEmptyRef.current;
+        if (mode === 'add' && isEmpty) {
+          autoDownloadCheckedPathRef.current = pathBrowseCurrent.trim();
+        }
+        setForm((f) => ({
+          ...f,
+          serverPath: pathBrowseCurrent,
+          ...(mode === 'add' && isEmpty ? { downloadServerPackage: true } : {}),
+        }));
+      }
     }
     closePathBrowser();
-  }, [closePathBrowser, pathBrowseCurrent]);
+  }, [closePathBrowser, mode, pathBrowseCurrent]);
+
+  useEffect(() => {
+    if (!open || mode !== 'add' || form.downloadServerPackage) return;
+    const trimmed = form.serverPath.trim();
+    if (!trimmed || trimmed === autoDownloadCheckedPathRef.current) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const info = await api<{ ok?: boolean; is_empty?: boolean }>(
+            `/api/fs/path-info?path=${encodeURIComponent(trimmed)}`,
+          );
+          if (cancelled) return;
+          autoDownloadCheckedPathRef.current = trimmed;
+          if (info?.ok && info.is_empty) {
+            setForm((f) =>
+              f.serverPath.trim() === trimmed
+                ? { ...f, downloadServerPackage: true }
+                : f,
+            );
+          }
+        } catch {
+          /* ignore path check failure while typing */
+        }
+      })();
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [form.downloadServerPackage, form.serverPath, mode, open]);
 
   const openPathBrowseCreate = useCallback(() => {
     const cur = pathBrowseCurrent.trim();
@@ -646,18 +931,29 @@ export function useInstanceEditor({
     setPathBrowseCreateSaving(true);
     setPathBrowseCreateError('');
     try {
-      const j = await api<{ ok?: boolean; path?: string; error?: string }>('/api/fs/mkdir', {
-        method: 'POST',
-        body: JSON.stringify({ path: cur, name: folderName }),
-      });
+      const j = await api<{ ok?: boolean; path?: string; error?: string }>(
+        '/api/fs/mkdir',
+        {
+          method: 'POST',
+          body: JSON.stringify({ path: cur, name: folderName }),
+        },
+      );
       if (!j || j.ok === false) {
-        throw new Error(localizeInstanceError(j?.error || 'folder_create_failed', t));
+        throw new Error(
+          localizeInstanceError(j?.error || 'folder_create_failed', t),
+        );
       }
       await loadPathBrowser(String(j.path || cur));
       closePathBrowseCreate();
-      setInstanceMsgTimed(t('instances_path_create_ok', folderName), false, 3500);
+      setInstanceMsgTimed(
+        t('instances_path_create_ok', folderName),
+        false,
+        3500,
+      );
     } catch (e) {
-      setPathBrowseCreateError(localizeInstanceError(e instanceof Error ? e.message : String(e), t));
+      setPathBrowseCreateError(
+        localizeInstanceError(e instanceof Error ? e.message : String(e), t),
+      );
     } finally {
       setPathBrowseCreateSaving(false);
     }
@@ -680,6 +976,11 @@ export function useInstanceEditor({
     saving,
     hasFactorioCredentials,
     showPackageBuild,
+    isHybridBuild,
+    needsCredentialsForSelectedBuild,
+    windowsClients,
+    windowsClientsLoading,
+    refreshWindowsClients: loadWindowsClients,
     versionOptions,
     showCustomVersion,
     downloadOptionsExpanded,
@@ -703,6 +1004,7 @@ export function useInstanceEditor({
     close,
     save,
     openPathBrowser,
+    openHybridClientPathBrowser,
     closePathBrowser,
     pathBrowseUp,
     pathBrowseRoot,

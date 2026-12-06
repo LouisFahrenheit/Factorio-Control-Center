@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import {
   closeSync,
+  copyFileSync,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -23,6 +24,12 @@ import { markServerCreated } from '../ops/instance-server-data';
 import { initializeInstanceServerFiles } from './instance-server-init';
 import { InstancesService } from './instances.service';
 import { safeTrim } from '../common/trim.util';
+import {
+  discoverWindowsFactorioClients,
+  extractTarXzArchive,
+  extractWindowsBinaryFromSource,
+  verifyHybridServerIntegrity,
+} from './windows-hybrid-headless.util';
 
 const execFileAsync = promisify(execFile);
 
@@ -81,6 +88,7 @@ export class InstanceBootstrapService {
 
     const packageBuild = kwargs.packageBuild;
     const packageVersion = kwargs.packageVersion;
+    const hybridClientPath = safeTrim(kwargs.hybridClientPath);
     const showExperimental =
       kwargs.showExperimental === true || kwargs.showExperimental === 'true';
     const addPayload: BootstrapAddPayload = {
@@ -107,10 +115,17 @@ export class InstanceBootstrapService {
       packageVersion,
       showExperimental,
       addPayload,
+      hybridClientPath,
     ).finally(() => {
       this.thread = null;
     });
     return { ok: true, started: true };
+  }
+
+  async discoverWindowsClients(): Promise<Record<string, unknown>> {
+    const existing = this.instances.load().items || [];
+    const clients = await discoverWindowsFactorioClients(existing);
+    return { ok: true, clients };
   }
 
   status(): Record<string, unknown> {
@@ -155,6 +170,7 @@ export class InstanceBootstrapService {
     packageVersion: unknown,
     showExperimental: boolean,
     addPayload: BootstrapAddPayload,
+    hybridClientPath = '',
   ): Promise<void> {
     try {
       await this.downloadAndExtract(
@@ -162,6 +178,7 @@ export class InstanceBootstrapService {
         packageBuild,
         packageVersion,
         showExperimental,
+        hybridClientPath,
       );
       this.initializeDownloadedServer(
         String(this.state.server_path || targetPath || '').trim(),
@@ -210,7 +227,8 @@ export class InstanceBootstrapService {
     const val = safeTrim(raw).toLowerCase() || 'alpha';
     if (val === 'headless')
       throw new Error('instance_template_headless_windows');
-    if (['alpha', 'expansion', 'demo'].includes(val)) return val;
+    if (['alpha', 'expansion', 'demo', 'hybrid_headless'].includes(val))
+      return val;
     throw new Error('instance_template_invalid_build');
   }
 
@@ -247,21 +265,32 @@ export class InstanceBootstrapService {
     packageBuild: unknown,
     packageVersion: unknown,
     showExperimental: boolean,
+    hybridClientPath = '',
   ): Promise<void> {
-    const creds = this.resolveCredentials();
-    if (!creds) throw new Error('about_factorio_update_no_credentials');
-
     const build = this.normalizeBuild(packageBuild);
+    if (build === 'hybrid_headless') {
+      await this.downloadAndAssembleWindowsHybrid(targetPath, hybridClientPath);
+      return;
+    }
+
+    const needsCreds = build !== 'headless';
+    const creds = this.resolveCredentials();
+    if (needsCreds && !creds)
+      throw new Error('about_factorio_update_no_credentials');
+
     const version = await this.resolveDownloadVersion(
       packageVersion,
       showExperimental,
     );
     const distro = process.platform === 'win32' ? 'win64-manual' : 'linux64';
-    const qs = new URLSearchParams({
-      username: creds.user,
-      token: creds.token,
-    });
-    const url = `https://www.factorio.com/get-download/${encodeURIComponent(version)}/${encodeURIComponent(build)}/${distro}?${qs}`;
+    const baseUrl = `https://www.factorio.com/get-download/${encodeURIComponent(version)}/${encodeURIComponent(build)}/${distro}`;
+    const url =
+      needsCreds && creds
+        ? `${baseUrl}?${new URLSearchParams({
+            username: creds.user,
+            token: creds.token,
+          })}`
+        : baseUrl;
 
     const target = resolve(targetPath);
     mkdirSync(target, { recursive: true });
@@ -288,6 +317,85 @@ export class InstanceBootstrapService {
     } finally {
       try {
         rmSync(tmpFile, { force: true });
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+
+  private async downloadAndAssembleWindowsHybrid(
+    targetPath: string,
+    hybridClientPath: string,
+  ): Promise<void> {
+    const target = resolve(targetPath);
+    mkdirSync(target, { recursive: true });
+    if (readdirSync(target).length > 0)
+      throw new Error('instance_path_not_empty');
+
+    let sourcePath = safeTrim(hybridClientPath);
+    if (!sourcePath) {
+      const discovered = await discoverWindowsFactorioClients(
+        this.instances.load().items || [],
+      );
+      if (!discovered.length) {
+        throw new Error('instance_hybrid_client_not_found');
+      }
+      sourcePath = discovered[0].path;
+    }
+
+    const stageBinDir = join(tmpdir(), `fcc_hybrid_bin_${Date.now()}`);
+    const tmpArchive = join(tmpdir(), `fcc_hybrid_${Date.now()}.tar.xz`);
+    try {
+      this.cancelCheck();
+      this.set({ phase: 'prepare' });
+      const extracted = await extractWindowsBinaryFromSource(
+        sourcePath,
+        stageBinDir,
+      );
+
+      this.cancelCheck();
+      const url = `https://www.factorio.com/get-download/${encodeURIComponent(extracted.version)}/headless/linux64`;
+      this.set({ phase: 'download', download_cur: 0, download_tot: 0 });
+      await this.downloadWithResume(url, tmpArchive, (done, total) => {
+        this.set({ download_cur: done, download_tot: total });
+      });
+
+      this.cancelCheck();
+      this.set({ phase: 'extract' });
+      await extractTarXzArchive(tmpArchive, target);
+
+      this.cancelCheck();
+      let detected = this.detectServerRoot(target);
+      if (!detected) throw new Error('instance_template_invalid');
+      detected = this.flattenExtractedRoot(target, detected);
+
+      const linuxBinDir = join(detected, 'bin');
+      if (existsSync(linuxBinDir)) {
+        rmSync(linuxBinDir, { recursive: true, force: true });
+      }
+      const destBinDir = join(detected, 'bin', 'x64');
+      mkdirSync(destBinDir, { recursive: true });
+      copyFileSync(
+        join(stageBinDir, 'factorio.exe'),
+        join(destBinDir, 'factorio.exe'),
+      );
+      const stagedSteamDll = join(stageBinDir, 'steam_api64.dll');
+      if (existsSync(stagedSteamDll)) {
+        copyFileSync(stagedSteamDll, join(destBinDir, 'steam_api64.dll'));
+      }
+
+      this.cancelCheck();
+      await verifyHybridServerIntegrity(detected);
+      markServerCreated(detected);
+      this.set({ server_path: detected });
+    } finally {
+      try {
+        rmSync(tmpArchive, { force: true });
+      } catch {
+        /* ignore */
+      }
+      try {
+        rmSync(stageBinDir, { recursive: true, force: true });
       } catch {
         /* ignore */
       }

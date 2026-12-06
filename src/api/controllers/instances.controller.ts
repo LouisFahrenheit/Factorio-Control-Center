@@ -206,4 +206,15 @@ export class InstancesController {
   bootstrapStop(): Promise<Record<string, unknown>> {
     return this.bridge.submit('instance_bootstrap_stop');
   }
+
+  @UseGuards(AdminGuard)
+  @Get('bootstrap/windows-clients')
+  @ApiOperation({
+    summary:
+      'Discover local Windows Factorio clients for hybrid headless build',
+  })
+  @ApiResponse({ status: 200, description: 'List of discovered clients' })
+  bootstrapWindowsClients(): Promise<Record<string, unknown>> {
+    return this.bridge.submit('instance_bootstrap_windows_clients');
+  }
 }

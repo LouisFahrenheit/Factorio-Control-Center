@@ -2066,7 +2066,6 @@ function AutoplaceTable({
                     }
                   >
                     <ResourceLabel
-                      iconUrl={control.iconUrl}
                       name={name}
                       description={control.description}
                     />
@@ -2338,7 +2337,6 @@ function EnemyTab({
                           }
                         >
                           <ResourceLabel
-                            iconUrl={control.iconUrl}
                             name={name}
                             description={control.description}
                           />

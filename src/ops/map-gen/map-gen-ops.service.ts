@@ -22,6 +22,7 @@ import {
   getLastMapGenDumpError,
   getModMapGenDump,
   modsStateFingerprint,
+  readBundledMapGenIconPng,
   readEnabledThirdPartyMods,
   readFactorioVirtualAssetPng,
   resolveDynamicSchemaForServer,
@@ -254,15 +255,18 @@ export class MapGenOpsService {
     if (!item?.serverPath) return null;
     const pm = new PathManager(item.serverPath);
     const dump = await getModMapGenDump(pm.findFactorioExe(), item.serverPath);
-    if (!dump) return null;
-    const virtualPath =
-      kind === 'planet'
+    const virtualPath = dump
+      ? kind === 'planet'
         ? dump.planetIcons.get(cleanId)
         : kind === 'control'
           ? dump.controlIcons.get(cleanId)
-          : resolveRichTextIcon(cleanId, dump);
-    if (!virtualPath) return null;
-    return readFactorioVirtualAssetPng(item.serverPath, virtualPath);
+          : resolveRichTextIcon(cleanId, dump)
+      : undefined;
+    if (virtualPath) {
+      const buf = readFactorioVirtualAssetPng(item.serverPath, virtualPath);
+      if (buf) return buf;
+    }
+    return readBundledMapGenIconPng(kind, cleanId);
   }
 
   parseExchangeString(raw: string): OpResult {

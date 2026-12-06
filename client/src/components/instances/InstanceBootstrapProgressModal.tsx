@@ -220,19 +220,29 @@ export function InstanceBootstrapProgressModal({
   const targetPath = String(
     st?.server_path || editor.form.serverPath || '',
   ).trim();
-  const rawVer = (
-    editor.form.packageVersion === '__custom__'
-      ? editor.form.packageVersionCustom
-      : editor.form.packageVersion
-  ).trim();
+  const isHybridBuild = editor.form.packageBuild === 'hybrid_headless';
+  const hybridClientVer = isHybridBuild
+    ? editor.windowsClients.find((c) => c.path === editor.form.hybridClientPath)
+        ?.version || ''
+    : '';
+  const rawVer = isHybridBuild
+    ? hybridClientVer.trim()
+    : (editor.form.packageVersion === '__custom__'
+        ? editor.form.packageVersionCustom
+        : editor.form.packageVersion
+      ).trim();
   const versionChip =
-    !rawVer || rawVer === 'latest'
-      ? t('latest_version')
-      : 'v' + rawVer.replace(/^v/i, '');
+    rawVer && rawVer !== 'latest'
+      ? 'v' + rawVer.replace(/^v/i, '')
+      : isHybridBuild
+        ? ''
+        : t('latest_version');
   const buildChip = editor.showPackageBuild
-    ? editor.form.packageBuild === 'expansion'
-      ? t('instances_download_build_expansion')
-      : t('instances_download_build_alpha')
+    ? editor.form.packageBuild === 'hybrid_headless'
+      ? t('instances_download_build_hybrid_headless')
+      : editor.form.packageBuild === 'expansion'
+        ? t('instances_download_build_expansion')
+        : t('instances_download_build_alpha')
     : '';
 
   const headerBadge = running ? (
@@ -339,9 +349,11 @@ export function InstanceBootstrapProgressModal({
                     {buildChip}
                   </span>
                 ) : null}
-                <span className="instance-bootstrap-modal__tag">
-                  {versionChip}
-                </span>
+                {versionChip ? (
+                  <span className="instance-bootstrap-modal__tag">
+                    {versionChip}
+                  </span>
+                ) : null}
               </div>
             </section>
           ) : null}

@@ -140,6 +140,8 @@ export class DispatchService {
         return this.instanceBootstrap.status();
       case 'instance_bootstrap_stop':
         return this.instanceBootstrap.stop();
+      case 'instance_bootstrap_windows_clients':
+        return this.instanceBootstrap.discoverWindowsClients();
       case 'status':
         return this.server.status();
       case 'start_server': {

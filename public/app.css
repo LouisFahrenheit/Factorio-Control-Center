@@ -9490,14 +9490,55 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   grid-column: 3;
 }
 
-.create-save__numeric-row--with-unit {
-  --map-gen-value-col: 7.25rem;
+.create-save__numeric-row--with-unit .create-save__numeric-input-wrap {
+  background: var(--bg-input);
+  border: 1px solid
+    color-mix(in srgb, rgba(255, 255, 255, 0.08) 40%, var(--border-dark) 60%);
+  border-radius: var(--r-md, 8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  padding: 0 8px 0 6px;
+  min-height: 26px;
+  box-sizing: border-box;
+  gap: 4px;
+}
+
+.create-save__numeric-row--with-unit
+  .create-save__numeric-input-wrap:hover:not(:focus-within) {
+  border-color: color-mix(in srgb, var(--border) 68%, var(--border-dark) 32%);
+}
+
+.create-save__numeric-row--with-unit
+  .create-save__numeric-input-wrap:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--border) 42%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    var(
+      --fcc-focus-ring,
+      0 0 0 3px color-mix(in srgb, var(--accent) 20%, transparent)
+    );
 }
 
 .create-save__numeric-row--with-unit .create-save__numeric-input {
   flex: 1 1 auto;
-  width: auto;
-  min-width: 2.75rem;
+  width: 0;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  padding: 3px 0;
+  min-height: 24px;
+}
+
+.create-save__numeric-row--with-unit .create-save__numeric-input:focus {
+  outline: none;
+  border: none;
+  box-shadow: none;
+}
+
+.create-save__numeric-row--with-unit .create-save__numeric-unit {
+  font-size: 9pt;
+  pointer-events: none;
+  user-select: none;
 }
 
 .create-save__numeric-row.is-disabled,
@@ -9549,22 +9590,22 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 
 .create-save__slider-val {
   grid-column: 3;
-  justify-self: end;
-  text-align: right;
+  justify-self: stretch;
+  text-align: center;
   color: var(--accent-selected);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   font-size: 9.5pt;
   box-sizing: border-box;
-  width: 3.25rem;
-  min-width: 3.25rem;
-  max-width: 3.25rem;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
   padding: 4px 6px;
   min-height: 26px;
   line-height: 1.2;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: center;
   overflow: visible;
   border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--border) 78%);
   background: color-mix(
@@ -11360,7 +11401,7 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 
 .create-save__gen-panel {
   --map-gen-label-col: minmax(7.5rem, 38%);
-  --map-gen-value-col: 5rem;
+  --map-gen-value-col: 6.25rem;
   box-sizing: border-box;
   border: none;
   padding: 0;
@@ -11391,7 +11432,7 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 }
 
 .create-save__gen-table {
-  width: max-content;
+  width: 100%;
   min-width: 100%;
   table-layout: auto;
   border-collapse: collapse;
@@ -11497,11 +11538,11 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
   thead
   th:not(.create-save__th-resource):not(.create-save__th-planet),
 .create-save__gen-table td.create-save__td-slider {
-  width: 184px;
-  min-width: 184px;
+  width: 164px;
+  min-width: 164px;
   max-width: none;
-  padding-left: 8px;
-  padding-right: 10px;
+  padding-left: 6px;
+  padding-right: 6px;
 }
 
 .create-save__gen-table td.create-save__td-slider .muted {
@@ -11526,10 +11567,10 @@ table#tblMods thead th[data-mods-sort].mods-sort-th--active {
 }
 
 .create-save__range--compact {
-  flex: 1 1 0;
+  flex: 0 0 96px;
   min-width: 0;
-  width: auto;
-  max-width: none;
+  width: 96px;
+  max-width: 96px;
 }
 
 .create-save__slider-pct--decimal {

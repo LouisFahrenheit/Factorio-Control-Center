@@ -74,7 +74,14 @@ const ERROR_ALIASES: Record<string, string> = {
   instance_template_extract_failed: 'instances_error_template_extract_failed',
   instance_template_invalid: 'instances_error_template_invalid',
   instance_template_download_failed: 'instances_error_template_download_failed',
-  instance_template_download_incomplete: 'instances_error_template_download_incomplete',
+  instance_template_download_incomplete:
+    'instances_error_template_download_incomplete',
+  instance_hybrid_client_not_found: 'instances_error_hybrid_client_not_found',
+  instance_hybrid_version_read_failed:
+    'instances_error_hybrid_version_read_failed',
+  instance_hybrid_zip_read_failed: 'instances_error_hybrid_zip_read_failed',
+  instance_hybrid_xz_unsupported: 'instances_error_hybrid_xz_unsupported',
+  instance_hybrid_version_mismatch: 'instances_error_hybrid_version_mismatch',
   update_failed: 'instances_error_update_failed',
   create_failed: 'instances_error_create_failed',
   name_required: 'instances_error_name_required',

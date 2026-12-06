@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { execFactorio } from '../factorio-exec';
 import {
   type LocaleSections,
@@ -1301,6 +1301,77 @@ export function readFactorioVirtualAssetPng(
   return buf;
 }
 
+const BUNDLED_PLANET_ICONS: Readonly<Record<string, string>> = {
+  nauvis: 'planets/nauvis.png',
+  vulcanus: 'planets/vulcanus.png',
+  gleba: 'planets/gleba.png',
+  fulgora: 'planets/fulgora.png',
+  aquilo: 'planets/aquilo.png',
+};
+
+const BUNDLED_CONTROL_ICONS: Readonly<Record<string, string>> = {
+  coal: 'resources/coal.png',
+  'copper-ore': 'resources/copper-ore.png',
+  'iron-ore': 'resources/iron-ore.png',
+  stone: 'resources/stone.png',
+  'uranium-ore': 'resources/uranium-ore.png',
+  'crude-oil': 'resources/crude-oil.png',
+  vulcanus_coal: 'resources/vulcanus_coal.png',
+  tungsten_ore: 'resources/tungsten_ore.png',
+  calcite: 'resources/calcite.png',
+  sulfuric_acid_geyser: 'resources/sulfuric_acid_geyser.png',
+  gleba_stone: 'resources/gleba_stone.png',
+  scrap: 'resources/scrap.png',
+  lithium_brine: 'resources/lithium_brine.png',
+  fluorine_vent: 'resources/fluorine_vent.png',
+  aquilo_crude_oil: 'resources/aquilo_crude_oil.png',
+};
+
+function bundledMapGenAssetsRoot(): string {
+  const root = String(process.env.FCC_ROOT_DIR || '').trim() || process.cwd();
+  return resolve(root, 'public', 'assets', 'map-gen');
+}
+
+function bundledIconRelPath(
+  kind: 'planet' | 'control' | 'rich',
+  id: string,
+): string | undefined {
+  const clean = String(id || '').trim();
+  if (!clean) return undefined;
+  if (kind === 'planet') return BUNDLED_PLANET_ICONS[clean];
+  if (kind === 'control') return BUNDLED_CONTROL_ICONS[clean];
+  const tail = clean.includes('/')
+    ? clean.slice(clean.lastIndexOf('/') + 1)
+    : clean;
+  return BUNDLED_PLANET_ICONS[tail] ?? BUNDLED_CONTROL_ICONS[tail];
+}
+
+export function resolveBundledMapGenIconUrl(
+  kind: 'planet' | 'control',
+  id: string,
+): string | undefined {
+  const rel = bundledIconRelPath(kind, id);
+  if (!rel) return undefined;
+  const full = safeJoin(bundledMapGenAssetsRoot(), rel);
+  if (!full || !existsSync(full)) return undefined;
+  return `/assets/map-gen/${rel}`;
+}
+
+export function readBundledMapGenIconPng(
+  kind: 'planet' | 'control' | 'rich',
+  id: string,
+): Buffer | null {
+  const rel = bundledIconRelPath(kind, id);
+  if (!rel) return null;
+  const full = safeJoin(bundledMapGenAssetsRoot(), rel);
+  if (!full || !existsSync(full)) return null;
+  try {
+    return readFileSync(full);
+  } catch {
+    return null;
+  }
+}
+
 export async function resolveDynamicSchemaForServer(opts: {
   exe: string | null;
   serverPath: string;
@@ -1339,6 +1410,13 @@ export async function resolveDynamicSchemaForServer(opts: {
     id: string,
     virtualPath: string,
   ): string => {
+    const bundled = resolveBundledMapGenIconUrl(kind, id);
+    if (bundled) {
+      const m = /^\/?__(.+?)__\//.exec(virtualPath.replace(/\\/g, '/').trim());
+      if (!m || BUILTIN_MODS.has(m[1].trim().toLowerCase())) {
+        return bundled;
+      }
+    }
     const buf = readFactorioVirtualAssetPng(
       opts.serverPath,
       virtualPath,
@@ -1351,6 +1429,9 @@ export async function resolveDynamicSchemaForServer(opts: {
       buf.subarray(0, PNG_MAGIC.length).equals(PNG_MAGIC)
     ) {
       return `data:image/png;base64,${buf.toString('base64')}`;
+    }
+    if (bundled) {
+      return bundled;
     }
     return `/api/server/map-gen/icon?kind=${kind}&id=${encodeURIComponent(id)}${instQuery}`;
   };
@@ -1380,6 +1461,9 @@ export async function resolveDynamicSchemaForServer(opts: {
       }
       if (meta.iconPath) {
         def.iconUrl = resolveSchemaIconUrl('control', meta.id, meta.iconPath);
+      } else {
+        const bundled = resolveBundledMapGenIconUrl('control', meta.id);
+        if (bundled) def.iconUrl = bundled;
       }
       controls.push(def);
     }
@@ -1398,6 +1482,9 @@ export async function resolveDynamicSchemaForServer(opts: {
         rawPlanet.id,
         rawPlanet.iconPath,
       );
+    } else {
+      const bundled = resolveBundledMapGenIconUrl('planet', rawPlanet.id);
+      if (bundled) planetDef.iconUrl = bundled;
     }
 
     return planetDef;

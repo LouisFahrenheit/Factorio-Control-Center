@@ -3,6 +3,10 @@ import {
   CreateSaveOptions,
   FCC_PREVIEW_UI_SIZE,
 } from './map-gen-ops.service';
+import {
+  readBundledMapGenIconPng,
+  resolveBundledMapGenIconUrl,
+} from './map-gen-mod-dump';
 import { InstancesService } from '../../instances/instances.service';
 import { InstanceItem } from '../../common/types';
 import * as opsUtils from '../ops-utils';
@@ -760,6 +764,35 @@ describe('MapGenOpsService', () => {
       expect(frames[0].preview_png_base64).toBe(
         Buffer.from('prog-png').toString('base64'),
       );
+    });
+  });
+
+  describe('bundled map-gen icon fallback', () => {
+    it('resolves bundled static URLs and PNG buffers for vanilla and Space Age icons', () => {
+      expect(resolveBundledMapGenIconUrl('planet', 'nauvis')).toBe(
+        '/assets/map-gen/planets/nauvis.png',
+      );
+      expect(resolveBundledMapGenIconUrl('control', 'iron-ore')).toBe(
+        '/assets/map-gen/resources/iron-ore.png',
+      );
+      expect(resolveBundledMapGenIconUrl('planet', 'nonexistent')).toBe(
+        undefined,
+      );
+
+      const planetPng = readBundledMapGenIconPng('planet', 'vulcanus');
+      expect(planetPng).not.toBeNull();
+      expect(planetPng!.subarray(0, 4).toString('hex')).toBe('89504e47');
+
+      const richPng = readBundledMapGenIconPng('rich', 'entity/coal');
+      expect(richPng).not.toBeNull();
+      expect(richPng!.subarray(0, 4).toString('hex')).toBe('89504e47');
+    });
+
+    it('falls back to bundled PNG in getIcon when headless server has no data graphics', async () => {
+      mockExecFactorio.mockResolvedValue(undefined);
+      const buf = await service.getIcon('planet', 'nauvis');
+      expect(buf).not.toBeNull();
+      expect(buf!.subarray(0, 4).toString('hex')).toBe('89504e47');
     });
   });
 });

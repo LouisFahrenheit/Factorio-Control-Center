@@ -12,7 +12,10 @@ export function pickFreePort(preferred: number, usedSet: Set<number>): number {
   return p;
 }
 
-export function suggestFreeInstancePorts(rows: InstanceItem[]): { gamePort: number; rconPort: number } {
+export function suggestFreeInstancePorts(rows: InstanceItem[]): {
+  gamePort: number;
+  rconPort: number;
+} {
   const usedGame = new Set<number>();
   const usedRcon = new Set<number>();
   rows.forEach((it) => {
@@ -30,10 +33,15 @@ export function suggestFreeInstancePorts(rows: InstanceItem[]): { gamePort: numb
 export function generateRconPassword(): string {
   try {
     const bytes = new Uint8Array(18);
-    (window.crypto || (window as unknown as { msCrypto?: Crypto }).msCrypto)!.getRandomValues(bytes);
+    (window.crypto ||
+      (window as unknown as { msCrypto?: Crypto }).msCrypto)!.getRandomValues(
+      bytes,
+    );
     let out = '';
     for (let i = 0; i < bytes.length; i += 1) {
-      out += 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[(bytes[i] || 0) % 62];
+      out += 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'[
+        (bytes[i] || 0) % 62
+      ];
     }
     return out;
   } catch {
@@ -81,10 +89,15 @@ export function collectReleaseVersions(raw: unknown): ReleaseVersions {
     seenExperimental.add(s);
     experimental.push(s);
   };
-  if (raw && typeof raw === 'object' && Array.isArray((raw as { stable?: unknown }).stable)) {
+  if (
+    raw &&
+    typeof raw === 'object' &&
+    Array.isArray((raw as { stable?: unknown }).stable)
+  ) {
     const r = raw as { stable?: unknown[]; experimental?: unknown[] };
     r.stable?.forEach((v) => putStable(v));
-    if (Array.isArray(r.experimental)) r.experimental.forEach((v) => putExperimental(v));
+    if (Array.isArray(r.experimental))
+      r.experimental.forEach((v) => putExperimental(v));
     stable.sort(cmpVersionsDesc);
     experimental.sort(cmpVersionsDesc);
     return { stable, experimental };
@@ -137,7 +150,9 @@ export function versionOptionLabel(
   experimental: boolean,
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
-  return experimental ? t('instances_download_version_experimental', version) : version;
+  return experimental
+    ? t('instances_download_version_experimental', version)
+    : version;
 }
 
 export interface InstanceEditorForm {
@@ -157,6 +172,8 @@ export interface InstanceEditorForm {
   packageVersion: string;
   packageVersionCustom: string;
   showExperimental: boolean;
+  hybridClientPath: string;
+  hybridClientCustom: string;
 }
 
 export function emptyEditorForm(rows: InstanceItem[]): InstanceEditorForm {
@@ -174,10 +191,12 @@ export function emptyEditorForm(rows: InstanceItem[]): InstanceEditorForm {
     experimentalUpdates: false,
     collectGameMetrics: false,
     downloadServerPackage: false,
-    packageBuild: 'expansion',
+    packageBuild: 'hybrid_headless',
     packageVersion: 'latest',
     packageVersionCustom: '',
     showExperimental: false,
+    hybridClientPath: '',
+    hybridClientCustom: '',
   };
 }
 
@@ -195,10 +214,12 @@ export function editorFormFromItem(item: InstanceItem): InstanceEditorForm {
     experimentalUpdates: !!item.experimentalUpdates,
     collectGameMetrics: !!item.collectGameMetrics,
     downloadServerPackage: false,
-    packageBuild: 'expansion',
+    packageBuild: 'hybrid_headless',
     packageVersion: 'latest',
     packageVersionCustom: '',
     showExperimental: false,
+    hybridClientPath: '',
+    hybridClientCustom: '',
   };
 }
 
