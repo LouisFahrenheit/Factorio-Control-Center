@@ -1400,7 +1400,10 @@ export function useMods(
   );
 
   const openModCard = useCallback(
-    (row: ModRow, tab: ModCardTab = 'description') => {
+    (
+      row: { name: string; display_name?: string; is_builtin?: boolean },
+      tab: ModCardTab = 'description',
+    ) => {
       if (!row.name || row.is_builtin) return;
       setModCardRequest({
         name: row.name,

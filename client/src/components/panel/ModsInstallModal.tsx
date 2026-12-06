@@ -20,6 +20,7 @@ import {
   maxInstalledModVersion,
   portalVersionNewer,
 } from '../../lib/modUtils';
+import { FccModBadge } from './FccModBadge';
 import { notifyErr, notifyWarn } from '../../lib/notify';
 import { SPACE_AGE_LIST_ICON_URL } from '../../lib/serverListIcons';
 import type {
@@ -1679,6 +1680,7 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
                                 >
                                   {item.title}
                                 </button>
+                                <FccModBadge name={item.name} t={t} />
                                 {targetVer ? (
                                   <span
                                     className="mod-install-card__id"

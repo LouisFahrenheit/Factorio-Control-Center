@@ -173,6 +173,7 @@ interface MonitoringTabProps {
   instanceId: string;
   serverRunning: boolean;
   collectGameMetrics?: boolean;
+  onOpenMetricsModCard?: () => void;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
@@ -182,6 +183,7 @@ export function MonitoringTab({
   instanceId,
   serverRunning,
   collectGameMetrics,
+  onOpenMetricsModCard,
   t,
 }: MonitoringTabProps) {
   const [range, setRange] = useState<RangeOption>('24h');
@@ -1013,11 +1015,15 @@ export function MonitoringTab({
                 } else if (bannerMode === 'server_stopped') {
                   document.getElementById('tabBtnControl')?.click();
                 } else if (bannerMode === 'uninstalled') {
-                  window.open(
-                    'https://mods.factorio.com/mod/fcc-metrics',
-                    '_blank',
-                    'noopener,noreferrer',
-                  );
+                  if (onOpenMetricsModCard) {
+                    onOpenMetricsModCard();
+                  } else {
+                    window.open(
+                      'https://mods.factorio.com/mod/fcc-metrics',
+                      '_blank',
+                      'noopener,noreferrer',
+                    );
+                  }
                 }
               }}
               title={

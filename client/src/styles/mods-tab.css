@@ -1745,6 +1745,32 @@
   border: 1px solid rgba(139, 92, 246, 0.34);
 }
 
+.mod-install-card__official-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 15%, var(--bg-widget) 85%);
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent);
+}
+
+.mod-install-card__community-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: #38bdf8;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+}
+
 .mod-install-card__bookmark-btn.is-bookmarked {
   color: var(--accent) !important;
   border-color: color-mix(in srgb, var(--accent) 52%, transparent) !important;
@@ -2310,6 +2336,7 @@
 }
 
 .mod-portal-preview__content {
+  flex-shrink: 0;
   padding: 14px 16px;
   border-radius: 10px;
   border: 1px solid color-mix(in srgb, var(--border-dark) 85%, transparent);

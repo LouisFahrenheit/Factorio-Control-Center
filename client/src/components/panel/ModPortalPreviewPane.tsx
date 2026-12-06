@@ -6,6 +6,7 @@ import {
 } from '../../lib/datetimeUtils';
 import { localizeModError } from '../../lib/modErrorUtils';
 import { getModPortalUrl, portalVersionNewer } from '../../lib/modUtils';
+import { FccModBadge } from './FccModBadge';
 import { SPACE_AGE_LIST_ICON_URL } from '../../lib/serverListIcons';
 import type {
   ModPortalDependencyEntry,
@@ -831,6 +832,7 @@ export function ModPortalPreviewPane({
           <div className="mod-portal-preview__hero-main">
             <div className="mod-portal-preview__title-row">
               <h3 className="mod-portal-preview__title">{title}</h3>
+              <FccModBadge name={seedItem.name} t={t} />
               {targetVer ? (
                 <span
                   className="mod-install-card__id"

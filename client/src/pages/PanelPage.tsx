@@ -316,6 +316,17 @@ export default function PanelPage() {
                   instanceId={selectedId}
                   serverRunning={serverRunning}
                   collectGameMetrics={selectedInstance?.collectGameMetrics}
+                  onOpenMetricsModCard={
+                    userHasTab(user, 'mods') && Boolean(mods.portalUsername)
+                      ? () => {
+                          document.getElementById('tabBtnMods')?.click();
+                          mods.openModCard({
+                            name: 'fcc-metrics',
+                            display_name: 'FCC: Metrics',
+                          });
+                        }
+                      : undefined
+                  }
                   t={t}
                 />
               )}

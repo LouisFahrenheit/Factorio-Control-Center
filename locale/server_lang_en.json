@@ -2414,5 +2414,7 @@
   "mod_list_disable_incompatible_confirm_title": "Disable incompatible mods",
   "mod_list_disable_incompatible_confirm_lead": "Disable {0} mod(s) incompatible with Factorio {1}?",
   "mod_list_disable_incompatible_save_warning": "Warning: loading a save with disabled content mods can remove modded entities or planets on the next autosave. Back up your save or check for mod updates first. Continue?",
-  "mod_list_disable_incompatible_ok": "Disabled {0} incompatible mod(s)."
+  "mod_list_disable_incompatible_ok": "Disabled {0} incompatible mod(s).",
+  "mod_portal_official_badge": "FCC Official",
+  "mod_portal_community_badge": "FCC Community"
 }

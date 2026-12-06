@@ -2414,5 +2414,7 @@
   "mod_list_disable_incompatible_confirm_title": "Отключить несовместимые моды",
   "mod_list_disable_incompatible_confirm_lead": "Отключить несовместимые с Factorio {1} моды ({0})?",
   "mod_list_disable_incompatible_save_warning": "Внимание: запуск сохранения без контент-модов может удалить их сущности или планеты при автосохранении. Сначала сделайте бэкап сохранения или проверьте обновления модов. Продолжить?",
-  "mod_list_disable_incompatible_ok": "Отключено несовместимых модов: {0}."
+  "mod_list_disable_incompatible_ok": "Отключено несовместимых модов: {0}.",
+  "mod_portal_official_badge": "FCC Official",
+  "mod_portal_community_badge": "FCC Community"
 }
