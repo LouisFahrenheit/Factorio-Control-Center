@@ -147,17 +147,19 @@ describe('InstanceBootstrapService', () => {
   });
 
   describe('worker validations & options', () => {
-    it('should fail worker if factorio credentials are missing', async () => {
-      mockConfig.webPanel = { global_username: '', global_token: '' };
+    it('should fail worker if factorio credentials are missing for full Windows builds', async () => {
+      if (process.platform !== 'linux') {
+        mockConfig.webPanel = { global_username: '', global_token: '' };
 
-      service.start({ serverPath: '/servers/srv1' });
-      // Wait for background worker promise
-      await new Promise((r) => setTimeout(r, 20));
+        service.start({ serverPath: '/servers/srv1', packageBuild: 'alpha' });
+        // Wait for background worker promise
+        await new Promise((r) => setTimeout(r, 20));
 
-      const status = service.status();
-      expect(status.running).toBe(false);
-      expect(status.phase).toBe('error');
-      expect(status.error).toBe('about_factorio_update_no_credentials');
+        const status = service.status();
+        expect(status.running).toBe(false);
+        expect(status.phase).toBe('error');
+        expect(status.error).toBe('about_factorio_update_no_credentials');
+      }
     });
 
     it('should fail worker on Windows if build is headless', async () => {

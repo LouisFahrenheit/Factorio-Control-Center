@@ -47,7 +47,7 @@
 
 ## Учетная запись Factorio
 
-Для автоматической загрузки бинарных файлов сервера и модов с `mods.factorio.com`:
+Для загрузки полных Windows-сборок сервера, обновлений сервера и установки модов с `mods.factorio.com` (для **Linux Headless** и **Windows Headless (Гибрид)** токен не требуется):
 
 1. Войдите в профиль на [factorio.com/profile](https://factorio.com/profile).
 2. Скопируйте **Username** и **Token**.

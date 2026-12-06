@@ -47,7 +47,7 @@ Configuration options for Factorio Control Center (FCC): environment variables, 
 
 ## Factorio Account Credentials
 
-To allow FCC to download official server versions and manage mods from `mods.factorio.com`:
+To allow FCC to download full Windows server builds, install server updates and manage mods from `mods.factorio.com` (not required for **Linux Headless** or **Windows Hybrid Headless** downloads):
 
 1. Log into your profile at [factorio.com/profile](https://factorio.com/profile).
 2. Retrieve your **Username** and **Token**.
