@@ -115,6 +115,7 @@ export class CommandsCatalogService {
     if (ui) {
       if (ui.startsWith('ru')) return 'ru';
       if (ui.startsWith('en')) return 'en';
+      if (ui.startsWith('zh')) return 'zh';
       return ui;
     }
     const cfg = String(this.config.langCode || 'en')
@@ -123,6 +124,7 @@ export class CommandsCatalogService {
       .slice(0, 12);
     if (cfg.startsWith('ru')) return 'ru';
     if (cfg.startsWith('en')) return 'en';
+    if (cfg.startsWith('zh')) return 'zh';
     return cfg || 'en';
   }
 

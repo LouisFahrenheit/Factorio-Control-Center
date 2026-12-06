@@ -24,8 +24,9 @@ English is the reference; every other file must have **exactly the same keys**.
 | :--- | :--- | :--- | :--- | :--- |
 | `en` | English | `server_lang_en.json` | `server_commands_en.json` | Reference - do not translate |
 | `ru` | Russian | `server_lang_ru.json` | `server_commands_ru.json` | Complete - shipped |
+| `zh` | Chinese (Simplified) | `server_lang_zh.json` | `server_commands_zh.json` | Partial / help wanted |
 
-For **`de`, `fr`, `es`, `ja`, `zh`, `pl`, `pt-br`, `uk`, `ko`, `it`, `cs`, `tr`, `nl`**: add `locale/server_lang_XX.json` and translate. The language menu already has display names for these codes without any code changes required.
+For **`de`, `fr`, `es`, `ja`, `pl`, `pt-br`, `uk`, `ko`, `it`, `cs`, `tr`, `nl`**: add `locale/server_lang_XX.json` and translate. The language menu already has display names for these codes without any code changes required.
 
 If your language is not listed, open an issue or PR to request a picker label (`lang_name_*`).
 

@@ -60,12 +60,47 @@ function mergeLocaleText(sections: LocaleSections, text: string): void {
   }
 }
 
+/** Factorio uses mixed-case locale directory names such as `zh-CN` and `zh-TW`. */
+export function factorioLocaleCandidates(uiLang: string): string[] {
+  const c =
+    String(uiLang || 'en')
+      .trim()
+      .toLowerCase() || 'en';
+  if (c === 'zh' || c === 'zh-cn' || c === 'zh-hans' || c === 'zh-sg') {
+    return ['zh-cn', 'zh'];
+  }
+  if (c.startsWith('zh-')) {
+    return ['zh-tw', 'zh-cn', 'zh'];
+  }
+  const dash = c.indexOf('-');
+  return dash > 0 ? [c, c.slice(0, dash)] : [c];
+}
+
+function findLocaleSubdir(baseDir: string, lcLower: string): string | null {
+  const localeRoot = join(baseDir, 'locale');
+  if (!existsSync(localeRoot)) return null;
+  const exact = join(localeRoot, lcLower);
+  if (existsSync(exact)) return exact;
+  try {
+    for (const ent of readdirSync(localeRoot, { withFileTypes: true })) {
+      if (ent.isDirectory() && ent.name.toLowerCase() === lcLower) {
+        return join(localeRoot, ent.name);
+      }
+    }
+  } catch {
+    /* ignore */
+  }
+  return null;
+}
+
 function zipEntryIsLocaleCfg(entry: string, lc: string): boolean {
   const norm = entry.replace(/\\/g, '/');
-  if (!norm.endsWith('.cfg')) return false;
+  if (!norm.toLowerCase().endsWith('.cfg')) return false;
+  const lcLower = lc.toLowerCase();
   const parts = norm.split('/');
   for (let i = 0; i < parts.length - 1; i += 1) {
-    if (parts[i] === 'locale' && parts[i + 1] === lc) return true;
+    if (parts[i] === 'locale' && parts[i + 1].toLowerCase() === lcLower)
+      return true;
   }
   return false;
 }
@@ -141,7 +176,8 @@ function mergeDataPacksLocalePass(
         // ignore
       }
       for (const pack of packs) {
-        const locDir = join(pack.path, 'locale', lc);
+        const locDir = findLocaleSubdir(pack.path, lc.toLowerCase());
+        if (!locDir) continue;
         for (const cfg of listCfgFilesRecursive(locDir)) {
           try {
             mergeLocaleText(cached, readFileSync(cfg, 'utf-8'));
@@ -239,7 +275,8 @@ function mergeLocaleOneMod(
   for (const pkg of modPackagePathsForInternalName(modsDir, mod)) {
     try {
       if (existsSync(pkg) && !pkg.toLowerCase().endsWith('.zip')) {
-        const locDir = join(pkg, 'locale', lc);
+        const locDir = findLocaleSubdir(pkg, lc.toLowerCase());
+        if (!locDir) continue;
         for (const cfg of listCfgFilesRecursive(locDir)) {
           try {
             mergeLocaleText(sections, readFileSync(cfg, 'utf-8'));
@@ -379,8 +416,11 @@ function loadModListLocales(
   }
 
   if (lang !== 'en') {
-    mergeDataPacksLocalePass(dataDir, lang, active);
-    for (const mod of modNames) mergeLocaleOneMod(modsDir, mod, lang, active);
+    for (const cand of [...factorioLocaleCandidates(lang)].reverse()) {
+      if (cand === 'en') continue;
+      mergeDataPacksLocalePass(dataDir, cand, active);
+      for (const mod of modNames) mergeLocaleOneMod(modsDir, mod, cand, active);
+    }
   }
   return { active, en };
 }

@@ -24,8 +24,9 @@
 | :--- | :--- | :--- | :--- | :--- |
 | `en` | English | `server_lang_en.json` | `server_commands_en.json` | Эталон |
 | `ru` | Русский | `server_lang_ru.json` | `server_commands_ru.json` | Полный перевод |
+| `zh` | 中文 | `server_lang_zh.json` | `server_commands_zh.json` | Частичный перевод / требуется помощь |
 
-Для языков **`de`, `fr`, `es`, `ja`, `zh`, `pl`, `pt-br`, `uk`, `ko`, `it`, `cs`, `tr`, `nl`**: достаточно создать файл `locale/server_lang_XX.json` и перевести его. Названия этих языков уже встроены в меню выбора и не требуют правок в коде.
+Для языков **`de`, `fr`, `es`, `ja`, `pl`, `pt-br`, `uk`, `ko`, `it`, `cs`, `tr`, `nl`**: достаточно создать файл `locale/server_lang_XX.json` и перевести его. Названия этих языков уже встроены в меню выбора и не требуют правок в коде.
 
 Если нужного языка нет в списке, создайте Issue или Pull Request для добавления названия в меню (`lang_name_*`).
 
