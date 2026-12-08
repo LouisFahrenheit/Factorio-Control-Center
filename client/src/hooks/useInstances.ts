@@ -90,7 +90,11 @@ export function useInstances(
       overridesRef.current.delete(iid);
       return realStatus;
     }
-    if (realStatus === 'starting' || realStatus === 'stopping')
+    if (
+      realStatus === 'starting' ||
+      realStatus === 'stopping' ||
+      realStatus === 'restoring'
+    )
       return realStatus;
     return String(ov.status || realStatus);
   }, []);
@@ -346,7 +350,8 @@ export function useInstances(
   const listStartableInstances = useCallback(() => {
     return rows.filter((it) => {
       const s = getEffectiveStatus(it);
-      if (['running', 'starting', 'stopping'].includes(s)) return false;
+      if (['running', 'starting', 'stopping', 'restoring'].includes(s))
+        return false;
       if (s === 'maintenance' || !!it.maintenanceLock) return false;
       if (it.modJobRunning) return false;
       return true;
@@ -663,7 +668,11 @@ export function useInstances(
   const removeInstance = useCallback(
     async (
       item: InstanceItem,
-      opts: { deleteFromDisk?: boolean; deleteData?: boolean } = {},
+      opts: {
+        deleteFromDisk?: boolean;
+        deleteData?: boolean;
+        deleteBackups?: boolean;
+      } = {},
     ) => {
       if (runningInstanceBlocked(item, getEffectiveStatus)) {
         setInstanceMsgTimed(t('instances_error_server_running'), true, 3500);
@@ -671,6 +680,7 @@ export function useInstances(
       }
       const deleteFromDisk = !!opts.deleteFromDisk;
       const deleteData = !!opts.deleteData;
+      const deleteBackups = !!opts.deleteBackups;
       const id = String(item.id || '');
       const name = String(item.name || id);
 
@@ -684,6 +694,7 @@ export function useInstances(
         const params = new URLSearchParams();
         if (deleteFromDisk) params.set('deleteFromDisk', '1');
         if (deleteData) params.set('deleteData', '1');
+        if (deleteBackups) params.set('deleteBackups', '1');
         const q = params.toString();
         const j = await api<{ ok?: boolean; error?: string }>(
           `/api/instances/${encodeURIComponent(id)}${q ? `?${q}` : ''}`,

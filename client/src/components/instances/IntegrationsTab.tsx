@@ -44,6 +44,8 @@ interface GlobalNotifConfig {
   notif_low_ups: boolean;
   notif_low_ups_threshold: number;
   notif_moderation: boolean;
+  notif_server_backup_failed: boolean;
+  notif_server_backup_success: boolean;
   notif_silent_events: string;
 }
 
@@ -64,6 +66,8 @@ interface InstanceNotifOverride {
   notif_low_ups?: boolean | null;
   notif_low_ups_threshold?: number | null;
   notif_moderation?: boolean | null;
+  notif_server_backup_failed?: boolean | null;
+  notif_server_backup_success?: boolean | null;
 }
 
 interface IntegrationsTabProps {
@@ -209,6 +213,8 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
     notif_low_ups: true,
     notif_low_ups_threshold: 55,
     notif_moderation: true,
+    notif_server_backup_failed: true,
+    notif_server_backup_success: false,
     notif_silent_events: '["player_join","player_leave"]',
   });
 
@@ -268,6 +274,13 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
             ? Number(globalData.notif_low_ups_threshold)
             : 55,
         notif_moderation: Boolean(globalData.notif_moderation),
+        notif_server_backup_failed:
+          globalData.notif_server_backup_failed !== undefined
+            ? Boolean(globalData.notif_server_backup_failed)
+            : true,
+        notif_server_backup_success: Boolean(
+          globalData.notif_server_backup_success,
+        ),
         notif_silent_events:
           globalData.notif_silent_events ?? '["player_join","player_leave"]',
       });
@@ -669,6 +682,8 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
     if (form.notif_factorio_update_available) count++;
     if (form.notif_low_ups) count++;
     if (form.notif_moderation) count++;
+    if (form.notif_server_backup_failed) count++;
+    if (form.notif_server_backup_success) count++;
     return count;
   }, [form]);
 
@@ -1074,6 +1089,40 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
               onSilentChange={() => handleToggleGlobalSilent('moderation')}
               silentTitle={
                 globalSilentEvents.includes('moderation')
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
+              }
+            />
+            <SettingsCheckRow
+              label={t('notif_ev_server_backup_failed')}
+              htmlFor="ev_server_backup_failed"
+              checked={form.notif_server_backup_failed}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_server_backup_failed: val }))
+              }
+              silent={globalSilentEvents.includes('server_backup_failed')}
+              onSilentChange={() =>
+                handleToggleGlobalSilent('server_backup_failed')
+              }
+              silentTitle={
+                globalSilentEvents.includes('server_backup_failed')
+                  ? t('notif_silent_toggle_off')
+                  : t('notif_silent_toggle_on')
+              }
+            />
+            <SettingsCheckRow
+              label={t('notif_ev_server_backup_success')}
+              htmlFor="ev_server_backup_success"
+              checked={form.notif_server_backup_success}
+              onChange={(val) =>
+                setForm((p) => ({ ...p, notif_server_backup_success: val }))
+              }
+              silent={globalSilentEvents.includes('server_backup_success')}
+              onSilentChange={() =>
+                handleToggleGlobalSilent('server_backup_success')
+              }
+              silentTitle={
+                globalSilentEvents.includes('server_backup_success')
                   ? t('notif_silent_toggle_off')
                   : t('notif_silent_toggle_on')
               }
@@ -2028,6 +2077,136 @@ export function IntegrationsTab({ instances, t }: IntegrationsTabProps) {
                                         e.stopPropagation();
                                         handleToggleOverrideSilent(
                                           'moderation',
+                                        );
+                                      }}
+                                      title={
+                                        isSilent
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
+                                      }
+                                      aria-label={
+                                        isSilent
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
+                                      }
+                                    >
+                                      <AppIcon
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
+                                        size={14}
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
+                            {(() => {
+                              const isBkpFail =
+                                overrideForm.notif_server_backup_failed !==
+                                  null &&
+                                overrideForm.notif_server_backup_failed !==
+                                  undefined
+                                  ? Boolean(
+                                      overrideForm.notif_server_backup_failed,
+                                    )
+                                  : form.notif_server_backup_failed;
+                              const isSilent = overrideSilentEvents.includes(
+                                'server_backup_failed',
+                              );
+                              return (
+                                <div className="integrations-event-card integrations-event-card--with-silent">
+                                  <FccSwitch
+                                    id="ov_bkp_failed"
+                                    checked={isBkpFail}
+                                    onChange={(val) =>
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_server_backup_failed: val,
+                                      }))
+                                    }
+                                    label={t('notif_ev_server_backup_failed')}
+                                  />
+                                  {isBkpFail && (
+                                    <button
+                                      type="button"
+                                      className={`btn btn--compact integrations-silent-btn ${
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
+                                      }`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleToggleOverrideSilent(
+                                          'server_backup_failed',
+                                        );
+                                      }}
+                                      title={
+                                        isSilent
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
+                                      }
+                                      aria-label={
+                                        isSilent
+                                          ? t('notif_silent_toggle_off')
+                                          : t('notif_silent_toggle_on')
+                                      }
+                                    >
+                                      <AppIcon
+                                        name={
+                                          isSilent
+                                            ? 'notifications_off'
+                                            : 'notifications'
+                                        }
+                                        size={14}
+                                      />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })()}
+
+                            {(() => {
+                              const isBkpOk =
+                                overrideForm.notif_server_backup_success !==
+                                  null &&
+                                overrideForm.notif_server_backup_success !==
+                                  undefined
+                                  ? Boolean(
+                                      overrideForm.notif_server_backup_success,
+                                    )
+                                  : form.notif_server_backup_success;
+                              const isSilent = overrideSilentEvents.includes(
+                                'server_backup_success',
+                              );
+                              return (
+                                <div className="integrations-event-card integrations-event-card--with-silent">
+                                  <FccSwitch
+                                    id="ov_bkp_success"
+                                    checked={isBkpOk}
+                                    onChange={(val) =>
+                                      setOverrideForm((p) => ({
+                                        ...p,
+                                        notif_server_backup_success: val,
+                                      }))
+                                    }
+                                    label={t('notif_ev_server_backup_success')}
+                                  />
+                                  {isBkpOk && (
+                                    <button
+                                      type="button"
+                                      className={`btn btn--compact integrations-silent-btn ${
+                                        isSilent
+                                          ? 'integrations-silent-btn--active'
+                                          : ''
+                                      }`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleToggleOverrideSilent(
+                                          'server_backup_success',
                                         );
                                       }}
                                       title={

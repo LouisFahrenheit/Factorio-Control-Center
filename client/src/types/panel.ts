@@ -2,6 +2,7 @@ export type StatusKind =
   | 'running'
   | 'starting'
   | 'stopping'
+  | 'restoring'
   | 'stopped'
   | 'error'
   | 'maintenance'
@@ -40,6 +41,7 @@ export function resolveStatusKind(
     k === 'running' ||
     k === 'starting' ||
     k === 'stopping' ||
+    k === 'restoring' ||
     k === 'stopped' ||
     k === 'error' ||
     k === 'maintenance' ||
@@ -76,6 +78,7 @@ export function statusLabel(
     running: t('status_running'),
     starting: t('status_starting'),
     stopping: t('status_stopping'),
+    restoring: t('instances_status_restoring'),
     stopped: t('status_stopped'),
     error: t('status_error'),
     maintenance: t('status_maintenance'),

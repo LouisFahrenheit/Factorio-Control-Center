@@ -1,4 +1,4 @@
-import { IconPlus, IconClock, IconUpload } from '@tabler/icons-react';
+import { IconPin, IconPlus, IconUpload } from '@tabler/icons-react';
 import { SearchField } from '../SearchField';
 import { RefreshButton } from '../RefreshButton';
 import { SectionHelpButton } from '../SectionHelpModal';
@@ -24,20 +24,25 @@ const BACKUP_COLUMN_CONFIG: readonly ColumnConfigItem<BackupColumnKey>[] = [
 interface BackupBarProps {
   search: string;
   onSearchChange: (value: string) => void;
+  sectionFilter: string;
+  onSectionFilterChange: (section: string) => void;
+  sectionOptions: ReadonlyArray<{ value: string; label: string }>;
   typeFilter: string;
   onTypeFilterChange: (type: string) => void;
+  pinnedOnly: boolean;
+  pinnedCount: number;
+  onTogglePinnedOnly: () => void;
   onRefresh: () => void;
   onOpenCreate: () => void;
-  onOpenAutoSettings: () => void;
   onTriggerUpload: () => void;
   columns: BackupColumnVisibility;
   columnOrder: readonly BackupColumnKey[];
   onToggleColumn: (key: BackupColumnKey, visible: boolean) => void;
   onMoveColumn: (key: BackupColumnKey, direction: 'up' | 'down') => void;
   onResetColumns: () => void;
-  autoEnabled: boolean;
   creating: boolean;
   uploading: boolean;
+  totalSizeLabel?: string;
   totalCount?: number;
   filteredCount?: number;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -46,20 +51,25 @@ interface BackupBarProps {
 export function BackupBar({
   search,
   onSearchChange,
+  sectionFilter,
+  onSectionFilterChange,
+  sectionOptions,
   typeFilter,
   onTypeFilterChange,
+  pinnedOnly,
+  pinnedCount,
+  onTogglePinnedOnly,
   onRefresh,
   onOpenCreate,
-  onOpenAutoSettings,
   onTriggerUpload,
   columns,
   columnOrder,
   onToggleColumn,
   onMoveColumn,
   onResetColumns,
-  autoEnabled,
   creating,
   uploading,
+  totalSizeLabel,
   t,
 }: BackupBarProps) {
   return (
@@ -80,8 +90,23 @@ export function BackupBar({
         onChange={(e) => onSearchChange(e.target.value)}
       />
 
-      {/* 2. Фильтр по типу */}
+      {/* 2. Фильтры по составу и типу */}
       <div className="access-users-bar__filters">
+        <select
+          id="backupSectionFilter"
+          className="access-users-bar__select"
+          value={sectionFilter}
+          onChange={(e) => onSectionFilterChange(e.target.value)}
+          aria-label={t('backup_col_sections')}
+        >
+          <option value="all">{t('srv_backup_filter_all_sections')}</option>
+          {sectionOptions.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label}
+            </option>
+          ))}
+        </select>
+
         <select
           id="backupTypeFilter"
           className="access-users-bar__select"
@@ -94,6 +119,18 @@ export function BackupBar({
           <option value="manual">{t('backup_type_manual')}</option>
           <option value="uploaded">{t('backup_type_uploaded')}</option>
         </select>
+
+        <button
+          type="button"
+          aria-pressed={pinnedOnly}
+          aria-label={`${t('srv_backup_filter_pinned_only')} (${pinnedCount})`}
+          className={`srv-bkp-toggle-pill ${pinnedOnly ? 'srv-bkp-toggle-pill--active' : ''}`}
+          style={{ width: 34, height: 34, padding: 0 }}
+          onClick={onTogglePinnedOnly}
+          title={`${t('srv_backup_filter_pinned_only')} (${pinnedCount})`}
+        >
+          <IconPin size={16} />
+        </button>
       </div>
 
       {/* 3. Кнопка обновления */}
@@ -106,6 +143,15 @@ export function BackupBar({
 
       {/* 4. Кнопки действий */}
       <div className="access-users-bar__actions">
+        {totalSizeLabel && (
+          <span
+            className="backup-tab__size-badge srv-bkp-vault-size-pill"
+            title={t('srv_backup_vault_total_hint')}
+          >
+            {totalSizeLabel}
+          </span>
+        )}
+
         <button
           type="button"
           id="btnBackupCreateOpen"
@@ -123,24 +169,6 @@ export function BackupBar({
               <IconPlus size={17} />
               <span>{t('backup_create_title')}</span>
             </>
-          )}
-        </button>
-
-        <button
-          type="button"
-          id="btnBackupAutoSettings"
-          className="btn access-users-bar__create-btn"
-          onClick={onOpenAutoSettings}
-          title={t('backup_auto_title')}
-        >
-          <IconClock size={17} />
-          <span>{t('backup_auto_title')}</span>
-          {autoEnabled && (
-            <span
-              className="instance-run-dot instance-run-dot--on"
-              style={{ width: 6, height: 6, marginLeft: 4 }}
-              title={t('backup_auto_enabled_label')}
-            />
           )}
         </button>
 

@@ -277,6 +277,33 @@ export class TelegramService implements OnModuleDestroy {
     return text;
   }
 
+  fmtServerBackupSuccess(
+    instanceName: string,
+    backupName: string,
+    triggerType: string,
+    sizeMb: string,
+  ): string {
+    return (
+      `💾 <b>Server Backup Created</b>\n` +
+      `Server: <b>${this.esc(instanceName)}</b>\n` +
+      `Backup: <code>${this.esc(backupName)}</code> (${this.esc(sizeMb)} MB)\n` +
+      `Trigger: <i>${this.esc(triggerType)}</i>`
+    );
+  }
+
+  fmtServerBackupFailed(
+    instanceName: string,
+    triggerType: string,
+    error: string,
+  ): string {
+    return (
+      `⚠️ <b>Server Backup Failed</b>\n` +
+      `Server: <b>${this.esc(instanceName)}</b>\n` +
+      `Trigger: <i>${this.esc(triggerType)}</i>\n` +
+      `Error: <code>${this.esc(error)}</code>`
+    );
+  }
+
   fmtTest(): string {
     return '✅ <b>Test Notification</b>\nTelegram integration is working correctly.';
   }

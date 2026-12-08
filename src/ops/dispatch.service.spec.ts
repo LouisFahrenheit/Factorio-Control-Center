@@ -245,6 +245,7 @@ describe('DispatchService', () => {
       expect(mockInstances.remove).toHaveBeenCalledWith('inst-1', {
         deleteFromDisk: false,
         deleteData: false,
+        deleteBackups: false,
       });
       expect(mockModSettingsSchema.invalidateInstance).toHaveBeenCalledWith(
         'inst-1',

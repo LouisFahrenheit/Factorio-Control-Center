@@ -6,7 +6,10 @@ import type {
 } from '../types/instance';
 import { localizeApiError } from './apiErrorUtils';
 
-export function formatUptime(sec: number | null | undefined, placeholder: string): string {
+export function formatUptime(
+  sec: number | null | undefined,
+  placeholder: string,
+): string {
   if (sec == null || sec < 0) return placeholder;
   const total = Math.max(0, Math.floor(sec));
   const d = Math.floor(total / 86400);
@@ -70,7 +73,12 @@ export function runningInstanceBlocked(
   getStatus: (item: InstanceItem) => string,
 ): boolean {
   const statusRaw = getStatus(item);
-  return statusRaw === 'running' || statusRaw === 'starting' || statusRaw === 'stopping';
+  return (
+    statusRaw === 'running' ||
+    statusRaw === 'starting' ||
+    statusRaw === 'stopping' ||
+    statusRaw === 'restoring'
+  );
 }
 
 export function instanceMaintenanceManualMode(
@@ -78,7 +86,10 @@ export function instanceMaintenanceManualMode(
   getStatus: (item: InstanceItem) => string,
 ): boolean {
   const statusRaw = getStatus(item);
-  return statusRaw === 'maintenance_manual' || !!(item.maintenanceManualPending && !item.maintenanceLock);
+  return (
+    statusRaw === 'maintenance_manual' ||
+    !!(item.maintenanceManualPending && !item.maintenanceLock)
+  );
 }
 
 export function hasRunningStatusForPortConflict(status: string): boolean {
@@ -143,6 +154,8 @@ export function syncInstancesDashboard(
     ...(hostMemory ? { hostRam: hostMemory } : {}),
     ...(hostCpu ? { hostCpu } : {}),
     ...(hostDisk ? { hostDisk } : {}),
-    ...(typeof hostUptime === 'number' && hostUptime >= 0 ? { hostUptime } : {}),
+    ...(typeof hostUptime === 'number' && hostUptime >= 0
+      ? { hostUptime }
+      : {}),
   };
 }

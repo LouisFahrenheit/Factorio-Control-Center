@@ -166,17 +166,24 @@ export class InstancesController {
     required: false,
     description: 'Also delete save/mod data (1 or true)',
   })
+  @ApiQuery({
+    name: 'deleteBackups',
+    required: false,
+    description: 'Also delete archived server backups (1 or true)',
+  })
   @ApiResponse({ status: 200, description: 'Instance removed' })
   instancesRemove(
     @Param('id') id: string,
     @Req() req: Request,
     @Query('deleteFromDisk') deleteFromDisk?: string,
     @Query('deleteData') deleteData?: string,
+    @Query('deleteBackups') deleteBackups?: string,
   ): Promise<Record<string, unknown>> {
     return this.bridge.submit('instances_remove', {
       id,
       deleteFromDisk: deleteFromDisk === '1' || deleteFromDisk === 'true',
       deleteData: deleteData === '1' || deleteData === 'true',
+      deleteBackups: deleteBackups === '1' || deleteBackups === 'true',
       web_actor: this.bridge.webActor(this.me(req)),
     });
   }

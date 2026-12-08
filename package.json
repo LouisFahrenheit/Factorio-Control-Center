@@ -38,7 +38,8 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "locale:check": "node scripts/locale-sync-check.mjs",
-    "locale:check:unused": "node scripts/check-locale-keys.mjs"
+    "locale:check:unused": "node scripts/check-locale-keys.mjs",
+    "locale:sort": "node scripts/locale-sort.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

@@ -50,7 +50,11 @@ export function InstanceRowMenu({
   if (!item) return null;
 
   const statusRaw = getEffectiveStatus(item);
-  const isActive = statusRaw === 'running' || statusRaw === 'starting' || statusRaw === 'stopping';
+  const isActive =
+    statusRaw === 'running' ||
+    statusRaw === 'starting' ||
+    statusRaw === 'stopping';
+  const isRestoring = statusRaw === 'restoring';
   const isMaintLocked = statusRaw === 'maintenance' || !!item.maintenanceLock;
   const blocked = runningInstanceBlocked(item, getEffectiveStatus);
   const isManualMaint = instanceMaintenanceManualMode(item, getEffectiveStatus);
@@ -81,7 +85,7 @@ export function InstanceRowMenu({
           type="button"
           className="btn instance-row-menu__item btn--with-icon"
           id="btnInstanceMenuStart"
-          disabled={isMaintLocked}
+          disabled={isMaintLocked || isRestoring}
           onClick={(ev) => {
             ev.stopPropagation();
             onStart();

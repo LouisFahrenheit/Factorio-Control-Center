@@ -126,6 +126,7 @@ export class DispatchService {
         const result = await this.instances.remove(id, {
           deleteFromDisk: !!kwargs.deleteFromDisk,
           deleteData: !!kwargs.deleteData,
+          deleteBackups: !!kwargs.deleteBackups,
         });
         if (result.ok && id) this.modSettingsSchema.invalidateInstance(id);
         return result;

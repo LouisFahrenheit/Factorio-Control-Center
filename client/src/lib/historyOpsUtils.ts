@@ -9,6 +9,7 @@ const SERVER_ACTION_KEYS: Record<string, string> = {
   kill: 'history_action_kill',
   save: 'history_action_save',
   backup: 'history_action_backup',
+  backup_restore: 'history_action_backup_restore',
   startup_error: 'history_action_startup_error',
   update: 'history_action_update',
   config_change: 'history_action_config_change',
@@ -61,7 +62,11 @@ const CHANGE_KEY_LABELS: Record<string, string> = {
   remove_old_zips: 'history_change_remove_old_zips',
 };
 
-function resolveActionLabel(action: string, map: Record<string, string>, t: (k: string) => string): string {
+function resolveActionLabel(
+  action: string,
+  map: Record<string, string>,
+  t: (k: string) => string,
+): string {
   const key = map[String(action || '').toLowerCase()];
   if (!key) return action || '—';
   const label = t(key);
@@ -115,7 +120,10 @@ function formatModsBulkDetail(
   return '';
 }
 
-function formatJobDetail(detail: Record<string, unknown> | undefined, t: (k: string) => string): string {
+function formatJobDetail(
+  detail: Record<string, unknown> | undefined,
+  t: (k: string) => string,
+): string {
   if (!detail) return '';
   const parts: string[] = [];
   const installed = Array.isArray(detail.installed)
@@ -127,36 +135,178 @@ function formatJobDetail(detail: Record<string, unknown> | undefined, t: (k: str
   const failed = Array.isArray(detail.failed)
     ? detail.failed.map(formatModJobHistoryItem).filter(Boolean)
     : [];
-  if (installed.length) parts.push(`${t('history_detail_installed')}: ${installed.join(', ')}`);
-  if (updated.length) parts.push(`${t('history_detail_updated')}: ${updated.join(', ')}`);
-  if (failed.length) parts.push(`${t('history_detail_failed')}: ${failed.join(', ')}`);
+  if (installed.length)
+    parts.push(`${t('history_detail_installed')}: ${installed.join(', ')}`);
+  if (updated.length)
+    parts.push(`${t('history_detail_updated')}: ${updated.join(', ')}`);
+  if (failed.length)
+    parts.push(`${t('history_detail_failed')}: ${failed.join(', ')}`);
   return parts.join('; ');
 }
 
-function formatStartupDetail(detail: Record<string, unknown> | undefined, t: (k: string) => string): string {
+function formatStartupDetail(
+  detail: Record<string, unknown> | undefined,
+  t: (k: string) => string,
+): string {
   if (!detail) return '';
   const parts: string[] = [];
   if (detail.exit_code != null) {
     parts.push(`${t('history_detail_exit_code')}: ${String(detail.exit_code)}`);
   }
-  const deps = Array.isArray(detail.missing_deps) ? detail.missing_deps.filter(Boolean) : [];
+  const deps = Array.isArray(detail.missing_deps)
+    ? detail.missing_deps.filter(Boolean)
+    : [];
   if (deps.length) {
     parts.push(`${t('history_detail_missing_deps')}: ${deps.join(', ')}`);
   }
   return parts.join('; ');
 }
 
-function formatCommandsDetail(detail: Record<string, unknown> | undefined, t: (k: string) => string): string {
+function formatBackupRestoreDetail(
+  detail: Record<string, unknown> | undefined,
+  error: string | undefined,
+  t: (k: string, ...args: (string | number)[]) => string,
+): string {
+  if (!detail && !error) return '';
+  const lines: string[] = [];
+
+  if (detail) {
+    const backupName = String(detail.backup_name || '').trim();
+    if (backupName) {
+      lines.push(`${t('history_restore_backup_label')}: ${backupName}`);
+    }
+
+    const srcName = String(detail.source_server_name || '').trim();
+    if (srcName) {
+      const crossSuffix = detail.cross_server
+        ? ` (${t('history_restore_cross_server')})`
+        : '';
+      lines.push(
+        `${t('history_restore_source_server')}: ${srcName}${crossSuffix}`,
+      );
+    }
+
+    const rawSections = Array.isArray(detail.restored_sections)
+      ? detail.restored_sections
+          .map((s) => String(s || '').trim())
+          .filter(Boolean)
+      : [];
+    if (rawSections.length > 0) {
+      const normalizedSections = rawSections.includes('mods_full')
+        ? rawSections.filter((s) => s !== 'mod_config')
+        : rawSections;
+      const secLabels = normalizedSections.map((sec) => {
+        if (sec === 'save') return t('srv_backup_sec_save');
+        if (sec === 'mods_full') return t('srv_backup_sec_mods_full');
+        if (sec === 'mod_config') return t('srv_backup_sec_mods');
+        if (sec === 'server_config') return t('srv_backup_sec_server');
+        return sec;
+      });
+      lines.push(
+        `${t('history_restore_sections_label')}: ${secLabels.join(', ')}`,
+      );
+    }
+
+    const saveName = String(detail.restored_save_name || '').trim();
+    if (saveName) {
+      const modeText = detail.save_overwritten
+        ? t('history_restore_save_overwritten')
+        : t('history_restore_save_copied');
+      lines.push(
+        `${t('history_restore_save_file_label')}: ${saveName} (${modeText})`,
+      );
+    }
+
+    const files = Array.isArray(detail.restored_files)
+      ? detail.restored_files.map((f) => String(f || '').trim()).filter(Boolean)
+      : [];
+    if (files.length > 0) {
+      lines.push(`${t('history_restore_files_label')}: ${files.join(', ')}`);
+    }
+
+    if (typeof detail.extracted_mods_files_count === 'number') {
+      const modeSuffix = detail.mods_folder_cleared
+        ? ` (${t('history_restore_mods_folder_replaced')})`
+        : '';
+      lines.push(
+        `${t('history_restore_mods_archive_label')}: ${String(detail.extracted_mods_files_count)}${modeSuffix}`,
+      );
+    }
+
+    const dlMods = Array.isArray(detail.downloaded_mods)
+      ? detail.downloaded_mods
+          .map((m) => String(m || '').trim())
+          .filter(Boolean)
+      : [];
+    if (dlMods.length > 0) {
+      lines.push(
+        `${t('history_restore_downloaded_mods_label')}: ${dlMods.join(', ')}`,
+      );
+    }
+
+    if (typeof detail.preserve_identity === 'boolean') {
+      lines.push(
+        `${t('history_restore_identity_label')}: ${
+          detail.preserve_identity
+            ? t('history_restore_identity_preserved')
+            : t('history_restore_identity_overwritten')
+        }`,
+      );
+    }
+
+    const preStatus = String(detail.pre_restore_status || '').trim();
+    if (preStatus) {
+      const preName = String(detail.pre_restore_backup_name || '').trim();
+      let preText = preStatus;
+      if (preStatus === 'created') {
+        preText = preName
+          ? `${t('history_restore_pre_created')} (${preName})`
+          : t('history_restore_pre_created');
+      } else if (preStatus === 'skipped_unchanged') {
+        preText = t('history_restore_pre_skipped');
+      } else if (preStatus === 'disabled') {
+        preText = t('history_restore_pre_disabled');
+      } else if (preStatus === 'failed') {
+        preText = t('history_restore_pre_failed');
+      }
+      lines.push(`${t('history_restore_pre_backup_label')}: ${preText}`);
+    }
+
+    const postAction = String(detail.post_action || 'none').trim();
+    const postLabel =
+      detail.restarted || postAction === 'restart_server'
+        ? t('srv_backup_post_restart_server')
+        : postAction === 'set_launch'
+          ? t('srv_backup_post_set_launch')
+          : t('srv_backup_post_copy_only');
+    lines.push(`${t('history_restore_post_action_label')}: ${postLabel}`);
+  }
+
+  if (error) {
+    lines.push(`${t('history_restore_error_label')}: ${error}`);
+  }
+
+  return lines.join('\n');
+}
+
+function formatCommandsDetail(
+  detail: Record<string, unknown> | undefined,
+  t: (k: string) => string,
+): string {
   if (!detail) return '';
   const parts: string[] = [];
   if (detail.command_name) {
-    parts.push(`${t('history_detail_command_name')}: ${String(detail.command_name)}`);
+    parts.push(
+      `${t('history_detail_command_name')}: ${String(detail.command_name)}`,
+    );
   }
   if (detail.category) {
     parts.push(`${t('history_detail_category')}: ${String(detail.category)}`);
   }
   if (detail.command) {
-    parts.push(`${t('history_detail_command_template')}: ${String(detail.command)}`);
+    parts.push(
+      `${t('history_detail_command_template')}: ${String(detail.command)}`,
+    );
   }
   if (detail.source) {
     let source = t('history_detail_source_console');
@@ -167,9 +317,13 @@ function formatCommandsDetail(detail: Record<string, unknown> | undefined, t: (k
     }
     parts.push(`${t('history_detail_source')}: ${source}`);
   }
-  const removed = Array.isArray(detail.commands) ? detail.commands.filter(Boolean) : [];
+  const removed = Array.isArray(detail.commands)
+    ? detail.commands.filter(Boolean)
+    : [];
   if (removed.length) {
-    parts.push(`${t('history_detail_removed_commands')}: ${removed.join(', ')}`);
+    parts.push(
+      `${t('history_detail_removed_commands')}: ${removed.join(', ')}`,
+    );
   }
   if (detail.response) {
     parts.push(String(detail.response));
@@ -177,7 +331,9 @@ function formatCommandsDetail(detail: Record<string, unknown> | undefined, t: (k
   return parts.join('; ');
 }
 
-export function opsHistoryActionVariant(action: string): 'positive' | 'negative' | 'neutral' {
+export function opsHistoryActionVariant(
+  action: string,
+): 'positive' | 'negative' | 'neutral' {
   const a = String(action || '').toLowerCase();
   if (
     [
@@ -185,6 +341,7 @@ export function opsHistoryActionVariant(action: string): 'positive' | 'negative'
       'restart',
       'save',
       'backup',
+      'backup_restore',
       'enable',
       'enable_all',
       'install',
@@ -221,14 +378,24 @@ export function opsHistoryActionVariant(action: string): 'positive' | 'negative'
   return 'neutral';
 }
 
-export function formatServerHistoryRow(ev: OpsHistoryEvent, t: (k: string, ...args: (string | number)[]) => string) {
+export function formatServerHistoryRow(
+  ev: OpsHistoryEvent,
+  t: (k: string, ...args: (string | number)[]) => string,
+) {
   const action = String(ev.action || '');
   const actionLabel = resolveActionLabel(action, SERVER_ACTION_KEYS, t);
-  const actionDate = formatPanelDateTime(String(ev.date || '').replace(/^\[(.+)\]$/, '$1'), '');
+  const actionDate = formatPanelDateTime(
+    String(ev.date || '').replace(/^\[(.+)\]$/, '$1'),
+    '',
+  );
   let detailVal = formatChanges(ev.changes, t);
-  if (!detailVal && action === 'startup_error') detailVal = formatStartupDetail(ev.detail, t);
+  if (!detailVal && action === 'backup_restore')
+    detailVal = formatBackupRestoreDetail(ev.detail, ev.error, t);
+  if (!detailVal && action === 'startup_error')
+    detailVal = formatStartupDetail(ev.detail, t);
   if (!detailVal && ev.error) detailVal = String(ev.error);
-  if (!detailVal && ev.detail?.partial) detailVal = t('history_detail_partial_update');
+  if (!detailVal && ev.detail?.partial)
+    detailVal = t('history_detail_partial_update');
   return {
     actionLabel,
     actionVariant: opsHistoryActionVariant(action),
@@ -239,10 +406,16 @@ export function formatServerHistoryRow(ev: OpsHistoryEvent, t: (k: string, ...ar
   };
 }
 
-export function formatModsHistoryRow(ev: OpsHistoryEvent, t: (k: string, ...args: (string | number)[]) => string) {
+export function formatModsHistoryRow(
+  ev: OpsHistoryEvent,
+  t: (k: string, ...args: (string | number)[]) => string,
+) {
   const action = String(ev.action || '');
   const actionLabel = resolveActionLabel(action, MODS_ACTION_KEYS, t);
-  const actionDate = formatPanelDateTime(String(ev.date || '').replace(/^\[(.+)\]$/, '$1'), '');
+  const actionDate = formatPanelDateTime(
+    String(ev.date || '').replace(/^\[(.+)\]$/, '$1'),
+    '',
+  );
   let detailVal = formatChanges(ev.changes, t);
   if (!detailVal) detailVal = formatModsBulkDetail(action, ev.detail, t);
   if (!detailVal) detailVal = formatJobDetail(ev.detail, t);
@@ -264,10 +437,16 @@ export function formatCommandsHistoryRow(
 ) {
   const action = String(ev.action || '');
   const actionLabel = resolveActionLabel(action, COMMANDS_ACTION_KEYS, t);
-  const actionDate = formatPanelDateTime(String(ev.date || '').replace(/^\[(.+)\]$/, '$1'), '');
+  const actionDate = formatPanelDateTime(
+    String(ev.date || '').replace(/^\[(.+)\]$/, '$1'),
+    '',
+  );
   let detailVal = formatCommandsDetail(ev.detail, t);
   if (ev.error) {
-    const errorSlug = String(ev.error).toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, '');
+    const errorSlug = String(ev.error)
+      .toLowerCase()
+      .replace(/[^a-z0-9_]+/g, '_')
+      .replace(/^_+|_+$/g, '');
     const errKey = `history_error_${errorSlug}`;
     const errMsg = t(errKey) !== errKey ? t(errKey) : ev.error;
     detailVal = detailVal ? `${detailVal}; ${errMsg}` : errMsg;
@@ -305,6 +484,7 @@ export const SERVER_HISTORY_FILTER_ACTIONS = [
   'kill',
   'save',
   'backup',
+  'backup_restore',
   'startup_error',
   'update',
   'config_change',
@@ -390,17 +570,24 @@ export function buildServerHistoryRows(
   return events.map((ev, index) => {
     const row = formatServerHistoryRow(ev, t);
     const action = String(ev.action || '').toLowerCase();
+    const targetVal = String(ev.target || '');
     return {
       id: `server-${action}-${index}-${row.actionDate}`,
       action,
       actionLabel: row.actionLabel,
       actionVariant: row.actionVariant,
-      targetVal: '',
+      targetVal,
       detailVal: row.detailVal,
       actorVal: row.actorVal,
       actionDate: row.actionDate,
       failed: row.failed,
-      searchText: buildOpsHistorySearchText([action, row.actionLabel, row.detailVal, row.actorVal]),
+      searchText: buildOpsHistorySearchText([
+        action,
+        targetVal,
+        row.actionLabel,
+        row.detailVal,
+        row.actorVal,
+      ]),
     };
   });
 }

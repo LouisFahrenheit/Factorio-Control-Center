@@ -1,4 +1,4 @@
-import { Injectable, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, OnModuleDestroy, Optional } from '@nestjs/common';
 import { existsSync, readFileSync, statSync, statfsSync } from 'fs';
 import { basename, join } from 'path';
 import * as os from 'os';
@@ -24,6 +24,7 @@ import {
 import { isBuiltinModName } from '../ops/mod-deps';
 import { safeTrim } from '../common/trim.util';
 import { PathManager } from '../ops/path-manager';
+import { ServerBackupService } from '../server-backup/server-backup.service';
 import { InstancesService } from './instances.service';
 
 export interface HostMemoryInfo {
@@ -112,6 +113,8 @@ export class InstanceSummaryService implements OnModuleDestroy {
     private readonly runtime: RuntimeService,
     private readonly modJobs: ModsJobService,
     private readonly paths: PathsService,
+    @Optional()
+    private readonly serverBackups?: ServerBackupService,
   ) {
     this.cpuTicker = setInterval(() => {
       this.getRecentCpuPercent();
@@ -370,7 +373,9 @@ export class InstanceSummaryService implements OnModuleDestroy {
     }
 
     const iid = item.id;
-    if (
+    if (this.serverBackups?.isRestoringInstance(iid)) {
+      status = 'restoring';
+    } else if (
       item.maintenanceLock &&
       !['running', 'starting', 'stopping'].includes(status)
     ) {

@@ -7,6 +7,7 @@ import type { InstanceItem } from '../../types/instance';
 export interface InstanceDeleteOptions {
   deleteData: boolean;
   deleteFromDisk: boolean;
+  deleteBackups?: boolean;
 }
 
 interface InstanceDeleteModalProps {
@@ -147,6 +148,34 @@ export function InstanceDeleteModal({
                   aria-hidden="true"
                 >
                   <AppIcon name="history" size={15} />
+                </span>
+              </div>
+
+              <div className="instance-delete-modal__option-row">
+                <FccSwitch
+                  id="instanceDeleteBackups"
+                  className="instance-delete-modal__switch"
+                  labelClassName="instance-delete-modal__switch-copy"
+                  checked={Boolean(options.deleteBackups)}
+                  onChange={(checked) =>
+                    onOptionsChange({ deleteBackups: checked })
+                  }
+                  label={
+                    <>
+                      <span className="instance-delete-modal__switch-label">
+                        {t('instances_delete_backups_cb')}
+                      </span>
+                      <span className="instance-delete-modal__switch-desc">
+                        {t('instances_delete_backups_hint')}
+                      </span>
+                    </>
+                  }
+                />
+                <span
+                  className="instance-delete-modal__option-icon"
+                  aria-hidden="true"
+                >
+                  <AppIcon name="save" size={15} />
                 </span>
               </div>
 

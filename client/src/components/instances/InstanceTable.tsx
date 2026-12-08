@@ -225,26 +225,32 @@ export function InstanceTable({
                 : placeholder;
             const isStarting = statusRaw === 'starting';
             const isStopping = statusRaw === 'stopping';
+            const isRestoring = statusRaw === 'restoring';
             const maintDotClass = isMaintManual
               ? ' instance-run-dot--maintenance-manual'
               : isMaintLocked
                 ? ' instance-run-dot--maintenance'
                 : '';
-            const statusDotClass = isRunning
-              ? ' instance-run-dot--on'
-              : isStarting
-                ? ' instance-run-dot--starting'
-                : isStopping
-                  ? ' instance-run-dot--stopping'
-                  : maintDotClass;
+            const statusDotClass = isRestoring
+              ? ' instance-run-dot--restoring'
+              : isRunning
+                ? ' instance-run-dot--on'
+                : isStarting
+                  ? ' instance-run-dot--starting'
+                  : isStopping
+                    ? ' instance-run-dot--stopping'
+                    : maintDotClass;
 
             const rowClass = [
               isRunning ? 'instance-row--running' : 'instance-row--stopped',
               selectedRowId && String(it.id) === selectedRowId
                 ? 'instance-row-selected'
                 : '',
-              isMaintLocked ? 'instance-row--maintenance' : '',
-              isMaintManual ? 'instance-row--maintenance-manual' : '',
+              isRestoring ? 'instance-row--restoring' : '',
+              !isRestoring && isMaintLocked ? 'instance-row--maintenance' : '',
+              !isRestoring && isMaintManual
+                ? 'instance-row--maintenance-manual'
+                : '',
             ]
               .filter(Boolean)
               .join(' ');
@@ -263,7 +269,15 @@ export function InstanceTable({
                       <span className={'instance-run-dot' + statusDotClass} />
                     )}
                     <span className="instance-name-title">
-                      {isMaintRow ? (
+                      {isRestoring ? (
+                        <span
+                          className="instance-maint-badge instance-maint-badge--restoring"
+                          title={t('instances_restoring_badge')}
+                          aria-label={t('instances_restoring_badge')}
+                        >
+                          <AppIcon name="restore" size={16} />
+                        </span>
+                      ) : isMaintRow ? (
                         <span
                           className={
                             'instance-maint-badge' +
@@ -430,13 +444,15 @@ export function InstanceTable({
                             <span
                               className={
                                 'instance-status-pill ' +
-                                (isMaintManual
-                                  ? 'instance-status-pill--maintenance-manual'
-                                  : isMaintLocked
-                                    ? 'instance-status-pill--maintenance'
-                                    : isRunning
-                                      ? 'instance-status-pill--running'
-                                      : 'instance-status-pill--stopped')
+                                (isRestoring
+                                  ? 'instance-status-pill--restoring'
+                                  : isMaintManual
+                                    ? 'instance-status-pill--maintenance-manual'
+                                    : isMaintLocked
+                                      ? 'instance-status-pill--maintenance'
+                                      : isRunning
+                                        ? 'instance-status-pill--running'
+                                        : 'instance-status-pill--stopped')
                               }
                             >
                               {rowStatus}

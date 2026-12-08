@@ -198,6 +198,67 @@ export class NotificationsService {
     });
   }
 
+  async onServerBackupSuccess(
+    instanceId: string,
+    info: {
+      backupName: string;
+      triggerType: string;
+      sections: string[];
+      totalSizeBytes: number;
+    },
+  ): Promise<void> {
+    const { cfg, name } = this.resolveInstance(instanceId);
+    if (!cfg || !cfg.notif_server_backup_success) return;
+    const silent = cfg.notif_silent_events.includes('server_backup_success');
+    const sizeMb = (Math.max(0, info.totalSizeBytes) / (1024 * 1024)).toFixed(
+      2,
+    );
+    await this.dispatch(cfg, instanceId, name, 'server_backup_success', {
+      telegram: () =>
+        this.telegram.sendMessage(
+          cfg.telegram_bot_token,
+          cfg.telegram_chat_id,
+          this.telegram.fmtServerBackupSuccess(
+            name,
+            info.backupName,
+            info.triggerType,
+            sizeMb,
+          ),
+          silent,
+        ),
+      extra: {
+        backup_name: info.backupName,
+        trigger_type: info.triggerType,
+        sections: info.sections,
+        size_bytes: info.totalSizeBytes,
+        size_mb: sizeMb,
+      },
+    });
+  }
+
+  async onServerBackupFailed(
+    instanceId: string,
+    triggerType: string,
+    error: string,
+  ): Promise<void> {
+    const { cfg, name } = this.resolveInstance(instanceId);
+    if (!cfg || !cfg.notif_server_backup_failed) return;
+    const silent = cfg.notif_silent_events.includes('server_backup_failed');
+    await this.dispatch(cfg, instanceId, name, 'server_backup_failed', {
+      telegram: () =>
+        this.telegram.sendMessage(
+          cfg.telegram_bot_token,
+          cfg.telegram_chat_id,
+          this.telegram.fmtServerBackupFailed(name, triggerType, error),
+          silent,
+        ),
+      extra: {
+        trigger_type: triggerType,
+        error,
+      },
+    });
+  }
+
   private loadState(): NotificationsState {
     const raw = readJsonFile<NotificationsState>(
       this.paths.notificationsStatePath,

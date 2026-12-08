@@ -1,4 +1,5 @@
 import { Modal } from '@mantine/core';
+import { CancelButton } from '../CancelButton';
 import {
   IconAlertTriangle,
   IconArchive,
@@ -121,9 +122,7 @@ export function BackupRestoreModal({
 
         {/* Кнопки действий */}
         <div className="backup-restore-modal__actions">
-          <button type="button" className="btn" onClick={onClose}>
-            {t('cancel')}
-          </button>
+          <CancelButton onClick={onClose} t={t} />
           <button
             type="button"
             id="backupRestoreConfirmBtn"

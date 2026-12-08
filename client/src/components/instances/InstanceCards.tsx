@@ -151,18 +151,21 @@ export function InstanceCards({
 
           const isStarting = statusRaw === 'starting';
           const isStopping = statusRaw === 'stopping';
+          const isRestoring = statusRaw === 'restoring';
           const maintDotClass = isMaintManual
             ? ' instance-run-dot--maintenance-manual'
             : isMaintLocked
               ? ' instance-run-dot--maintenance'
               : '';
-          const statusDotClass = isRunning
-            ? ' instance-run-dot--on'
-            : isStarting
-              ? ' instance-run-dot--starting'
-              : isStopping
-                ? ' instance-run-dot--stopping'
-                : maintDotClass;
+          const statusDotClass = isRestoring
+            ? ' instance-run-dot--restoring'
+            : isRunning
+              ? ' instance-run-dot--on'
+              : isStarting
+                ? ' instance-run-dot--starting'
+                : isStopping
+                  ? ' instance-run-dot--stopping'
+                  : maintDotClass;
 
           const isSelected = selectedRowId && String(it.id) === selectedRowId;
 
@@ -170,18 +173,28 @@ export function InstanceCards({
             'instance-card',
             isSelected ? 'instance-card--selected' : '',
             isRunning ? 'instance-card--running' : '',
-            isMaintLocked ? 'instance-card--maintenance' : '',
-            isMaintManual ? 'instance-card--maintenance-manual' : '',
+            isRestoring ? 'instance-card--restoring' : '',
+            !isRestoring && isMaintLocked ? 'instance-card--maintenance' : '',
+            !isRestoring && isMaintManual
+              ? 'instance-card--maintenance-manual'
+              : '',
           ]
             .filter(Boolean)
             .join(' ');
 
           const statusPillClass = [
             'instance-status-pill',
-            isRunning ? 'instance-status-pill--running' : '',
-            isMaintManual ? 'instance-status-pill--maintenance-manual' : '',
-            isMaintLocked ? 'instance-status-pill--maintenance' : '',
-            !isRunning && !isMaint ? 'instance-status-pill--stopped' : '',
+            isRestoring ? 'instance-status-pill--restoring' : '',
+            !isRestoring && isRunning ? 'instance-status-pill--running' : '',
+            !isRestoring && isMaintManual
+              ? 'instance-status-pill--maintenance-manual'
+              : '',
+            !isRestoring && isMaintLocked
+              ? 'instance-status-pill--maintenance'
+              : '',
+            !isRestoring && !isRunning && !isMaint
+              ? 'instance-status-pill--stopped'
+              : '',
           ]
             .filter(Boolean)
             .join(' ');
@@ -209,7 +222,15 @@ export function InstanceCards({
               <div className="instance-card__header">
                 <div className="instance-card__header-left">
                   <span className={'instance-run-dot' + statusDotClass} />
-                  {isMaint ? (
+                  {isRestoring ? (
+                    <span
+                      className="instance-maint-badge instance-maint-badge--restoring"
+                      title={t('instances_restoring_badge')}
+                      aria-label={t('instances_restoring_badge')}
+                    >
+                      <AppIcon name="restore" size={15} />
+                    </span>
+                  ) : isMaint ? (
                     <span
                       className={
                         'instance-maint-badge' +
@@ -472,7 +493,7 @@ export function InstanceCards({
                   <button
                     type="button"
                     className="btn instance-card__action-btn instance-card__action-btn--start"
-                    disabled={isMaintLocked}
+                    disabled={isMaintLocked || isRestoring}
                     title={t('start_btn')}
                     aria-label={t('start_btn')}
                     onClick={() => onStart(it)}
@@ -484,7 +505,7 @@ export function InstanceCards({
                 <button
                   type="button"
                   className="btn instance-card__action-btn instance-card__action-btn--restart"
-                  disabled={!isActive || isMaintLocked}
+                  disabled={!isActive || isMaintLocked || isRestoring}
                   title={t('restart_btn')}
                   aria-label={t('restart_btn')}
                   onClick={() => onRestart(it)}

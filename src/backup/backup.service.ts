@@ -76,6 +76,7 @@ export interface BackupOptions {
   includeMetrics?: boolean;
   includeLogs?: boolean;
   type?: 'manual' | 'auto' | 'uploaded';
+  skipPruneHook?: boolean;
 }
 
 export interface BackupEntry {
@@ -86,6 +87,13 @@ export interface BackupEntry {
   sections: string[];
   fccVersion: string;
   type: 'manual' | 'auto' | 'uploaded';
+  pinned?: boolean;
+  pinNote?: string;
+}
+
+interface PinnedPanelEntry {
+  note: string;
+  pinnedAt: string;
 }
 
 export interface BackupManifest {
@@ -104,6 +112,7 @@ export interface RestoreOptions {
 export class BackupService {
   private readonly log = new Logger(BackupService.name);
   private creating = false;
+  private pruneHook: (() => Promise<void>) | null = null;
 
   constructor(
     private readonly paths: PathsService,
@@ -117,6 +126,67 @@ export class BackupService {
 
   get isCreating(): boolean {
     return this.creating;
+  }
+
+  registerPruneHook(fn: () => Promise<void>): void {
+    this.pruneHook = fn;
+  }
+
+  private pinnedFilePath(): string {
+    return join(this.paths.backupsDir, 'pinned.json');
+  }
+
+  private readPinnedMap(): Record<string, PinnedPanelEntry> {
+    const p = this.pinnedFilePath();
+    if (!existsSync(p)) return {};
+    try {
+      const raw = JSON.parse(readFileSync(p, 'utf-8')) as unknown;
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+      const out: Record<string, PinnedPanelEntry> = {};
+      for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+        if (v && typeof v === 'object') {
+          const rec = v as Record<string, unknown>;
+          out[k] = {
+            note: typeof rec.note === 'string' ? rec.note : '',
+            pinnedAt: typeof rec.pinnedAt === 'string' ? rec.pinnedAt : '',
+          };
+        } else if (v === true) {
+          out[k] = { note: '', pinnedAt: '' };
+        }
+      }
+      return out;
+    } catch {
+      return {};
+    }
+  }
+
+  private writePinnedMap(map: Record<string, PinnedPanelEntry>): void {
+    const dir = this.paths.backupsDir;
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
+    const p = this.pinnedFilePath();
+    const tmp = `${p}.tmp`;
+    writeFileSync(tmp, JSON.stringify(map, null, 2) + '\n', 'utf-8');
+    renameSync(tmp, p);
+  }
+
+  setPin(
+    id: string,
+    pinned: boolean,
+    pinNote?: string,
+  ): { pinned: boolean; pinNote: string } {
+    this.getBackupPath(id);
+    const map = this.readPinnedMap();
+    const cleanNote = pinned ? (pinNote ?? '').trim().slice(0, 200) : '';
+    if (pinned) {
+      map[id] = {
+        note: cleanNote,
+        pinnedAt: map[id]?.pinnedAt || new Date().toISOString(),
+      };
+    } else {
+      delete map[id];
+    }
+    this.writePinnedMap(map);
+    return { pinned, pinNote: cleanNote };
   }
 
   async createBackup(opts: BackupOptions = {}): Promise<BackupEntry> {
@@ -240,7 +310,7 @@ export class BackupService {
         `Backup created: ${filename} (${stat.size} bytes, type=${backupType})`,
       );
 
-      return {
+      const entry: BackupEntry = {
         id: filename,
         filename,
         createdAt: manifest?.createdAt ?? new Date().toISOString(),
@@ -249,6 +319,11 @@ export class BackupService {
         fccVersion: manifest?.fccVersion ?? APP_VERSION,
         type: manifest?.type ?? backupType,
       };
+      this.creating = false;
+      if (this.pruneHook && !opts.skipPruneHook) {
+        await this.pruneHook().catch(() => undefined);
+      }
+      return entry;
     } catch (err) {
       if (existsSync(tmpPath)) {
         try {
@@ -271,6 +346,7 @@ export class BackupService {
       .filter((f) => f.endsWith('.zip') && f.startsWith('fcc-backup-'))
       .sort()
       .reverse();
+    const pinnedMap = this.readPinnedMap();
 
     const entries: BackupEntry[] = [];
     for (const filename of files) {
@@ -355,6 +431,7 @@ export class BackupService {
         /* */
       }
 
+      const pinMeta = pinnedMap[filename];
       entries.push({
         id: filename,
         filename,
@@ -363,6 +440,8 @@ export class BackupService {
         sections,
         fccVersion,
         type,
+        pinned: Boolean(pinMeta),
+        pinNote: pinMeta?.note ?? '',
       });
     }
 
@@ -376,7 +455,6 @@ export class BackupService {
     return entries;
   }
 
-  // eslint-disable-next-line @typescript-eslint/require-await
   async saveUploadedBackup(file: {
     originalname: string;
     buffer: Buffer;
@@ -438,7 +516,7 @@ export class BackupService {
     const stat = statSync(destPath);
     this.log.log(`Uploaded backup saved: ${filename} (${stat.size} bytes)`);
 
-    return {
+    const entry: BackupEntry = {
       id: filename,
       filename,
       createdAt: manifest?.createdAt ?? new Date().toISOString(),
@@ -447,6 +525,10 @@ export class BackupService {
       fccVersion: manifest?.fccVersion ?? APP_VERSION,
       type: 'uploaded',
     };
+    if (this.pruneHook) {
+      await this.pruneHook().catch(() => undefined);
+    }
+    return entry;
   }
 
   getBackupPath(id: string): string {
@@ -459,6 +541,11 @@ export class BackupService {
   deleteBackup(id: string): void {
     const p = this.getBackupPath(id);
     unlinkSync(p);
+    const map = this.readPinnedMap();
+    if (id in map) {
+      delete map[id];
+      this.writePinnedMap(map);
+    }
     this.log.log(`Backup deleted: ${id}`);
   }
 
@@ -467,17 +554,17 @@ export class BackupService {
     const dir = this.paths.backupsDir;
     if (!existsSync(dir)) return;
 
-    // Prune ONLY auto-backups; manual backups are preserved indefinitely
+    // Prune unpinned backups; pinned backups are preserved indefinitely
     const allBackups = await this.listBackups();
-    const autoBackups = allBackups
-      .filter((b) => b.type === 'auto')
+    const candidates = allBackups
+      .filter((b) => !b.pinned)
       .sort(
         (a, b) =>
           new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
       ); // oldest first
 
-    while (autoBackups.length > maxCount) {
-      const old = autoBackups.shift()!;
+    while (candidates.length > maxCount) {
+      const old = candidates.shift()!;
       try {
         unlinkSync(join(dir, old.filename));
         this.log.log(`Pruned old auto-backup: ${old.filename}`);

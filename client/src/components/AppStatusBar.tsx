@@ -153,11 +153,13 @@ export function AppStatusBar({
       ? 'start'
       : kind === 'starting'
         ? 'autostart'
-        : kind === 'maintenance' || kind === 'maintenance_manual'
-          ? 'maintenance'
-          : kind === 'stopping' || kind === 'stopped' || kind === 'error'
-            ? 'stop'
-            : 'info';
+        : kind === 'restoring'
+          ? 'restore'
+          : kind === 'maintenance' || kind === 'maintenance_manual'
+            ? 'maintenance'
+            : kind === 'stopping' || kind === 'stopped' || kind === 'error'
+              ? 'stop'
+              : 'info';
 
   return (
     <section

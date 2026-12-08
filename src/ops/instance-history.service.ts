@@ -24,6 +24,26 @@ export interface InstanceHistoryEvent {
   detail?: Record<string, unknown>;
 }
 
+export interface BackupRestoreHistoryDetail {
+  backup_id: string;
+  backup_name: string;
+  source_instance_id: string;
+  source_server_name: string;
+  cross_server: boolean;
+  restored_sections: string[];
+  restored_save_name?: string | null;
+  save_overwritten?: boolean;
+  preserve_identity?: boolean;
+  pre_restore_status?: 'created' | 'skipped_unchanged' | 'disabled' | 'failed';
+  pre_restore_backup_name?: string | null;
+  downloaded_mods?: string[];
+  extracted_mods_files_count?: number;
+  mods_folder_cleared?: boolean;
+  restored_files?: string[];
+  post_action: string;
+  restarted: boolean;
+}
+
 const HISTORY_TAIL = 2000;
 const HISTORY_READ = 200;
 
@@ -219,6 +239,27 @@ export class InstanceHistoryService {
             ]
           : undefined,
       detail: detail.partial ? { partial: true } : undefined,
+    });
+  }
+
+  recordBackupRestore(
+    serverPath: string,
+    actor: string | undefined,
+    success: boolean,
+    targetBackupName: string,
+    detail: BackupRestoreHistoryDetail,
+    error?: string,
+  ): void {
+    const path = safeTrim(serverPath);
+    if (!path) return;
+    this.append(path, 'server_history', {
+      action: 'backup_restore',
+      date: panelTimestamp(),
+      actor: safeTrim(actor) || 'system',
+      success,
+      error: success ? undefined : error,
+      target: safeTrim(targetBackupName) || undefined,
+      detail: detail as unknown as Record<string, unknown>,
     });
   }
 

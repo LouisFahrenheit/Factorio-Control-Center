@@ -65,9 +65,9 @@ function buildOrthogonalPath(
 
   const length = Math.round(
     Math.abs(yMid - r - y1) +
-    Math.abs(x2 - dir * r - (x1 + dir * r)) +
-    Math.PI * r +
-    Math.abs(y2 - (yMid + r)),
+      Math.abs(x2 - dir * r - (x1 + dir * r)) +
+      Math.PI * r +
+      Math.abs(y2 - (yMid + r)),
   );
 
   return { path, length };
@@ -84,6 +84,7 @@ export function CircuitWireConnection({
     wireEnabled &&
     ((Boolean(mainSelector) && Boolean(subSelector)) ||
       activeTab === 'maintenance' ||
+      activeTab === 'backup' ||
       activeTab === 'settings');
   const [coords, setCoords] = useState<CircuitWireCoords | null>(null);
   const animFrameRef = useRef<number | null>(null);
@@ -117,7 +118,9 @@ export function CircuitWireConnection({
       const panelId =
         activeTab === 'maintenance'
           ? 'instanceTabMaintenance'
-          : 'instanceTabSettings';
+          : activeTab === 'backup'
+            ? 'instanceTabBackup'
+            : 'instanceTabSettings';
       const activePanel = container.querySelector<HTMLElement>(`#${panelId}`);
       if (!activePanel) {
         setCoords(null);
@@ -127,7 +130,9 @@ export function CircuitWireConnection({
       mainBtn = container.querySelector<HTMLElement>(
         activeTab === 'maintenance'
           ? '#instanceTabMaintenanceBtn'
-          : '#instanceTabSettingsBtn',
+          : activeTab === 'backup'
+            ? '#instanceTabBackupBtn'
+            : '#instanceTabSettingsBtn',
       );
       subBtn = activePanel.querySelector<HTMLElement>(
         '.sub-tabs .sub-tabs__tab--active',

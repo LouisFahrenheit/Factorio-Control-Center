@@ -267,6 +267,44 @@ export class WebhookService {
         break;
       }
 
+      case 'server_backup_success': {
+        title = '💾 Server Backup Created';
+        description = `Backup created for **${sName}**.`;
+        color = 0x2ecc71;
+        const bName = safeStr(data.backup_name);
+        if (bName) {
+          fields.push({ name: 'Backup', value: `\`${bName}\``, inline: true });
+        }
+        const sizeMb = safeStr(data.size_mb);
+        if (sizeMb) {
+          fields.push({ name: 'Size', value: `${sizeMb} MB`, inline: true });
+        }
+        const trig = safeStr(data.trigger_type);
+        if (trig) {
+          fields.push({ name: 'Trigger', value: trig, inline: true });
+        }
+        break;
+      }
+
+      case 'server_backup_failed': {
+        title = '⚠️ Server Backup Failed';
+        description = `Backup failed for **${sName}**.`;
+        color = 0xe74c3c;
+        const trig = safeStr(data.trigger_type);
+        if (trig) {
+          fields.push({ name: 'Trigger', value: trig, inline: true });
+        }
+        const errText = safeStr(data.error);
+        if (errText) {
+          fields.push({
+            name: 'Error',
+            value: `\`${errText}\``,
+            inline: false,
+          });
+        }
+        break;
+      }
+
       default: {
         for (const [key, val] of Object.entries(data)) {
           if (typeof val === 'object' && val !== null) continue;

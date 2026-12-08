@@ -118,6 +118,7 @@ export function InstanceServersBar({
           <option value="ready">{t('instances_status_ready')}</option>
           <option value="starting">{t('instances_status_starting')}</option>
           <option value="stopping">{t('instances_status_stopping')}</option>
+          <option value="restoring">{t('instances_status_restoring')}</option>
           <option value="maintenance">
             {t('instances_status_maintenance')}
           </option>

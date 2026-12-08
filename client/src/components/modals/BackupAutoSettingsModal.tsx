@@ -1,4 +1,5 @@
 import { Modal } from '@mantine/core';
+import { CancelButton } from '../CancelButton';
 import {
   IconClock,
   IconDeviceFloppy,
@@ -277,14 +278,12 @@ export function BackupAutoSettingsModal({
 
         {/* ── Footer ────────────────────────────────────────────── */}
         <div className="backup-modal__footer">
-          <button
-            type="button"
-            className="btn btn--secondary"
+          <CancelButton
+            className="btn--secondary"
             onClick={onClose}
             disabled={saving}
-          >
-            {t('cancel')}
-          </button>
+            t={t}
+          />
           <button
             type="button"
             className="btn btn--primary btn--with-icon"

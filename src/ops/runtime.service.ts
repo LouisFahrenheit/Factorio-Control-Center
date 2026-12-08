@@ -126,6 +126,11 @@ export class RuntimeService implements OnModuleDestroy {
   readonly runtimes = new Map<string, InstanceRuntime>();
 
   private playerStatsTimer: NodeJS.Timeout | null = null;
+  private readonly stopHooks: ((instanceId: string) => void)[] = [];
+
+  registerStopHook(fn: (instanceId: string) => void): void {
+    this.stopHooks.push(fn);
+  }
 
   constructor(
     private readonly rcon: RconService,
@@ -423,6 +428,21 @@ export class RuntimeService implements OnModuleDestroy {
       // Close the persistent RCON socket for this instance
       this.rcon.close(rt.rconHost, rt.rconPort);
       this.emitServerShutdownLogOnce(rt);
+
+      if (
+        !rt.lastStartFailed &&
+        (graceful || (code ?? 0) === 0) &&
+        rt.wasEverInGame &&
+        !rt.killRequested
+      ) {
+        for (const hook of this.stopHooks) {
+          try {
+            hook(rt.instanceId);
+          } catch {
+            /* ignore stop hook errors */
+          }
+        }
+      }
       // Push status change: server process exited
       this.emitRuntimeStatus(rt);
     });
@@ -561,6 +581,28 @@ export class RuntimeService implements OnModuleDestroy {
     } else {
       const err = String(result.error || 'rcon_failed').trim();
       this.appendGameLogLine(rt, `${panelLogLineTimestamp()}  Error: ${err}`);
+    }
+  }
+
+  appendSystemLog(instanceId: string, message: string): void {
+    const iid = String(instanceId || '').trim();
+    const text = String(message || '').trim();
+    if (!iid || !text) return;
+    const line = `${panelLogLineTimestamp()}  ${text}`;
+    const rt = this.runtimes.get(iid);
+    if (rt) {
+      this.appendGameLogLine(rt, line);
+      return;
+    }
+    if (this.logRotation.logWriteInstanceEnabled()) {
+      const logPath = this.paths.instanceLogPath(iid);
+      mkdirSync(dirname(logPath), { recursive: true });
+      this.logRotation.appendLine(logPath, line);
+    }
+    try {
+      this.eventsGateway.emitLogLine(iid, line);
+    } catch {
+      /* ignore WS errors */
     }
   }
 

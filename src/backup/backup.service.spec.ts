@@ -261,7 +261,7 @@ describe('BackupService', () => {
   });
 
   describe('pruneOldBackups', () => {
-    it('should prune only auto-backups exceeding maxCount and keep manual backups', async () => {
+    it('should prune unpinned backups exceeding maxCount while preserving pinned backups', async () => {
       jest.useFakeTimers();
       try {
         jest.setSystemTime(new Date('2026-01-01T10:00:00Z'));
@@ -274,21 +274,22 @@ describe('BackupService', () => {
         const auto3 = await service.createBackup({ type: 'auto' });
 
         jest.setSystemTime(new Date('2026-01-01T13:00:00Z'));
-        const manual1 = await service.createBackup({ type: 'manual' });
+        const manualPinned = await service.createBackup({ type: 'manual' });
+        service.setPin(manualPinned.filename, true, 'Before upgrade');
 
-        // Prune to max 2 auto backups
+        // Prune to max 2 unpinned backups
         await service.pruneOldBackups(2);
 
         const remaining = await service.listBackups();
         const remainingFilenames = remaining.map((b) => b.filename);
 
-        // Oldest auto backup should be deleted
+        // Oldest unpinned backup should be deleted
         expect(remainingFilenames).not.toContain(auto1.filename);
-        // Newer auto backups should remain
+        // Two newest unpinned backups should remain
         expect(remainingFilenames).toContain(auto2.filename);
         expect(remainingFilenames).toContain(auto3.filename);
-        // Manual backup must be preserved
-        expect(remainingFilenames).toContain(manual1.filename);
+        // Pinned backup must be preserved and excluded from maxCount
+        expect(remainingFilenames).toContain(manualPinned.filename);
       } finally {
         jest.useRealTimers();
       }

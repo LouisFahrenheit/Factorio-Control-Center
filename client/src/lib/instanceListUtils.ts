@@ -15,11 +15,12 @@ const STATUS_SORT_ORDER: Record<string, number> = {
   running: 0,
   starting: 1,
   stopping: 2,
-  maintenance: 3,
-  maintenance_manual: 4,
-  ready: 5,
-  missing: 6,
-  error: 7,
+  restoring: 3,
+  maintenance: 4,
+  maintenance_manual: 5,
+  ready: 6,
+  missing: 7,
+  error: 8,
 };
 
 export function instanceSortDefaultAsc(col: InstanceSortColumn): boolean {

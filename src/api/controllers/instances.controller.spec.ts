@@ -191,6 +191,7 @@ describe('InstancesController', () => {
         id: 'inst-1',
         deleteFromDisk: true,
         deleteData: true,
+        deleteBackups: false,
         web_actor: 'alice',
       });
     });

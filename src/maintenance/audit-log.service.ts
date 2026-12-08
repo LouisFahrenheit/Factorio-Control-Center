@@ -325,6 +325,13 @@ export class AuditLogService {
     let kind = String(opts.event_kind || 'event').trim();
     if (kind === 'web_panel') kind = 'Action';
     else if (kind === 'auth') kind = 'Auth';
+    else if (kind === 'server_backup_restore') kind = 'Backup Restore';
+    else if (kind === 'server_backup_create') kind = 'Backup';
+    else if (kind === 'server_backup_upload') kind = 'Backup Upload';
+    else if (kind === 'server_backup_delete') kind = 'Backup Delete';
+    else if (kind === 'server_backup_pin' || kind === 'server_backup_unpin')
+      kind = 'Backup Pin';
+    else if (kind === 'server_backup_rename') kind = 'Backup Rename';
     else kind = kind.charAt(0).toUpperCase() + kind.slice(1);
 
     const statusPart = opts.success === false ? ' [FAILED]' : '';

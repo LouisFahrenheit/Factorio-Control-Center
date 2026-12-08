@@ -17,6 +17,7 @@ export class PathsService {
   readonly storageDir: string;
   readonly securityDir: string;
   readonly backupsDir: string;
+  readonly saveBackupsDir: string;
   readonly instanceLogsDir: string;
 
   // Specific storage subdirs
@@ -58,6 +59,10 @@ export class PathsService {
     this.storageDir = join(this.dataDir, 'storage');
     this.securityDir = join(this.dataDir, 'security');
     this.backupsDir = join(this.dataDir, 'backups');
+    this.saveBackupsDir = resolve(
+      trimPath(process.env.FCC_SAVE_BACKUPS_DIR) ||
+        join(this.dataDir, 'save_backups'),
+    );
     this.instanceLogsDir = join(this.dataDir, 'logs', 'instances');
 
     // Storage folders
@@ -101,6 +106,7 @@ export class PathsService {
       this.mapPresetsDir,
       this.tlsDir,
       this.backupsDir,
+      this.saveBackupsDir,
       this.instanceLogsDir,
       this.logsDir,
     ]) {

@@ -10,6 +10,7 @@ import { InstanceContextInterceptor } from './api/instance-context.interceptor';
 import { PagesController } from './pages/pages.controller';
 import { FallbackController } from './pages/fallback.controller';
 import { BackupModule } from './backup/backup.module';
+import { ServerBackupController } from './server-backup/server-backup.controller';
 
 interface DynamicModuleLike {
   module?: unknown;
@@ -53,7 +54,8 @@ describe('AppModule', () => {
       expect(Array.isArray(controllers)).toBe(true);
       expect(controllers).toContain(PagesController);
       expect(controllers).toContain(FallbackController);
-      expect(controllers.length).toBe(16);
+      expect(controllers).toContain(ServerBackupController);
+      expect(controllers.length).toBe(17);
     });
 
     it('should register global InstanceContextInterceptor provider', () => {

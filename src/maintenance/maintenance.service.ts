@@ -81,6 +81,16 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   private jobRunning = false;
   private lastFireByTask = new Map<string, string>();
   private warnByTask = new Map<string, WarnState>();
+  private readonly beforeUpdateHooks: ((
+    instanceId: string,
+    actor: string,
+  ) => Promise<void>)[] = [];
+
+  registerBeforeUpdateHook(
+    fn: (instanceId: string, actor: string) => Promise<void>,
+  ): void {
+    this.beforeUpdateHooks.push(fn);
+  }
 
   constructor(
     @InjectRepository(MaintenanceSchedule)
@@ -626,6 +636,17 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
         if (iid) this.pendingSet(iid, reportRunId);
         if (applyOneshot) await this.maybeDisableOneshotTask(taskId);
         return true;
+      }
+
+      if (
+        (updateFactorio || updateMods) &&
+        iid &&
+        this.beforeUpdateHooks.length > 0
+      ) {
+        for (const hook of this.beforeUpdateHooks) {
+          await hook(iid, webActor);
+        }
+        step('pre_maintenance_backup', { ok: true });
       }
 
       if (updateFactorio) {

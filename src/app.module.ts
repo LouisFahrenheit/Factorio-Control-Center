@@ -11,6 +11,8 @@ import { User } from './auth/user.entity';
 import { SystemPreference } from './config/system-preference.entity';
 import { GameInstance } from './instances/game-instance.entity';
 import { MaintenanceSchedule } from './maintenance/maintenance-schedule.entity';
+import { ServerBackupPolicy } from './server-backup/server-backup-policy.entity';
+import { ServerBackupRecord } from './server-backup/server-backup-record.entity';
 
 import { trimPath } from './common/trim.util';
 import { FileSystemController } from './api/controllers/filesystem.controller';
@@ -76,6 +78,9 @@ import { FirewallService } from './ops/firewall/firewall.service';
 import { EventsGateway } from './ws/events.gateway';
 import { BackupModule } from './backup/backup.module';
 import { BackupController } from './backup/backup.controller';
+import { ServerBackupService } from './server-backup/server-backup.service';
+import { ServerBackupSchedulerService } from './server-backup/server-backup-scheduler.service';
+import { ServerBackupController } from './server-backup/server-backup.controller';
 import { NotificationsService } from './notifications/notifications.service';
 import { TelegramService } from './notifications/telegram.service';
 import { WebhookService } from './notifications/webhook.service';
@@ -128,7 +133,14 @@ const configureSqlitePragmas = (db: unknown): void => {
     TypeOrmModule.forRoot({
       type: 'better-sqlite3',
       database: join(dbDir, 'fcc_database.sqlite'),
-      entities: [User, SystemPreference, GameInstance, MaintenanceSchedule],
+      entities: [
+        User,
+        SystemPreference,
+        GameInstance,
+        MaintenanceSchedule,
+        ServerBackupPolicy,
+        ServerBackupRecord,
+      ],
       synchronize: true, // Auto-create tables (good for this use-case, but use migrations in prod ideally)
       enableWAL: true,
       timeout: 5000,
@@ -149,6 +161,8 @@ const configureSqlitePragmas = (db: unknown): void => {
       SystemPreference,
       GameInstance,
       MaintenanceSchedule,
+      ServerBackupPolicy,
+      ServerBackupRecord,
     ]),
     TypeOrmModule.forFeature(
       [InstanceRawMetric, InstanceHourlyMetric],
@@ -203,6 +217,7 @@ const configureSqlitePragmas = (db: unknown): void => {
     FallbackController,
     MetricsController,
     BackupController,
+    ServerBackupController,
   ],
   providers: [
     PathsService,
@@ -255,6 +270,8 @@ const configureSqlitePragmas = (db: unknown): void => {
     TelegramService,
     WebhookService,
     NotificationsService,
+    ServerBackupService,
+    ServerBackupSchedulerService,
     {
       provide: APP_INTERCEPTOR,
       useClass: InstanceContextInterceptor,

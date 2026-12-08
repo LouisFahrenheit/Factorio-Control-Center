@@ -70,6 +70,7 @@ import { InstanceMonitoringTab } from './InstanceMonitoringTab';
 import { CircuitWireConnection } from './CircuitWireConnection';
 import { BackupTab } from './BackupTab';
 import { useBackup } from '../../hooks/useBackup';
+import { useServerBackups } from '../../hooks/useServerBackups';
 import {
   filterInstanceRows,
   instanceSortDefaultAsc,
@@ -125,6 +126,7 @@ export function InstanceScreen({
   const [deleteOptions, setDeleteOptions] = useState<InstanceDeleteOptions>({
     deleteData: false,
     deleteFromDisk: false,
+    deleteBackups: false,
   });
   const [cloneOpen, setCloneOpen] = useState(false);
   const [cloneItem, setCloneItem] = useState<InstanceItem | null>(null);
@@ -151,13 +153,10 @@ export function InstanceScreen({
 
   const tabAllowed = useCallback(
     (key: InstanceTabKey) => {
-      if (
-        key === 'settings' ||
-        key === 'access' ||
-        key === 'public' ||
-        key === 'backup'
-      )
+      if (key === 'settings' || key === 'access' || key === 'public')
         return isAdmin(user);
+      if (key === 'backup')
+        return isAdmin(user) || userHasTab(user, 'maintenance');
       if (key === 'maintenance') return userHasTab(user, 'maintenance');
       if (key === 'monitoring')
         return userHasTab(user, 'monitoring') || isAdmin(user);
@@ -220,14 +219,22 @@ export function InstanceScreen({
 
   const openDelete = (item: InstanceItem) => {
     setDeleteItem(item);
-    setDeleteOptions({ deleteData: false, deleteFromDisk: false });
+    setDeleteOptions({
+      deleteData: false,
+      deleteFromDisk: false,
+      deleteBackups: false,
+    });
     setDeleteOpen(true);
   };
 
   const closeDelete = useCallback(() => {
     setDeleteOpen(false);
     setDeleteItem(null);
-    setDeleteOptions({ deleteData: false, deleteFromDisk: false });
+    setDeleteOptions({
+      deleteData: false,
+      deleteFromDisk: false,
+      deleteBackups: false,
+    });
   }, []);
 
   const confirmDelete = () => {
@@ -323,7 +330,11 @@ export function InstanceScreen({
     () => void reloadLocale(),
   );
   const webUsers = useWebUsers(activeTab === 'access', t);
-  const backupApi = useBackup(activeTab === 'backup', t);
+  const backupApi = useBackup(activeTab === 'backup' && isAdmin(user), t);
+  const serverBackupsApi = useServerBackups(
+    activeTab === 'backup' && tabAllowed('backup'),
+    t,
+  );
 
   const instanceEditor = useInstanceEditor({
     rows,
@@ -679,7 +690,15 @@ export function InstanceScreen({
               t={t}
             />
           )}
-          {activeTab === 'backup' && <BackupTab backup={backupApi} t={t} />}
+          {activeTab === 'backup' && (
+            <BackupTab
+              backup={backupApi}
+              serverBackups={serverBackupsApi}
+              instances={rows}
+              isAdminUser={isAdmin(user)}
+              t={t}
+            />
+          )}
         </TabPanelsTransition>
       </motion.div>
 

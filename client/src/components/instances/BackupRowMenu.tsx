@@ -1,5 +1,11 @@
 import { useRef } from 'react';
-import { IconDownload, IconRotateClockwise, IconTrash } from '@tabler/icons-react';
+import {
+  IconDownload,
+  IconPin,
+  IconPinnedOff,
+  IconRotateClockwise,
+  IconTrash,
+} from '@tabler/icons-react';
 import { AnimatedContextMenu } from '../AnimatedContextMenu';
 import { useClampedMenuStyle } from '../../hooks/useClampedMenuStyle';
 import { useDismissibleMenu } from '../../hooks/useDismissibleMenu';
@@ -11,6 +17,8 @@ interface BackupRowMenuProps {
   position: { x: number; y: number };
   onClose: () => void;
   onDownload: (entry: BackupEntry) => void;
+  onOpenPin: (entry: BackupEntry) => void;
+  onQuickUnpin: (entry: BackupEntry) => void;
   onRestore: (entry: BackupEntry) => void;
   onDelete: (entry: BackupEntry) => void;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -22,6 +30,8 @@ export function BackupRowMenu({
   position,
   onClose,
   onDownload,
+  onOpenPin,
+  onQuickUnpin,
   onRestore,
   onDelete,
   t,
@@ -68,6 +78,51 @@ export function BackupRowMenu({
         <IconRotateClockwise size={16} />
         {t('backup_restore_btn')}
       </button>
+
+      {entry.pinned ? (
+        <>
+          <button
+            type="button"
+            className="btn instance-row-menu__item btn--with-icon"
+            id="btnBackupMenuEditPin"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onClose();
+              onOpenPin(entry);
+            }}
+          >
+            <IconPin size={16} />
+            {t('srv_backup_menu_edit_pin')}
+          </button>
+          <button
+            type="button"
+            className="btn instance-row-menu__item btn--with-icon"
+            id="btnBackupMenuUnpin"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onClose();
+              onQuickUnpin(entry);
+            }}
+          >
+            <IconPinnedOff size={16} />
+            {t('srv_backup_menu_unpin')}
+          </button>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="btn instance-row-menu__item btn--with-icon"
+          id="btnBackupMenuPin"
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onClose();
+            onOpenPin(entry);
+          }}
+        >
+          <IconPin size={16} />
+          {t('srv_backup_menu_pin')}
+        </button>
+      )}
 
       <button
         type="button"

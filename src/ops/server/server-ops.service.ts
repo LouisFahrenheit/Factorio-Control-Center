@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { existsSync, renameSync } from 'fs';
 import { join } from 'path';
 import { InstancesService } from '../../instances/instances.service';
@@ -44,6 +44,7 @@ import {
 } from '../map-gen/map-gen-defaults';
 import { execFactorio } from '../factorio-exec';
 import { ModsJobService } from '../mods/mods-job.service';
+import { ServerBackupService } from '../../server-backup/server-backup.service';
 
 const RESTART_STOP_WAIT_MS = 240_000;
 const RESTART_KILL_WAIT_MS = 35_000;
@@ -57,6 +58,8 @@ export class ServerOpsService {
     private readonly mapGen: MapGenOpsService,
     private readonly logRotation: LogRotationService,
     private readonly modJobs: ModsJobService,
+    @Optional()
+    private readonly serverBackups?: ServerBackupService,
   ) {}
 
   status(): OpResult {
@@ -90,7 +93,9 @@ export class ServerOpsService {
           : sel.item.maintenanceLock
             ? 'maintenance'
             : 'stopped';
-      if (
+      if (this.serverBackups?.isRestoringInstance(sel.item.id)) {
+        statusKind = 'restoring';
+      } else if (
         sel.item.maintenanceLock &&
         !['running', 'starting', 'stopping'].includes(statusKind)
       ) {
@@ -135,7 +140,9 @@ export class ServerOpsService {
       : sel.item.maintenanceLock
         ? 'maintenance'
         : 'stopped';
-    if (sel.item.maintenanceLock && statusKind !== 'error')
+    if (this.serverBackups?.isRestoringInstance(sel.item.id))
+      statusKind = 'restoring';
+    else if (sel.item.maintenanceLock && statusKind !== 'error')
       statusKind = 'maintenance';
     else if (
       pendingManual &&
@@ -251,6 +258,9 @@ export class ServerOpsService {
     if (isErrorResult(sel)) return sel;
     if (this.modJobs.isRunningForInstance(sel.item.id)) {
       return { ok: false, error: 'mod_job_running' };
+    }
+    if (this.serverBackups?.isRestoringInstance(sel.item.id)) {
+      return { ok: false, error: 'server_restoring' };
     }
     if (sel.item.maintenanceLock) {
       await this.instances.update(sel.item.id, {

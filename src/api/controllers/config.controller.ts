@@ -263,6 +263,8 @@ export class ConfigController {
       'notif_low_ups',
       'notif_low_ups_threshold',
       'notif_moderation',
+      'notif_server_backup_failed',
+      'notif_server_backup_success',
       'notif_silent_events',
     ] as const;
 

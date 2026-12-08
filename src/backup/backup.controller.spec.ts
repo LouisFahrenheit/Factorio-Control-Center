@@ -34,6 +34,7 @@ describe('BackupController', () => {
     createBackup: jest.Mock;
     saveUploadedBackup: jest.Mock;
     getBackupPath: jest.Mock;
+    setPin: jest.Mock;
     deleteBackup: jest.Mock;
     restoreBackup: jest.Mock;
   };
@@ -69,6 +70,7 @@ describe('BackupController', () => {
       createBackup: jest.fn().mockResolvedValue(sampleEntry),
       saveUploadedBackup: jest.fn().mockResolvedValue(sampleEntry),
       getBackupPath: jest.fn().mockReturnValue('/backups/fcc_backup.zip'),
+      setPin: jest.fn().mockReturnValue({ pinned: true, pinNote: '' }),
       deleteBackup: jest.fn(),
       restoreBackup: jest.fn().mockResolvedValue(undefined),
     };
@@ -100,6 +102,25 @@ describe('BackupController', () => {
   describe('access control (requireAdmin)', () => {
     it('should throw ForbiddenException if user is not an administrator', async () => {
       const nonAdminReq = createMockReq('moderator');
+      const mockRes = { download: jest.fn() } as unknown as Response;
+
+      await expect(controller.list(nonAdminReq)).rejects.toThrow(
+        ForbiddenException,
+      );
+
+      expect(() => controller.status(nonAdminReq)).toThrow(ForbiddenException);
+
+      expect(() =>
+        controller.download(nonAdminReq, 'test.zip', mockRes),
+      ).toThrow(ForbiddenException);
+
+      expect(() => controller.getSettings(nonAdminReq)).toThrow(
+        ForbiddenException,
+      );
+
+      expect(() =>
+        controller.setPin(nonAdminReq, 'test.zip', { pinned: true }),
+      ).toThrow(ForbiddenException);
 
       await expect(
         controller.create(nonAdminReq, { type: 'manual' }),
@@ -128,14 +149,16 @@ describe('BackupController', () => {
 
   describe('list and status', () => {
     it('should return list of backups', async () => {
-      const res = await controller.list();
+      const req = createMockReq('administrator');
+      const res = await controller.list(req);
       expect(res).toEqual({ ok: true, items: [sampleEntry] });
       expect(mockBackups.listBackups).toHaveBeenCalled();
     });
 
     it('should return backup creation status', () => {
+      const req = createMockReq('administrator');
       mockBackups.isCreating = true;
-      const res = controller.status();
+      const res = controller.status(req);
       expect(res).toEqual({ ok: true, creating: true });
     });
   });
@@ -179,9 +202,10 @@ describe('BackupController', () => {
 
   describe('download and delete', () => {
     it('should initiate file download for requested backup ID', () => {
+      const req = createMockReq('administrator');
       const mockDownload = jest.fn();
       const res = { download: mockDownload } as unknown as Response;
-      controller.download('test_backup.zip', res);
+      controller.download(req, 'test_backup.zip', res);
 
       expect(mockBackups.getBackupPath).toHaveBeenCalledWith('test_backup.zip');
       expect(mockDownload).toHaveBeenCalledWith(
@@ -225,7 +249,8 @@ describe('BackupController', () => {
     });
 
     it('should get auto-backup settings', () => {
-      const res = controller.getSettings();
+      const req = createMockReq('administrator');
+      const res = controller.getSettings(req);
       expect(res).toEqual({ ok: true, settings: sampleSettings });
       expect(mockScheduler.getSettings).toHaveBeenCalled();
     });

@@ -13,6 +13,10 @@ import {
   IconSparkles,
   IconChevronLeft,
   IconChevronRight,
+  IconServer,
+  IconClock,
+  IconDatabase,
+  IconPin,
 } from '@tabler/icons-react';
 import { motion } from 'motion/react';
 import {
@@ -20,7 +24,6 @@ import {
   tabInitialLoad,
 } from '../TabLoadingPlaceholder';
 import {
-  SCREEN_BODY_VARIANTS,
   LIST_CONTAINER_VARIANTS,
   LIST_ROW_VARIANTS,
 } from '../../lib/motionPresets';
@@ -31,15 +34,23 @@ import { backupColumnPrefs } from '../../lib/backupColumnPrefs';
 import { openFccConfirmModal } from '../../lib/fccConfirmModal';
 import { BackupRestoreModal } from '../modals/BackupRestoreModal';
 import { BackupCreateModal } from '../modals/BackupCreateModal';
-import { BackupAutoSettingsModal } from '../modals/BackupAutoSettingsModal';
 import { BackupBar } from './BackupBar';
 import { BackupRowMenu } from './BackupRowMenu';
 import type { useBackup, BackupEntry } from '../../hooks/useBackup';
+import type { ServerBackupsApi } from '../../hooks/useServerBackups';
+import type { InstanceItem } from '../../types/instance';
+import { ServerBackupsVaultSubTab } from './server-backup/ServerBackupsVaultSubTab';
+import { ServerBackupPoliciesSubTab } from './server-backup/ServerBackupPoliciesSubTab';
+import { ServerBackupPinModal } from './server-backup/ServerBackupRenamePinModal';
 
 type BackupApi = ReturnType<typeof useBackup>;
+type BackupInnerTab = 'server_backups' | 'policies' | 'panel_backups';
 
 interface BackupTabProps {
   backup: BackupApi;
+  serverBackups: ServerBackupsApi;
+  instances: InstanceItem[];
+  isAdminUser: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
@@ -70,7 +81,17 @@ const TAG_LABELS: Record<string, string> = {
   env: 'Env',
 };
 
-export function BackupTab({ backup, t }: BackupTabProps) {
+export function BackupTab({
+  backup,
+  serverBackups,
+  instances,
+  isAdminUser,
+  t,
+}: BackupTabProps) {
+  const [innerTab, setInnerTab] = useState<BackupInnerTab>('server_backups');
+  const effectiveInnerTab: BackupInnerTab =
+    !isAdminUser && innerTab === 'panel_backups' ? 'server_backups' : innerTab;
+
   const reduced = webEffectsReduced();
   const [isTableEntering, setIsTableEntering] = useState<boolean>(!reduced);
 
@@ -92,14 +113,23 @@ export function BackupTab({ backup, t }: BackupTabProps) {
 
   // Search & Filter
   const [search, setSearch] = useState('');
+  const [sectionFilter, setSectionFilter] = useState('all');
   const [typeFilter, setTypeFilter] = useState('all');
+  const [pinnedOnly, setPinnedOnly] = useState(false);
 
   // Modals
   const [createModalOpen, setCreateModalOpen] = useState(false);
-  const [autoSettingsModalOpen, setAutoSettingsModalOpen] = useState(false);
+  const [pinTarget, setPinTarget] = useState<BackupEntry | null>(null);
 
   // Sorting state
-  type BackupSortCol = 'date' | 'type' | 'size';
+  type BackupSortCol =
+    | 'name'
+    | 'date'
+    | 'age'
+    | 'type'
+    | 'size'
+    | 'version'
+    | 'sections';
   const [sortCol, setSortCol] = useState<BackupSortCol>('date');
   const [sortAsc, setSortAsc] = useState<boolean>(false);
 
@@ -108,7 +138,9 @@ export function BackupTab({ backup, t }: BackupTabProps) {
       setSortAsc((prev) => !prev);
     } else {
       setSortCol(col);
-      setSortAsc(col === 'type');
+      setSortAsc(
+        col === 'name' || col === 'type' || col === 'sections' || col === 'age',
+      );
     }
   };
 
@@ -172,22 +204,6 @@ export function BackupTab({ backup, t }: BackupTabProps) {
   const [includeMetrics, setIncludeMetrics] = useState(false);
   const [includeLogs, setIncludeLogs] = useState(false);
 
-  // Auto-backup draft
-  const [autoEnabled, setAutoEnabled] = useState<boolean | null>(null);
-  const [autoInterval, setAutoInterval] = useState<string | null>(null);
-  const [autoMaxCount, setAutoMaxCount] = useState<string | null>(null);
-  const [autoIncludeMetrics, setAutoIncludeMetrics] = useState<boolean | null>(
-    null,
-  );
-  const [autoIncludeLogs, setAutoIncludeLogs] = useState<boolean | null>(null);
-
-  const s = backup.autoSettings;
-  const effectiveEnabled = autoEnabled ?? s?.enabled ?? false;
-  const effectiveInterval = autoInterval ?? String(s?.intervalHours ?? 24);
-  const effectiveMaxCount = autoMaxCount ?? String(s?.maxCount ?? 5);
-  const effectiveAutoMetrics = autoIncludeMetrics ?? s?.includeMetrics ?? false;
-  const effectiveAutoLogs = autoIncludeLogs ?? s?.includeLogs ?? false;
-
   const handleCreateSubmit = () => {
     setCreateModalOpen(false);
     void backup.createBackup({ includeMetrics, includeLogs });
@@ -201,16 +217,18 @@ export function BackupTab({ backup, t }: BackupTabProps) {
     }
   };
 
-  const handleDelete = (id: string, filename: string) => {
+  const handleDelete = (entry: BackupEntry) => {
+    const lead = entry.pinned
+      ? t('srv_backup_delete_pinned_warn')
+      : t('backup_delete_confirm_msg');
     openFccConfirmModal({
       title: t('backup_delete_confirm_title'),
-      message: `${t('backup_delete_confirm_msg')}\n\n${filename}`,
+      message: `${lead}\n\n${entry.filename}`,
       confirmLabel: t('backup_delete_btn'),
       cancelLabel: t('cancel'),
       variant: 'danger',
       onConfirm: () => {
-        const entry = backup.items.find((x) => x.id === id);
-        if (entry) void backup.deleteBackup(entry);
+        void backup.deleteBackup(entry);
       },
     });
   };
@@ -221,29 +239,13 @@ export function BackupTab({ backup, t }: BackupTabProps) {
     backup.openRestoreConfirm(entry);
   };
 
-  const handleSaveAutoSettings = () => {
-    void backup.saveAutoSettings({
-      enabled: effectiveEnabled,
-      intervalHours: Math.max(
-        1,
-        Math.min(8760, parseInt(effectiveInterval, 10) || 24),
-      ),
-      maxCount: Math.max(
-        1,
-        Math.min(100, parseInt(effectiveMaxCount, 10) || 5),
-      ),
-      includeMetrics: effectiveAutoMetrics,
-      includeLogs: effectiveAutoLogs,
-    });
-    setAutoEnabled(null);
-    setAutoInterval(null);
-    setAutoMaxCount(null);
-    setAutoIncludeMetrics(null);
-    setAutoIncludeLogs(null);
-    setAutoSettingsModalOpen(false);
-  };
-
-  const isLoading = tabInitialLoad(backup.loading, true);
+  const isLoading =
+    effectiveInnerTab === 'panel_backups'
+      ? tabInitialLoad(backup.loading, backup.items.length > 0)
+      : tabInitialLoad(
+          serverBackups.loading,
+          serverBackups.records.length > 0 || serverBackups.policies.length > 0,
+        );
 
   // Find newest backup across all items
   const latestBackupId = useMemo(() => {
@@ -260,41 +262,84 @@ export function BackupTab({ backup, t }: BackupTabProps) {
     return newestId;
   }, [backup.items]);
 
+  const pinnedCount = useMemo(
+    () => backup.items.filter((e) => Boolean(e.pinned)).length,
+    [backup.items],
+  );
+
+  const totalSizeBytes = useMemo(
+    () => backup.items.reduce((sum, item) => sum + (item.sizeBytes || 0), 0),
+    [backup.items],
+  );
+
+  const sectionOptions = useMemo(
+    () =>
+      Object.entries(TAG_LABELS).map(([value, label]) => ({ value, label })),
+    [],
+  );
+
   // Filter items
   const filteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return backup.items.filter((entry) => {
+      // Section filter
+      if (sectionFilter !== 'all') {
+        const secs =
+          entry.sections && entry.sections.length > 0
+            ? entry.sections
+            : ['database'];
+        if (!secs.includes(sectionFilter)) return false;
+      }
+
       // Type filter
       if (typeFilter !== 'all' && entry.type !== typeFilter) return false;
+      if (pinnedOnly && !entry.pinned) return false;
 
       // Search query
       if (q) {
         const nameMatch = (entry.filename || '').toLowerCase().includes(q);
+        const noteMatch = (entry.pinNote || '').toLowerCase().includes(q);
         const dateMatch = formatDate(entry.createdAt).toLowerCase().includes(q);
         const tagMatch = (entry.sections || []).some((sec) =>
           (TAG_LABELS[sec] || sec).toLowerCase().includes(q),
         );
-        if (!nameMatch && !dateMatch && !tagMatch) return false;
+        if (!nameMatch && !noteMatch && !dateMatch && !tagMatch) return false;
       }
 
       return true;
     });
-  }, [backup.items, search, typeFilter]);
+  }, [backup.items, search, sectionFilter, typeFilter, pinnedOnly]);
 
   // Sorted items
   const sortedItems = useMemo(() => {
     return [...filteredItems].sort((a, b) => {
       let cmp = 0;
-      if (sortCol === 'date') {
+      if (sortCol === 'name') {
+        cmp = (a.filename || '').localeCompare(b.filename || '');
+      } else if (sortCol === 'date') {
         const timeA = new Date(a.createdAt).getTime() || 0;
         const timeB = new Date(b.createdAt).getTime() || 0;
         cmp = timeA - timeB;
+      } else if (sortCol === 'age') {
+        const timeA = new Date(a.createdAt).getTime() || 0;
+        const timeB = new Date(b.createdAt).getTime() || 0;
+        cmp = timeB - timeA;
       } else if (sortCol === 'size') {
         cmp = (a.sizeBytes || 0) - (b.sizeBytes || 0);
       } else if (sortCol === 'type') {
         const typeA = a.type || 'manual';
         const typeB = b.type || 'manual';
         cmp = typeA.localeCompare(typeB);
+      } else if (sortCol === 'version') {
+        cmp = (a.fccVersion || '').localeCompare(
+          b.fccVersion || '',
+          undefined,
+          { numeric: true },
+        );
+      } else if (sortCol === 'sections') {
+        cmp = (a.sections || [])
+          .join(',')
+          .localeCompare((b.sections || []).join(','));
       }
       return sortAsc ? cmp : -cmp;
     });
@@ -312,477 +357,636 @@ export function BackupTab({ backup, t }: BackupTabProps) {
   const startIndex = sortedItems.length > 0 ? (safePage - 1) * pageSize + 1 : 0;
   const endIndex = Math.min(safePage * pageSize, sortedItems.length);
 
-  if (isLoading) {
-    return (
-      <TabLoadingPlaceholder variant="form" label={t('tab_data_loading')} />
-    );
-  }
+  const subTabsNode = (
+    <>
+      <div className="maintenance-tab__header-divider" aria-hidden="true" />
+      <div
+        className="sub-tabs maintenance-inner-tabs maintenance-tab__sub-tabs"
+        role="tablist"
+        aria-label={t('instances_tab_backup')}
+      >
+        <button
+          type="button"
+          id="backupSubTabServersBtn"
+          role="tab"
+          aria-selected={effectiveInnerTab === 'server_backups'}
+          className={
+            'sub-tabs__tab btn--with-icon' +
+            (effectiveInnerTab === 'server_backups'
+              ? ' sub-tabs__tab--active'
+              : '')
+          }
+          onClick={() => setInnerTab('server_backups')}
+        >
+          <span className="sub-tabs__tab-inner">
+            <IconServer size={16} />
+            <span>{t('srv_backup_subtab_vault')}</span>
+          </span>
+        </button>
+
+        {isAdminUser && (
+          <button
+            type="button"
+            id="backupSubTabPanelBtn"
+            role="tab"
+            aria-selected={effectiveInnerTab === 'panel_backups'}
+            className={
+              'sub-tabs__tab btn--with-icon' +
+              (effectiveInnerTab === 'panel_backups'
+                ? ' sub-tabs__tab--active'
+                : '')
+            }
+            onClick={() => setInnerTab('panel_backups')}
+          >
+            <span className="sub-tabs__tab-inner">
+              <IconDatabase size={16} />
+              <span>{t('srv_backup_subtab_panel')}</span>
+            </span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          id="backupSubTabPoliciesBtn"
+          role="tab"
+          aria-selected={effectiveInnerTab === 'policies'}
+          className={
+            'sub-tabs__tab btn--with-icon' +
+            (effectiveInnerTab === 'policies' ? ' sub-tabs__tab--active' : '')
+          }
+          onClick={() => setInnerTab('policies')}
+        >
+          <span className="sub-tabs__tab-inner">
+            <IconClock size={16} />
+            <span>{t('srv_backup_subtab_policies')}</span>
+          </span>
+        </button>
+      </div>
+    </>
+  );
 
   return (
-    <motion.div
-      className="sub-tab-panel sub-tab-panel--active"
+    <div
+      className="sub-tab-panel sub-tab-panel--active maintenance-tab"
       id="instanceTabBackup"
       role="tabpanel"
       aria-labelledby="instanceTabBackupBtn"
-      variants={reduced ? undefined : SCREEN_BODY_VARIANTS}
-      initial={reduced ? false : 'hidden'}
-      animate={reduced ? undefined : 'show'}
     >
-      {/* ── Restore confirm modal ─────────────────────────────────────── */}
-      <BackupRestoreModal
-        opened={backup.restoreConfirmOpen && !!backup.restoreTarget}
-        target={backup.restoreTarget}
-        mode={backup.restoreMode}
-        onModeChange={backup.setRestoreMode}
-        onConfirm={() => void backup.confirmRestore()}
-        onClose={backup.closeRestoreConfirm}
-        t={t}
-      />
-
-      {/* ── Create Backup Modal ───────────────────────────────────────── */}
-      <BackupCreateModal
-        opened={createModalOpen}
-        onClose={() => setCreateModalOpen(false)}
-        includeMetrics={includeMetrics}
-        onIncludeMetricsChange={setIncludeMetrics}
-        includeLogs={includeLogs}
-        onIncludeLogsChange={setIncludeLogs}
-        onSubmit={handleCreateSubmit}
-        creating={backup.creating}
-        t={t}
-      />
-
-      {/* ── Auto Settings Modal ───────────────────────────────────────── */}
-      <BackupAutoSettingsModal
-        opened={autoSettingsModalOpen}
-        onClose={() => setAutoSettingsModalOpen(false)}
-        enabled={effectiveEnabled}
-        onEnabledChange={(v) => setAutoEnabled(v)}
-        interval={effectiveInterval}
-        onIntervalChange={setAutoInterval}
-        maxCount={effectiveMaxCount}
-        onMaxCountChange={setAutoMaxCount}
-        includeMetrics={effectiveAutoMetrics}
-        onIncludeMetricsChange={(v) => setAutoIncludeMetrics(v)}
-        includeLogs={effectiveAutoLogs}
-        onIncludeLogsChange={(v) => setAutoIncludeLogs(v)}
-        lastRunAt={s?.lastRunAt}
-        nextRunAt={s?.nextRunAt}
-        onSave={handleSaveAutoSettings}
-        saving={backup.settingsBusy}
-        t={t}
-      />
-
-      {/* ── Row Context Menu ──────────────────────────────────────────── */}
-      <BackupRowMenu
-        open={menuOpen}
-        entry={menuEntry}
-        position={menuPos}
-        onClose={closeMenu}
-        onDownload={(e) => backup.downloadBackup(e)}
-        onRestore={(e) => handleRestore(e.id)}
-        onDelete={(e) => handleDelete(e.id, e.filename)}
-        t={t}
-      />
-
-      {/* ── Restore in progress overlay ───────────────────────────────── */}
-      {backup.restoring && (
-        <div className="modal-backdrop" id="backupRestoringOverlay">
-          <div
-            className="fcc-modal"
-            role="status"
-            style={{ padding: 24, textAlign: 'center' }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 16,
-              }}
-            >
-              <div className="spinner" />
-              <p style={{ margin: 0, fontWeight: 500 }}>
-                {t('backup_restoring_label')}
-              </p>
-            </div>
+      {isLoading ? (
+        <>
+          <div className="maintenance-tab__header backup-tab__header">
+            {subTabsNode}
           </div>
-        </div>
-      )}
-
-      {/* Скрытый инпут для загрузки файла */}
-      <input
-        ref={fileInputRef}
-        type="file"
-        accept=".zip"
-        style={{ display: 'none' }}
-        onChange={handleFileInputChange}
-      />
-
-      <div className="access-layout backup-tab-layout">
-        {/* ── Тулбар управления (стиль списка серверов) ────────────────── */}
-        <BackupBar
-          search={search}
-          onSearchChange={(val) => {
-            setSearch(val);
-            setCurrentPage(1);
-          }}
-          typeFilter={typeFilter}
-          onTypeFilterChange={(val) => {
-            setTypeFilter(val);
-            setCurrentPage(1);
-          }}
-          onRefresh={() => backup.reload()}
-          onOpenCreate={() => setCreateModalOpen(true)}
-          onOpenAutoSettings={() => setAutoSettingsModalOpen(true)}
-          onTriggerUpload={() => fileInputRef.current?.click()}
-          columns={backupColumns.columns}
-          columnOrder={backupColumns.order}
-          onToggleColumn={backupColumns.setColumn}
-          onMoveColumn={backupColumns.moveColumn}
-          onResetColumns={backupColumns.resetColumns}
-          autoEnabled={effectiveEnabled}
-          creating={backup.creating}
-          uploading={backup.uploading}
-          totalCount={backup.items.length}
-          filteredCount={filteredItems.length}
-          t={t}
-        />
-
-        {/* ── Таблица архивов (Drag & Drop зона) ────────────────────────── */}
-        <div
-          className={
-            'table-wrap table-wrap--motion-list backup-tab__table-wrap fcc-drop-target' +
-            (isUploadDragOver ? ' is-drag-over' : '')
-          }
-          onDragOver={(ev) => {
-            if (ev.dataTransfer.types.includes('Files')) {
-              ev.preventDefault();
-              setIsUploadDragOver(true);
-            }
-          }}
-          onDragEnter={(ev) => {
-            if (ev.dataTransfer.types.includes('Files')) {
-              ev.preventDefault();
-              setIsUploadDragOver(true);
-            }
-          }}
-          onDragLeave={(ev) => {
-            if (!ev.currentTarget.contains(ev.relatedTarget as Node)) {
-              setIsUploadDragOver(false);
-            }
-          }}
-          onDrop={(ev) => {
-            ev.preventDefault();
-            setIsUploadDragOver(false);
-            const f = ev.dataTransfer.files?.[0];
-            if (f) void backup.uploadBackup(f);
-          }}
-        >
-          {isUploadDragOver && (
-            <div className="fcc-drop-overlay">
-              <IconUpload size={32} className="fcc-drop-overlay__icon" />
-              <span
-                className="fcc-drop-overlay__text"
-                style={{ fontSize: '0.95rem', fontWeight: 600 }}
-              >
-                {t('upload_drop_zone_hint')}
-              </span>
-            </div>
+          <TabLoadingPlaceholder
+            variant="table"
+            label={t('tab_data_loading')}
+          />
+        </>
+      ) : (
+        <>
+          {effectiveInnerTab === 'server_backups' && (
+            <ServerBackupsVaultSubTab
+              api={serverBackups}
+              instances={instances}
+              headerTabs={subTabsNode}
+              t={t}
+            />
           )}
 
-          <div
-            className={`backup-tab__table-container ${isTableEntering ? 'backup-tab__table-container--entering' : ''}`}
-          >
-            {filteredItems.length === 0 ? (
-              <div className="backup-tab__empty-state">
-                <div className="backup-tab__empty-icon-wrap">
-                  <IconArchive size={36} />
-                </div>
-                <span className="backup-tab__empty-title">
-                  {backup.items.length === 0
-                    ? t('backup_list_empty')
-                    : t('instances_search_no_results')}
-                </span>
-              </div>
-            ) : (
-              <table
-                className="data backup-tab__table"
-                id="tblBackups"
-                style={{ width: '100%' }}
-              >
-                <thead>
-                  <tr>
-                    <th style={{ textAlign: 'left' }}>
-                      {t('backup_col_name')}
-                    </th>
-                    {visibleColumns.map((key) => {
-                      switch (key) {
-                        case 'date':
-                          return (
-                            <th
-                              key={key}
-                              style={{ textAlign: 'center' }}
-                              className={`backup-sort-th ${sortCol === 'date' ? 'backup-sort-th--active' : ''} ${sortCol === 'date' && sortAsc ? 'backup-sort-th--asc' : ''}`}
-                              onClick={() => handleSort('date')}
-                            >
-                              {t('backup_col_date')}
-                            </th>
-                          );
-                        case 'age':
-                          return (
-                            <th key={key} style={{ textAlign: 'center' }}>
-                              {t('backup_col_age')}
-                            </th>
-                          );
-                        case 'type':
-                          return (
-                            <th
-                              key={key}
-                              style={{ textAlign: 'center' }}
-                              className={`backup-sort-th ${sortCol === 'type' ? 'backup-sort-th--active' : ''} ${sortCol === 'type' && sortAsc ? 'backup-sort-th--asc' : ''}`}
-                              onClick={() => handleSort('type')}
-                            >
-                              {t('backup_col_type')}
-                            </th>
-                          );
-                        case 'size':
-                          return (
-                            <th
-                              key={key}
-                              style={{ textAlign: 'center' }}
-                              className={`backup-sort-th ${sortCol === 'size' ? 'backup-sort-th--active' : ''} ${sortCol === 'size' && sortAsc ? 'backup-sort-th--asc' : ''}`}
-                              onClick={() => handleSort('size')}
-                            >
-                              {t('backup_col_size')}
-                            </th>
-                          );
-                        case 'version':
-                          return (
-                            <th key={key} style={{ textAlign: 'center' }}>
-                              {t('backup_col_version')}
-                            </th>
-                          );
-                        case 'sections':
-                          return (
-                            <th key={key} style={{ textAlign: 'center' }}>
-                              {t('backup_col_sections')}
-                            </th>
-                          );
-                      }
-                    })}
-                  </tr>
-                </thead>
-                <motion.tbody
-                  id="tblBackupsBody"
-                  variants={reduced ? undefined : LIST_CONTAINER_VARIANTS}
-                  initial={reduced ? false : 'hidden'}
-                  animate={reduced ? undefined : 'show'}
-                  onAnimationComplete={() => setIsTableEntering(false)}
-                >
-                  {paginatedItems.map((entry: BackupEntry) => {
-                    const isSelected = menuOpen && menuEntry?.id === entry.id;
-                    const rowClass = [
-                      'backup-tab__row',
-                      isSelected ? 'backup-tab__row--selected' : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ');
+          {effectiveInnerTab === 'policies' && (
+            <ServerBackupPoliciesSubTab
+              api={serverBackups}
+              instances={instances}
+              isAdminUser={isAdminUser}
+              headerTabs={subTabsNode}
+              t={t}
+            />
+          )}
 
-                    return (
-                      <motion.tr
-                        key={entry.id}
-                        className={rowClass}
-                        variants={reduced ? undefined : LIST_ROW_VARIANTS}
-                        onClick={(ev) =>
-                          onRowClick(entry, ev.currentTarget, ev)
-                        }
-                      >
-                        {/* Имя архива */}
-                        <td className="backup-tab__cell">
-                          <div className="backup-tab__file-header">
-                            <span className="backup-tab__file-name">
-                              {entry.filename.replace(/\.zip$/i, '')}
-                            </span>
-                            {entry.id === latestBackupId && (
-                              <span
-                                className="backup-tab__badge-latest"
-                                title={t('backup_badge_latest')}
-                              >
-                                <IconSparkles size={11} />
-                                {t('backup_badge_latest')}
-                              </span>
-                            )}
-                          </div>
-                        </td>
+          {effectiveInnerTab === 'panel_backups' && isAdminUser && (
+            <>
+              {/* ── Restore confirm modal ─────────────────────────────────────── */}
+              <BackupRestoreModal
+                opened={backup.restoreConfirmOpen && !!backup.restoreTarget}
+                target={backup.restoreTarget}
+                mode={backup.restoreMode}
+                onModeChange={backup.setRestoreMode}
+                onConfirm={() => void backup.confirmRestore()}
+                onClose={backup.closeRestoreConfirm}
+                t={t}
+              />
 
-                        {visibleColumns.map((key) => {
-                          switch (key) {
-                            case 'date':
-                              return (
-                                <td
-                                  key={key}
-                                  className="backup-tab__cell"
-                                  style={{ textAlign: 'center' }}
-                                >
-                                  <span className="backup-tab__file-date">
-                                    {formatDate(entry.createdAt)}
-                                  </span>
-                                </td>
-                              );
-                            case 'age':
-                              return (
-                                <td
-                                  key={key}
-                                  className="backup-tab__cell"
-                                  style={{ textAlign: 'center' }}
-                                >
-                                  <span className="backup-tab__file-date">
-                                    {formatRelativeAge(entry.createdAt)}
-                                  </span>
-                                </td>
-                              );
-                            case 'type':
-                              return (
-                                <td
-                                  key={key}
-                                  className="backup-tab__cell"
-                                  style={{ textAlign: 'center' }}
-                                >
-                                  {entry.type === 'auto' ? (
-                                    <span className="backup-tab__type-badge backup-tab__type-badge--auto">
-                                      {t('backup_type_auto')}
-                                    </span>
-                                  ) : entry.type === 'uploaded' ? (
-                                    <span className="backup-tab__type-badge backup-tab__type-badge--uploaded">
-                                      {t('backup_type_uploaded')}
-                                    </span>
-                                  ) : (
-                                    <span className="backup-tab__type-badge backup-tab__type-badge--manual">
-                                      {t('backup_type_manual')}
-                                    </span>
-                                  )}
-                                </td>
-                              );
-                            case 'size':
-                              return (
-                                <td
-                                  key={key}
-                                  className="backup-tab__cell"
-                                  style={{ textAlign: 'center' }}
-                                >
-                                  <span className="backup-tab__size-badge">
-                                    {entry.sizeBytes > 0
-                                      ? formatBytes(entry.sizeBytes)
-                                      : '—'}
-                                  </span>
-                                </td>
-                              );
-                            case 'version':
-                              return (
-                                <td
-                                  key={key}
-                                  className="backup-tab__cell"
-                                  style={{ textAlign: 'center' }}
-                                >
-                                  {entry.fccVersion || '—'}
-                                </td>
-                              );
-                            case 'sections':
-                              return (
-                                <td
-                                  key={key}
-                                  className="backup-tab__cell"
-                                  style={{ textAlign: 'center' }}
-                                >
-                                  <div className="backup-tab__tags">
-                                    {entry.sections && entry.sections.length > 0
-                                      ? entry.sections
-                                          .map(
-                                            (sec: string) =>
-                                              TAG_LABELS[sec] || sec,
-                                          )
-                                          .join(', ')
-                                      : 'DB'}
-                                  </div>
-                                </td>
-                              );
-                          }
-                        })}
-                      </motion.tr>
-                    );
-                  })}
-                </motion.tbody>
-              </table>
-            )}
-          </div>
+              {/* ── Create Backup Modal ───────────────────────────────────────── */}
+              <BackupCreateModal
+                opened={createModalOpen}
+                onClose={() => setCreateModalOpen(false)}
+                includeMetrics={includeMetrics}
+                onIncludeMetricsChange={setIncludeMetrics}
+                includeLogs={includeLogs}
+                onIncludeLogsChange={setIncludeLogs}
+                onSubmit={handleCreateSubmit}
+                creating={backup.creating}
+                t={t}
+              />
 
-          {/* ── Пагинация (прижата к низу карточки) ────────────────── */}
-          {sortedItems.length > 0 && (
-            <div className="backup-tab__pagination">
-              <div className="backup-tab__pagination-left">
-                <span className="backup-tab__pagination-info">
-                  {startIndex}–{endIndex} of {sortedItems.length}
-                </span>
-                <div className="backup-tab__page-size-picker">
-                  <span className="backup-tab__page-size-label">
-                    {t('page_size_label')}
-                  </span>
-                  {[10, 15, 20, 50].map((sz) => (
-                    <button
-                      key={sz}
-                      type="button"
-                      className={`backup-tab__page-size-btn ${pageSize === sz ? 'backup-tab__page-size-btn--active' : ''}`}
-                      onClick={() => handlePageSizeChange(sz)}
+              {/* ── Pin Modal ───────────────────────────────────────────────── */}
+              <ServerBackupPinModal
+                opened={Boolean(pinTarget)}
+                record={pinTarget}
+                onClose={() => setPinTarget(null)}
+                onSave={backup.setPin}
+                t={t}
+              />
+
+              {/* ── Row Context Menu ──────────────────────────────────────────── */}
+              <BackupRowMenu
+                open={menuOpen}
+                entry={menuEntry}
+                position={menuPos}
+                onClose={closeMenu}
+                onDownload={(e) => backup.downloadBackup(e)}
+                onOpenPin={(e) => setPinTarget(e)}
+                onQuickUnpin={(e) => void backup.setPin(e, false, '')}
+                onRestore={(e) => handleRestore(e.id)}
+                onDelete={(e) => handleDelete(e)}
+                t={t}
+              />
+
+              {/* ── Restore in progress overlay ───────────────────────────────── */}
+              {backup.restoring && (
+                <div className="modal-backdrop" id="backupRestoringOverlay">
+                  <div
+                    className="fcc-modal"
+                    role="status"
+                    style={{ padding: 24, textAlign: 'center' }}
+                  >
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        gap: 16,
+                      }}
                     >
-                      {sz}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {totalPages > 1 && (
-                <div className="backup-tab__pagination-controls">
-                  <button
-                    type="button"
-                    className="backup-tab__page-btn"
-                    disabled={safePage <= 1}
-                    onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                    title={t('pagination_prev')}
-                  >
-                    <IconChevronLeft size={16} />
-                  </button>
-
-                  {Array.from({ length: totalPages }, (_, i) => i + 1).map(
-                    (p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        className={`backup-tab__page-btn ${p === safePage ? 'backup-tab__page-btn--active' : ''}`}
-                        onClick={() => setCurrentPage(p)}
-                      >
-                        {p}
-                      </button>
-                    ),
-                  )}
-
-                  <button
-                    type="button"
-                    className="backup-tab__page-btn"
-                    disabled={safePage >= totalPages}
-                    onClick={() =>
-                      setCurrentPage((p) => Math.min(totalPages, p + 1))
-                    }
-                    title={t('pagination_next')}
-                  >
-                    <IconChevronRight size={16} />
-                  </button>
+                      <div className="spinner" />
+                      <p style={{ margin: 0, fontWeight: 500 }}>
+                        {t('backup_restoring_label')}
+                      </p>
+                    </div>
+                  </div>
                 </div>
               )}
-            </div>
+
+              {/* Скрытый инпут для загрузки файла */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".zip"
+                style={{ display: 'none' }}
+                onChange={handleFileInputChange}
+              />
+
+              <div className="access-layout backup-tab-layout">
+                {/* ── Тулбар управления слева + подвкладки справа ──────────────── */}
+                <div className="maintenance-tab__header backup-tab__header">
+                  <BackupBar
+                    search={search}
+                    onSearchChange={(val) => {
+                      setSearch(val);
+                      setCurrentPage(1);
+                    }}
+                    sectionFilter={sectionFilter}
+                    onSectionFilterChange={(val) => {
+                      setSectionFilter(val);
+                      setCurrentPage(1);
+                    }}
+                    sectionOptions={sectionOptions}
+                    typeFilter={typeFilter}
+                    onTypeFilterChange={(val) => {
+                      setTypeFilter(val);
+                      setCurrentPage(1);
+                    }}
+                    pinnedOnly={pinnedOnly}
+                    pinnedCount={pinnedCount}
+                    onTogglePinnedOnly={() => {
+                      setPinnedOnly((v) => !v);
+                      setCurrentPage(1);
+                    }}
+                    onRefresh={() => backup.reload()}
+                    onOpenCreate={() => setCreateModalOpen(true)}
+                    onTriggerUpload={() => fileInputRef.current?.click()}
+                    columns={backupColumns.columns}
+                    columnOrder={backupColumns.order}
+                    onToggleColumn={backupColumns.setColumn}
+                    onMoveColumn={backupColumns.moveColumn}
+                    onResetColumns={backupColumns.resetColumns}
+                    creating={backup.creating}
+                    uploading={backup.uploading}
+                    totalSizeLabel={formatBytes(totalSizeBytes)}
+                    totalCount={backup.items.length}
+                    filteredCount={filteredItems.length}
+                    t={t}
+                  />
+                  {subTabsNode}
+                </div>
+
+                {/* ── Таблица архивов (Drag & Drop зона) ────────────────────────── */}
+                <div
+                  className={
+                    'table-wrap table-wrap--motion-list backup-tab__table-wrap fcc-drop-target' +
+                    (isUploadDragOver ? ' is-drag-over' : '')
+                  }
+                  onDragOver={(ev) => {
+                    if (ev.dataTransfer.types.includes('Files')) {
+                      ev.preventDefault();
+                      setIsUploadDragOver(true);
+                    }
+                  }}
+                  onDragEnter={(ev) => {
+                    if (ev.dataTransfer.types.includes('Files')) {
+                      ev.preventDefault();
+                      setIsUploadDragOver(true);
+                    }
+                  }}
+                  onDragLeave={(ev) => {
+                    if (!ev.currentTarget.contains(ev.relatedTarget as Node)) {
+                      setIsUploadDragOver(false);
+                    }
+                  }}
+                  onDrop={(ev) => {
+                    ev.preventDefault();
+                    setIsUploadDragOver(false);
+                    const f = ev.dataTransfer.files?.[0];
+                    if (f) void backup.uploadBackup(f);
+                  }}
+                >
+                  {isUploadDragOver && (
+                    <div className="fcc-drop-overlay">
+                      <IconUpload
+                        size={32}
+                        className="fcc-drop-overlay__icon"
+                      />
+                      <span
+                        className="fcc-drop-overlay__text"
+                        style={{ fontSize: '0.95rem', fontWeight: 600 }}
+                      >
+                        {t('upload_drop_zone_hint')}
+                      </span>
+                    </div>
+                  )}
+
+                  <div
+                    className={`backup-tab__table-container ${isTableEntering ? 'backup-tab__table-container--entering' : ''}`}
+                  >
+                    {filteredItems.length === 0 ? (
+                      <div className="backup-tab__empty-state">
+                        <div className="backup-tab__empty-icon-wrap">
+                          <IconArchive size={36} />
+                        </div>
+                        <span className="backup-tab__empty-title">
+                          {backup.items.length === 0
+                            ? t('backup_list_empty')
+                            : t('instances_search_no_results')}
+                        </span>
+                      </div>
+                    ) : (
+                      <table
+                        className="data backup-tab__table"
+                        id="tblBackups"
+                        style={{ width: '100%' }}
+                      >
+                        <thead>
+                          <tr>
+                            <th
+                              style={{ textAlign: 'left' }}
+                              className={`backup-sort-th ${sortCol === 'name' ? 'backup-sort-th--active' : ''} ${sortCol === 'name' && sortAsc ? 'backup-sort-th--asc' : ''}`}
+                              onClick={() => handleSort('name')}
+                            >
+                              {t('backup_col_name')}
+                            </th>
+                            {visibleColumns.map((key) => {
+                              switch (key) {
+                                case 'date':
+                                  return (
+                                    <th
+                                      key={key}
+                                      style={{ textAlign: 'center' }}
+                                      className={`backup-sort-th ${sortCol === 'date' ? 'backup-sort-th--active' : ''} ${sortCol === 'date' && sortAsc ? 'backup-sort-th--asc' : ''}`}
+                                      onClick={() => handleSort('date')}
+                                    >
+                                      {t('backup_col_date')}
+                                    </th>
+                                  );
+                                case 'age':
+                                  return (
+                                    <th
+                                      key={key}
+                                      style={{ textAlign: 'center' }}
+                                      className={`backup-sort-th ${sortCol === 'age' ? 'backup-sort-th--active' : ''} ${sortCol === 'age' && sortAsc ? 'backup-sort-th--asc' : ''}`}
+                                      onClick={() => handleSort('age')}
+                                    >
+                                      {t('backup_col_age')}
+                                    </th>
+                                  );
+                                case 'type':
+                                  return (
+                                    <th
+                                      key={key}
+                                      style={{ textAlign: 'center' }}
+                                      className={`backup-sort-th ${sortCol === 'type' ? 'backup-sort-th--active' : ''} ${sortCol === 'type' && sortAsc ? 'backup-sort-th--asc' : ''}`}
+                                      onClick={() => handleSort('type')}
+                                    >
+                                      {t('backup_col_type')}
+                                    </th>
+                                  );
+                                case 'size':
+                                  return (
+                                    <th
+                                      key={key}
+                                      style={{ textAlign: 'center' }}
+                                      className={`backup-sort-th ${sortCol === 'size' ? 'backup-sort-th--active' : ''} ${sortCol === 'size' && sortAsc ? 'backup-sort-th--asc' : ''}`}
+                                      onClick={() => handleSort('size')}
+                                    >
+                                      {t('backup_col_size')}
+                                    </th>
+                                  );
+                                case 'version':
+                                  return (
+                                    <th
+                                      key={key}
+                                      style={{ textAlign: 'center' }}
+                                      className={`backup-sort-th ${sortCol === 'version' ? 'backup-sort-th--active' : ''} ${sortCol === 'version' && sortAsc ? 'backup-sort-th--asc' : ''}`}
+                                      onClick={() => handleSort('version')}
+                                    >
+                                      {t('backup_col_version')}
+                                    </th>
+                                  );
+                                case 'sections':
+                                  return (
+                                    <th
+                                      key={key}
+                                      style={{ textAlign: 'center' }}
+                                      className={`backup-sort-th ${sortCol === 'sections' ? 'backup-sort-th--active' : ''} ${sortCol === 'sections' && sortAsc ? 'backup-sort-th--asc' : ''}`}
+                                      onClick={() => handleSort('sections')}
+                                    >
+                                      {t('backup_col_sections')}
+                                    </th>
+                                  );
+                              }
+                            })}
+                          </tr>
+                        </thead>
+                        <motion.tbody
+                          id="tblBackupsBody"
+                          variants={
+                            reduced ? undefined : LIST_CONTAINER_VARIANTS
+                          }
+                          initial={reduced ? false : 'hidden'}
+                          animate={reduced ? undefined : 'show'}
+                          onAnimationComplete={() => setIsTableEntering(false)}
+                        >
+                          {paginatedItems.map((entry: BackupEntry) => {
+                            const isSelected =
+                              menuOpen && menuEntry?.id === entry.id;
+                            const rowClass = [
+                              'backup-tab__row',
+                              isSelected ? 'backup-tab__row--selected' : '',
+                            ]
+                              .filter(Boolean)
+                              .join(' ');
+
+                            return (
+                              <motion.tr
+                                key={entry.id}
+                                className={rowClass}
+                                variants={
+                                  reduced ? undefined : LIST_ROW_VARIANTS
+                                }
+                                onClick={(ev) =>
+                                  onRowClick(entry, ev.currentTarget, ev)
+                                }
+                              >
+                                {/* Имя архива */}
+                                <td className="backup-tab__cell">
+                                  <div className="backup-tab__file-header">
+                                    <button
+                                      type="button"
+                                      className={`srv-bkp-pin-btn ${entry.pinned ? 'srv-bkp-pin-btn--pinned' : ''}`}
+                                      title={
+                                        entry.pinned
+                                          ? entry.pinNote ||
+                                            t('srv_backup_pinned_tooltip')
+                                          : t('srv_backup_menu_pin')
+                                      }
+                                      onClick={(ev) => {
+                                        ev.stopPropagation();
+                                        if (entry.pinned) {
+                                          void backup.setPin(entry, false, '');
+                                        } else {
+                                          setPinTarget(entry);
+                                        }
+                                      }}
+                                    >
+                                      <IconPin size={16} />
+                                    </button>
+                                    <span className="backup-tab__file-name">
+                                      {entry.filename.replace(/\.zip$/i, '')}
+                                    </span>
+                                    {entry.pinNote && (
+                                      <span
+                                        className="backup-tab__badge-latest"
+                                        title={entry.pinNote}
+                                      >
+                                        {entry.pinNote}
+                                      </span>
+                                    )}
+                                    {entry.id === latestBackupId && (
+                                      <span
+                                        className="backup-tab__badge-latest"
+                                        title={t('backup_badge_latest')}
+                                      >
+                                        <IconSparkles size={11} />
+                                        {t('backup_badge_latest')}
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+
+                                {visibleColumns.map((key) => {
+                                  switch (key) {
+                                    case 'date':
+                                      return (
+                                        <td
+                                          key={key}
+                                          className="backup-tab__cell"
+                                          style={{ textAlign: 'center' }}
+                                        >
+                                          <span className="backup-tab__file-date">
+                                            {formatDate(entry.createdAt)}
+                                          </span>
+                                        </td>
+                                      );
+                                    case 'age':
+                                      return (
+                                        <td
+                                          key={key}
+                                          className="backup-tab__cell"
+                                          style={{ textAlign: 'center' }}
+                                        >
+                                          <span className="backup-tab__file-date">
+                                            {formatRelativeAge(entry.createdAt)}
+                                          </span>
+                                        </td>
+                                      );
+                                    case 'type':
+                                      return (
+                                        <td
+                                          key={key}
+                                          className="backup-tab__cell"
+                                          style={{ textAlign: 'center' }}
+                                        >
+                                          {entry.type === 'auto' ? (
+                                            <span className="backup-tab__type-badge backup-tab__type-badge--auto">
+                                              {t('backup_type_auto')}
+                                            </span>
+                                          ) : entry.type === 'uploaded' ? (
+                                            <span className="backup-tab__type-badge backup-tab__type-badge--uploaded">
+                                              {t('backup_type_uploaded')}
+                                            </span>
+                                          ) : (
+                                            <span className="backup-tab__type-badge backup-tab__type-badge--manual">
+                                              {t('backup_type_manual')}
+                                            </span>
+                                          )}
+                                        </td>
+                                      );
+                                    case 'size':
+                                      return (
+                                        <td
+                                          key={key}
+                                          className="backup-tab__cell"
+                                          style={{ textAlign: 'center' }}
+                                        >
+                                          <span className="backup-tab__size-badge">
+                                            {entry.sizeBytes > 0
+                                              ? formatBytes(entry.sizeBytes)
+                                              : '—'}
+                                          </span>
+                                        </td>
+                                      );
+                                    case 'version':
+                                      return (
+                                        <td
+                                          key={key}
+                                          className="backup-tab__cell"
+                                          style={{ textAlign: 'center' }}
+                                        >
+                                          {entry.fccVersion || '—'}
+                                        </td>
+                                      );
+                                    case 'sections':
+                                      return (
+                                        <td
+                                          key={key}
+                                          className="backup-tab__cell"
+                                          style={{ textAlign: 'center' }}
+                                        >
+                                          <div className="backup-tab__tags">
+                                            {entry.sections &&
+                                            entry.sections.length > 0
+                                              ? entry.sections
+                                                  .map(
+                                                    (sec: string) =>
+                                                      TAG_LABELS[sec] || sec,
+                                                  )
+                                                  .join(', ')
+                                              : 'DB'}
+                                          </div>
+                                        </td>
+                                      );
+                                  }
+                                })}
+                              </motion.tr>
+                            );
+                          })}
+                        </motion.tbody>
+                      </table>
+                    )}
+                  </div>
+
+                  {/* ── Пагинация (прижата к низу карточки) ────────────────── */}
+                  {sortedItems.length > 0 && (
+                    <div className="backup-tab__pagination">
+                      <div className="backup-tab__pagination-left">
+                        <span className="backup-tab__pagination-info">
+                          {startIndex}–{endIndex} of {sortedItems.length}
+                        </span>
+                        <div className="backup-tab__page-size-picker">
+                          <span className="backup-tab__page-size-label">
+                            {t('page_size_label')}
+                          </span>
+                          {[10, 15, 20, 50].map((sz) => (
+                            <button
+                              key={sz}
+                              type="button"
+                              className={`backup-tab__page-size-btn ${pageSize === sz ? 'backup-tab__page-size-btn--active' : ''}`}
+                              onClick={() => handlePageSizeChange(sz)}
+                            >
+                              {sz}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {totalPages > 1 && (
+                        <div className="backup-tab__pagination-controls">
+                          <button
+                            type="button"
+                            className="backup-tab__page-btn"
+                            disabled={safePage <= 1}
+                            onClick={() =>
+                              setCurrentPage((p) => Math.max(1, p - 1))
+                            }
+                            title={t('pagination_prev')}
+                          >
+                            <IconChevronLeft size={16} />
+                          </button>
+
+                          {Array.from(
+                            { length: totalPages },
+                            (_, i) => i + 1,
+                          ).map((p) => (
+                            <button
+                              key={p}
+                              type="button"
+                              className={`backup-tab__page-btn ${p === safePage ? 'backup-tab__page-btn--active' : ''}`}
+                              onClick={() => setCurrentPage(p)}
+                            >
+                              {p}
+                            </button>
+                          ))}
+
+                          <button
+                            type="button"
+                            className="backup-tab__page-btn"
+                            disabled={safePage >= totalPages}
+                            onClick={() =>
+                              setCurrentPage((p) => Math.min(totalPages, p + 1))
+                            }
+                            title={t('pagination_next')}
+                          >
+                            <IconChevronRight size={16} />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </>
           )}
-        </div>
-      </div>
-    </motion.div>
+        </>
+      )}
+    </div>
   );
 }

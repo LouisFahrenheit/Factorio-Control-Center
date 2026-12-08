@@ -14,6 +14,8 @@ export type NotifEvent =
   | 'factorio_update_available'
   | 'low_ups'
   | 'moderation'
+  | 'server_backup_failed'
+  | 'server_backup_success'
   | 'test';
 
 export const ALL_NOTIF_EVENTS: NotifEvent[] = [
@@ -28,6 +30,8 @@ export const ALL_NOTIF_EVENTS: NotifEvent[] = [
   'factorio_update_available',
   'low_ups',
   'moderation',
+  'server_backup_failed',
+  'server_backup_success',
   'test',
 ];
 
@@ -69,6 +73,8 @@ export interface GlobalNotifConfig {
   notif_low_ups: boolean;
   notif_low_ups_threshold: number;
   notif_moderation: boolean;
+  notif_server_backup_failed: boolean;
+  notif_server_backup_success: boolean;
   /** JSON-array of NotifEvent sent silently without sound/vibration */
   notif_silent_events: string;
 }
@@ -94,6 +100,8 @@ export interface InstanceNotifOverride {
   notif_low_ups?: boolean | null;
   notif_low_ups_threshold?: number | null;
   notif_moderation?: boolean | null;
+  notif_server_backup_failed?: boolean | null;
+  notif_server_backup_success?: boolean | null;
 }
 
 /** Resolved config for a specific instance (global merged with override). */
@@ -119,6 +127,8 @@ export interface ResolvedNotifConfig {
   notif_low_ups: boolean;
   notif_low_ups_threshold: number;
   notif_moderation: boolean;
+  notif_server_backup_failed: boolean;
+  notif_server_backup_success: boolean;
 }
 
 export function parseSilentEvents(raw: string): NotifEvent[] {
@@ -201,6 +211,8 @@ export function mergeNotifConfig(
       | 'notif_factorio_update_available'
       | 'notif_low_ups'
       | 'notif_moderation'
+      | 'notif_server_backup_failed'
+      | 'notif_server_backup_success'
     >,
   ): boolean => {
     const v = (o as Record<string, unknown>)[key];
@@ -251,5 +263,7 @@ export function mergeNotifConfig(
     notif_low_ups: resolveBool('notif_low_ups'),
     notif_low_ups_threshold: resolveNum('notif_low_ups_threshold', 55),
     notif_moderation: resolveBool('notif_moderation'),
+    notif_server_backup_failed: resolveBool('notif_server_backup_failed'),
+    notif_server_backup_success: resolveBool('notif_server_backup_success'),
   };
 }

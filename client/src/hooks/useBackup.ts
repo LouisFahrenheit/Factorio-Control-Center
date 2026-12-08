@@ -14,6 +14,8 @@ export interface BackupEntry {
   sections: string[];
   fccVersion: string;
   type?: 'manual' | 'auto' | 'uploaded';
+  pinned?: boolean;
+  pinNote?: string;
 }
 
 export interface BackupCreateOptions {
@@ -130,6 +132,31 @@ export function useBackup(
         reload();
       } catch (e) {
         notifyApiError(t('backup_delete_err'), e, t);
+      }
+    },
+    [reload, t],
+  );
+
+  const setPin = useCallback(
+    async (
+      entry: BackupEntry,
+      pinned: boolean,
+      pinNote?: string,
+    ): Promise<boolean> => {
+      try {
+        await api(`/api/backup/${encodeURIComponent(entry.id)}/pin`, {
+          method: 'PATCH',
+          body: JSON.stringify({ pinned, pinNote }),
+        });
+        notifyOk(
+          pinned ? t('srv_backup_pinned_ok') : t('srv_backup_unpinned_ok'),
+          entry.filename,
+        );
+        reload();
+        return true;
+      } catch (e) {
+        notifyApiError(t('srv_backup_pin_err'), e, t);
+        return false;
       }
     },
     [reload, t],
@@ -260,6 +287,7 @@ export function useBackup(
     uploadBackup,
     downloadBackup,
     deleteBackup,
+    setPin,
     openRestoreConfirm,
     closeRestoreConfirm,
     confirmRestore,

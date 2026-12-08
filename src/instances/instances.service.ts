@@ -25,6 +25,7 @@ import { SystemPreference } from '../config/system-preference.entity';
 export interface InstanceRemoveOptions {
   deleteFromDisk?: boolean;
   deleteData?: boolean;
+  deleteBackups?: boolean;
 }
 
 export type InstanceOpResult = OpResult & {
@@ -44,6 +45,16 @@ export class InstancesService implements OnModuleInit {
   // to avoid refactoring 30+ files to async. Writes will be async.
   private cache: GameInstance[] = [];
   private selectedId = '';
+  private readonly removeHooks: ((
+    instanceId: string,
+    deleteBackups: boolean,
+  ) => Promise<void>)[] = [];
+
+  registerRemoveHook(
+    fn: (instanceId: string, deleteBackups: boolean) => Promise<void>,
+  ): void {
+    this.removeHooks.push(fn);
+  }
 
   constructor(
     @InjectRepository(GameInstance)
@@ -280,6 +291,7 @@ export class InstancesService implements OnModuleInit {
       typeof opts === 'boolean' ? { deleteFromDisk: opts } : opts || {};
     const deleteFromDisk = !!options.deleteFromDisk;
     const deleteData = !!options.deleteData;
+    const deleteBackups = !!options.deleteBackups;
 
     const st = this.load();
     const item = st.items.find((i) => i.id === id);
@@ -317,6 +329,13 @@ export class InstancesService implements OnModuleInit {
         rmSync(item.serverPath, { recursive: true, force: true });
       } catch {
         return { ok: false, error: 'delete_failed', name: item.name };
+      }
+    }
+    for (const hook of this.removeHooks) {
+      try {
+        await hook(id, deleteBackups);
+      } catch {
+        /* ignore backup cleanup hook failure */
       }
     }
     return { ok: true, name: item.name };

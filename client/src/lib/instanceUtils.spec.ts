@@ -82,10 +82,11 @@ describe('instanceUtils lib', () => {
   describe('runningInstanceBlocked', () => {
     const inst = { id: '1' } as InstanceItem;
 
-    it('returns true for running, starting, and stopping states', () => {
+    it('returns true for running, starting, stopping, and restoring states', () => {
       expect(runningInstanceBlocked(inst, () => 'running')).toBe(true);
       expect(runningInstanceBlocked(inst, () => 'starting')).toBe(true);
       expect(runningInstanceBlocked(inst, () => 'stopping')).toBe(true);
+      expect(runningInstanceBlocked(inst, () => 'restoring')).toBe(true);
     });
 
     it('returns false for stopped or error states', () => {
@@ -98,7 +99,9 @@ describe('instanceUtils lib', () => {
   describe('instanceMaintenanceManualMode', () => {
     it('returns true when status is maintenance_manual or manual pending without lock', () => {
       const inst1 = { id: '1' } as InstanceItem;
-      expect(instanceMaintenanceManualMode(inst1, () => 'maintenance_manual')).toBe(true);
+      expect(
+        instanceMaintenanceManualMode(inst1, () => 'maintenance_manual'),
+      ).toBe(true);
 
       const inst2 = {
         id: '2',
@@ -171,7 +174,9 @@ describe('instanceUtils lib', () => {
     });
 
     it('includes hostRam, hostCpu, and hostDisk when provided', () => {
-      const rows = [{ id: '1', status: 'running', onlineCount: 1 } as InstanceItem];
+      const rows = [
+        { id: '1', status: 'running', onlineCount: 1 } as InstanceItem,
+      ];
       const hostMemory = {
         total: 16 * 1024 * 1024 * 1024,
         free: 8 * 1024 * 1024 * 1024,

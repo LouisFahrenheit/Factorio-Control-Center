@@ -388,6 +388,8 @@ export class FccConfigService implements OnModuleInit {
           ? Number(n.notif_low_ups_threshold)
           : 55,
       notif_moderation: dbBool('notif_moderation', true),
+      notif_server_backup_failed: dbBool('notif_server_backup_failed', true),
+      notif_server_backup_success: dbBool('notif_server_backup_success', false),
       notif_silent_events: String(
         n.notif_silent_events ?? '["player_join","player_leave"]',
       ),

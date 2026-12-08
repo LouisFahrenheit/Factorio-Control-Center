@@ -3,6 +3,7 @@ import {
   Post,
   Get,
   Delete,
+  Patch,
   Put,
   Body,
   Param,
@@ -50,14 +51,16 @@ export class BackupController {
 
   @Get('list')
   @ApiOperation({ summary: 'List all backups' })
-  async list() {
+  async list(@Req() req: Request) {
+    this.requireAdmin(req);
     const items = await this.backups.listBackups();
     return { ok: true, items };
   }
 
   @Get('status')
   @ApiOperation({ summary: 'Get current backup creation status' })
-  status() {
+  status(@Req() req: Request) {
+    this.requireAdmin(req);
     return { ok: true, creating: this.backups.isCreating };
   }
 
@@ -90,9 +93,23 @@ export class BackupController {
   @Get(':id/download')
   @ApiOperation({ summary: 'Download a backup ZIP file' })
   @ApiParam({ name: 'id', description: 'Backup filename' })
-  download(@Param('id') id: string, @Res() res: Response) {
+  download(@Req() req: Request, @Param('id') id: string, @Res() res: Response) {
+    this.requireAdmin(req);
     const p = this.backups.getBackupPath(id);
     return res.download(p, id);
+  }
+
+  @Patch(':id/pin')
+  @ApiOperation({ summary: 'Pin or unpin a panel backup' })
+  @ApiParam({ name: 'id', description: 'Backup filename' })
+  setPin(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() body: { pinned?: boolean; pinNote?: string },
+  ) {
+    this.requireAdmin(req);
+    const res = this.backups.setPin(id, Boolean(body?.pinned), body?.pinNote);
+    return { ok: true, id, ...res };
   }
 
   @Delete(':id')
@@ -121,7 +138,8 @@ export class BackupController {
 
   @Get('settings')
   @ApiOperation({ summary: 'Get auto-backup settings' })
-  getSettings() {
+  getSettings(@Req() req: Request) {
+    this.requireAdmin(req);
     return { ok: true, settings: this.scheduler.getSettings() };
   }
 
