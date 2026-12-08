@@ -86,7 +86,7 @@ export function CommandItemsEditorModal({
     modals.openConfirmModal({
       title: t('items_editor_confirm_delete'),
       children: t('items_editor_confirm_delete_msg', selectedItem),
-      labels: { confirm: t('items_editor_delete'), cancel: t('cancel') },
+      labels: { confirm: t('items_editor_delete'), cancel: t('common_cancel') },
       confirmProps: { className: 'btn btn--danger' },
       onConfirm: () => {
         const next = { ...items };
@@ -263,7 +263,7 @@ export function CommandItemsEditorModal({
             onClick={() => editor.setItemsEditorOpen(false)}
           >
             <IconX size={16} />
-            {t('close')}
+            {t('common_close')}
           </button>
         </div>
       </div>

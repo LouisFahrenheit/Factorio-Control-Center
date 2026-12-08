@@ -456,7 +456,10 @@ export function useInstances(
       modals.openConfirmModal({
         title: t('instances_start_all_confirm_title'),
         children: t('instances_start_all_confirm_msg', startable.length),
-        labels: { confirm: t('instances_start_all_btn'), cancel: t('cancel') },
+        labels: {
+          confirm: t('instances_start_all_btn'),
+          cancel: t('common_cancel'),
+        },
         confirmProps: { className: 'btn btn--primary' },
         onConfirm: () => {
           void startAllRunning().then(resolve).catch(reject);
@@ -525,7 +528,10 @@ export function useInstances(
       modals.openConfirmModal({
         title: t('instances_stop_all_confirm_title'),
         children: t('instances_stop_all_confirm_msg', running.length),
-        labels: { confirm: t('instances_stop_all_btn'), cancel: t('cancel') },
+        labels: {
+          confirm: t('instances_stop_all_btn'),
+          cancel: t('common_cancel'),
+        },
         confirmProps: { className: 'btn btn--danger' },
         onConfirm: () => {
           void stopAllRunning().then(resolve).catch(reject);
@@ -595,7 +601,10 @@ export function useInstances(
       modals.openConfirmModal({
         title: t('instances_kill_all_confirm_title'),
         children: t('instances_kill_all_confirm_msg', running.length),
-        labels: { confirm: t('instances_kill_all_btn'), cancel: t('cancel') },
+        labels: {
+          confirm: t('instances_kill_all_btn'),
+          cancel: t('common_cancel'),
+        },
         confirmProps: { className: 'btn btn--danger' },
         onConfirm: () => {
           void killAllRunning().then(resolve).catch(reject);

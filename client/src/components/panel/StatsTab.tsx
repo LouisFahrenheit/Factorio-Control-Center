@@ -222,8 +222,8 @@ export function StatsTab({
                     <table className="data data--players-stats">
                       <thead>
                         <tr>
-                          <th>{t('player')}</th>
-                          <th>{t('sessions')}</th>
+                          <th>{t('common_player')}</th>
+                          <th>{t('common_sessions')}</th>
                           <th>{t('total_time')}</th>
                           <th>{t('time_online')}</th>
                           <th>{t('last_leave_column')}</th>
@@ -526,7 +526,7 @@ export function StatsTab({
                         <table className="data data--active-bans data--players-access">
                           <thead>
                             <tr>
-                              <th>{t('player')}</th>
+                              <th>{t('common_player')}</th>
                               <th>{t('ban_reason_column')}</th>
                               <th>{t('ip_label')}</th>
                             </tr>

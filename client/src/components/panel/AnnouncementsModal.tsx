@@ -24,7 +24,10 @@ function AnnounceListItem({
 }) {
   return (
     <li
-      className={'announce-dialog__list-item' + (selected ? ' announce-dialog__list-item--selected' : '')}
+      className={
+        'announce-dialog__list-item' +
+        (selected ? ' announce-dialog__list-item--selected' : '')
+      }
       onClick={onSelect}
       onKeyDown={(ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
@@ -40,12 +43,18 @@ function AnnounceListItem({
       {item.autoRepeat || item.forAllServers ? (
         <span className="announce-dialog__list-item-badges">
           {item.autoRepeat ? (
-            <span className="announce-dialog__list-badge announce-dialog__list-badge--repeat" title={t('announce_badge_auto_repeat_title')}>
+            <span
+              className="announce-dialog__list-badge announce-dialog__list-badge--repeat"
+              title={t('announce_badge_auto_repeat_title')}
+            >
               <AppIcon name="autostart" size={12} />
             </span>
           ) : null}
           {item.forAllServers ? (
-            <span className="announce-dialog__list-badge announce-dialog__list-badge--global" title={t('announce_for_all_servers')}>
+            <span
+              className="announce-dialog__list-badge announce-dialog__list-badge--global"
+              title={t('announce_for_all_servers')}
+            >
               <AppIcon name="users" size={12} />
             </span>
           ) : null}
@@ -55,18 +64,39 @@ function AnnounceListItem({
   );
 }
 
-export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps) {
+export function AnnouncementsModal({
+  announcements,
+  t,
+}: AnnouncementsModalProps) {
   const item = announcements.selectedItem;
   const editorDisabled = !item;
   const itemCount = announcements.state.items.length;
 
   return (
-    <ModalBackdrop open={announcements.open} id="announceBackdrop" onClose={announcements.closeDialog}>
-      <div className="fu-modal announce-dialog" role="dialog" aria-modal="true" aria-labelledby="announceDlgHeading">
-        <div className="fu-modal__header announce-dialog__header" id="announceDlgHeading">
-          <AppIcon name="supervisor" size={20} className="announce-dialog__header-icon" />
+    <ModalBackdrop
+      open={announcements.open}
+      id="announceBackdrop"
+      onClose={announcements.closeDialog}
+    >
+      <div
+        className="fu-modal announce-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="announceDlgHeading"
+      >
+        <div
+          className="fu-modal__header announce-dialog__header"
+          id="announceDlgHeading"
+        >
+          <AppIcon
+            name="supervisor"
+            size={20}
+            className="announce-dialog__header-icon"
+          />
           <div className="announce-dialog__header-text">
-            <span className="announce-dialog__header-title">{t('announce_dialog_title')}</span>
+            <span className="announce-dialog__header-title">
+              {t('announce_dialog_title')}
+            </span>
             {itemCount > 0 ? (
               <span className="announce-dialog__header-badge">{itemCount}</span>
             ) : null}
@@ -76,10 +106,17 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
           <div className="announce-dialog__layout">
             <aside className="announce-dialog__list-card">
               <div className="announce-dialog__card-header">
-                <span className="announce-dialog__card-title">{t('announce_list_title')}</span>
+                <span className="announce-dialog__card-title">
+                  {t('announce_list_title')}
+                </span>
               </div>
               <div className="announce-dialog__list-toolbar">
-                <button type="button" className="btn btn--with-icon" id="btnAnnounceAdd" onClick={announcements.addItem}>
+                <button
+                  type="button"
+                  className="btn btn--with-icon"
+                  id="btnAnnounceAdd"
+                  onClick={announcements.addItem}
+                >
                   <AppIcon name="add" size={16} />
                   {t('announce_add')}
                 </button>
@@ -108,18 +145,26 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
                 </ul>
               ) : (
                 <div className="announce-dialog__list-empty">
-                  <AppIcon name="supervisor" size={28} className="announce-dialog__list-empty-icon" />
+                  <AppIcon
+                    name="supervisor"
+                    size={28}
+                    className="announce-dialog__list-empty-icon"
+                  />
                   <span>{t('announce_list_empty')}</span>
                 </div>
               )}
             </aside>
             <div className="announce-dialog__editor-card">
               <div className="announce-dialog__card-header">
-                <span className="announce-dialog__card-title">{t('announce_editor_title')}</span>
+                <span className="announce-dialog__card-title">
+                  {t('announce_editor_title')}
+                </span>
               </div>
               <div className="announce-dialog__editor">
                 <label className="announce-dialog__field">
-                  <span className="announce-dialog__field-label">{t('announce_title_label')}</span>
+                  <span className="announce-dialog__field-label">
+                    {t('announce_title_label')}
+                  </span>
                   <input
                     type="text"
                     id="announceEditTitle"
@@ -129,11 +174,15 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
                     spellCheck
                     disabled={editorDisabled}
                     value={item?.title || ''}
-                    onChange={(e) => announcements.updateSelected({ title: e.target.value })}
+                    onChange={(e) =>
+                      announcements.updateSelected({ title: e.target.value })
+                    }
                   />
                 </label>
                 <label className="announce-dialog__field announce-dialog__field--grow">
-                  <span className="announce-dialog__field-label">{t('announce_body_label')}</span>
+                  <span className="announce-dialog__field-label">
+                    {t('announce_body_label')}
+                  </span>
                   <textarea
                     id="announceEditBody"
                     className="input announce-dialog__textarea"
@@ -142,7 +191,9 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
                     spellCheck
                     disabled={editorDisabled}
                     value={item?.body || ''}
-                    onChange={(e) => announcements.updateSelected({ body: e.target.value })}
+                    onChange={(e) =>
+                      announcements.updateSelected({ body: e.target.value })
+                    }
                   />
                 </label>
                 <FccSwitch
@@ -151,7 +202,9 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
                   labelClassName="announce-dialog__switch-label"
                   disabled={editorDisabled}
                   checked={!!item?.forAllServers}
-                  onChange={(checked) => announcements.updateSelected({ forAllServers: checked })}
+                  onChange={(checked) =>
+                    announcements.updateSelected({ forAllServers: checked })
+                  }
                   label={t('announce_for_all_servers')}
                 />
               </div>
@@ -159,7 +212,9 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
           </div>
           <section className="announce-dialog__schedule-card">
             <div className="announce-dialog__card-header">
-              <span className="announce-dialog__card-title">{t('announce_schedule_title')}</span>
+              <span className="announce-dialog__card-title">
+                {t('announce_schedule_title')}
+              </span>
             </div>
             <div className="announce-dialog__schedule">
               <div className="announce-dialog__schedule-row">
@@ -170,7 +225,10 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
                   disabled={editorDisabled}
                   checked={!!item?.autoRepeat}
                   onChange={(checked) =>
-                    announcements.updateSelected({ autoRepeat: checked, lastAutoSentAt: Date.now() })
+                    announcements.updateSelected({
+                      autoRepeat: checked,
+                      lastAutoSentAt: Date.now(),
+                    })
                   }
                   label={t('announce_auto_repeat')}
                 />
@@ -193,7 +251,9 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
                       });
                     }}
                   />
-                  <span className="announce-dialog__interval-suffix">{t('announce_hours_suffix')}</span>
+                  <span className="announce-dialog__interval-suffix">
+                    {t('announce_hours_suffix')}
+                  </span>
                 </div>
               </div>
               <FccSwitch
@@ -202,16 +262,23 @@ export function AnnouncementsModal({ announcements, t }: AnnouncementsModalProps
                 labelClassName="announce-dialog__switch-label"
                 disabled={editorDisabled}
                 checked={item?.skipWhenNoPlayers !== false}
-                onChange={(checked) => announcements.updateSelected({ skipWhenNoPlayers: checked })}
+                onChange={(checked) =>
+                  announcements.updateSelected({ skipWhenNoPlayers: checked })
+                }
                 label={t('announce_skip_when_no_players')}
               />
             </div>
           </section>
         </div>
         <div className="fu-modal__footer announce-dialog__footer">
-          <button type="button" className="btn btn--with-icon" id="announceDlgClose" onClick={announcements.closeDialog}>
+          <button
+            type="button"
+            className="btn btn--with-icon"
+            id="announceDlgClose"
+            onClick={announcements.closeDialog}
+          >
             <AppIcon name="close" size={16} />
-            {t('close')}
+            {t('common_close')}
           </button>
           <button
             type="button"

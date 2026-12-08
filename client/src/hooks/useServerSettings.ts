@@ -278,7 +278,7 @@ export function useServerSettings(
         title: t('server_settings_upload_btn'),
         message: `${t('server_settings_upload_confirm')}\n\n${t('reset_confirm_warn_1')}`,
         confirmLabel: t('server_settings_upload_btn'),
-        cancelLabel: t('cancel'),
+        cancelLabel: t('common_cancel'),
         variant: 'danger',
         confirmIconName: 'upload',
         onConfirm: async () => {

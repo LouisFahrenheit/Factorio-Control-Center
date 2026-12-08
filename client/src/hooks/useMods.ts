@@ -1200,7 +1200,7 @@ export function useMods(
             t('mod_list_disable_incompatible_save_warning'),
           ].join('\n\n'),
           confirmLabel: t('mod_list_disable_incompatible_btn'),
-          cancelLabel: t('cancel'),
+          cancelLabel: t('common_cancel'),
           variant: 'danger',
           confirmIconName: 'mode_off_on',
           onConfirm: () => done(true),
@@ -1384,7 +1384,7 @@ export function useMods(
           row.display_name || row.name || name,
         ),
         confirmLabel: t('mod_list_remove_mod_btn'),
-        cancelLabel: t('cancel'),
+        cancelLabel: t('common_cancel'),
         variant: 'danger',
         onConfirm: async () => {
           await api('/api/mods/remove', {

@@ -50,7 +50,9 @@ function CommandParams({
     <div id="cmdParams" className="commands-params commands-tab__params">
       {!!cmd.has_player && (
         <div className="commands-tab__field">
-          <label className="commands-tab__field-label">{t('player')}</label>
+          <label className="commands-tab__field-label">
+            {t('common_player')}
+          </label>
           <select
             className="input"
             value={params.player || ''}

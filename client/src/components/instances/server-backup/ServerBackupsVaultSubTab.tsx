@@ -512,7 +512,7 @@ export function ServerBackupsVaultSubTab({
       title: t('backup_delete_confirm_title'),
       message: msg,
       confirmLabel: t('backup_delete_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: () => {
         void api.deleteBackup(rec);

@@ -557,9 +557,9 @@ export function HistoryTab({ players, t }: HistoryTabProps) {
                     <table className="data data--history">
                       <thead>
                         <tr>
-                          <th>{t('player')}</th>
+                          <th>{t('common_player')}</th>
                           <th>{t('history_player_type_column')}</th>
-                          <th>{t('action')}</th>
+                          <th>{t('common_action')}</th>
                           <th>{t('ban_reason_column')}</th>
                           <th>{t('actor_column')}</th>
                           <th>{t('ban_date_column')}</th>
@@ -614,7 +614,7 @@ export function HistoryTab({ players, t }: HistoryTabProps) {
                     <table className="data data--history">
                       <thead>
                         <tr>
-                          <th>{t('action')}</th>
+                          <th>{t('common_action')}</th>
                           <th>{t('history_detail_column')}</th>
                           <th>{t('ban_date_column')}</th>
                           <th>{t('actor_column')}</th>
@@ -683,7 +683,7 @@ export function HistoryTab({ players, t }: HistoryTabProps) {
                       <thead>
                         <tr>
                           <th>{t('history_target_column')}</th>
-                          <th>{t('action')}</th>
+                          <th>{t('common_action')}</th>
                           <th>{t('history_detail_column')}</th>
                           <th>{t('ban_date_column')}</th>
                           <th>{t('actor_column')}</th>
@@ -755,7 +755,7 @@ export function HistoryTab({ players, t }: HistoryTabProps) {
                       <thead>
                         <tr>
                           <th>{t('history_target_column')}</th>
-                          <th>{t('action')}</th>
+                          <th>{t('common_action')}</th>
                           <th>{t('history_detail_column')}</th>
                           <th>{t('ban_date_column')}</th>
                           <th>{t('actor_column')}</th>

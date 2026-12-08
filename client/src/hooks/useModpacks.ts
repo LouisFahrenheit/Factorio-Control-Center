@@ -883,7 +883,7 @@ export function useModpacks(
         title: t('modpack_delete_confirm_title'),
         message: t('modpack_delete_confirm_msg', name),
         confirmLabel: t('modpack_delete_btn'),
-        cancelLabel: t('cancel'),
+        cancelLabel: t('common_cancel'),
         variant: 'danger',
         onConfirm: async () => {
           try {
@@ -913,7 +913,7 @@ export function useModpacks(
       title: t('reset_btn'),
       message: t('modpack_reset_confirm_msg'),
       confirmLabel: t('reset_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: async () => {
         await api('/api/modpacks/reset', { method: 'POST' });

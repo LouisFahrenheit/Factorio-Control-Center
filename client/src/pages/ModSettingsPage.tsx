@@ -99,7 +99,7 @@ export default function ModSettingsPage() {
       children: t('mod_settings_unsaved_msg'),
       labels: {
         confirm: t('mod_settings_unsaved_leave_btn'),
-        cancel: t('cancel'),
+        cancel: t('common_cancel'),
       },
       confirmProps: { className: 'btn btn--danger' },
       onConfirm: () => goBack(),
@@ -162,8 +162,15 @@ export default function ModSettingsPage() {
                   title={t('mods_btn')}
                   onClick={handleBack}
                 >
-                  <span className="instance-dashboard-stat__icon" aria-hidden="true">
-                    <AppIcon name="arrow_back" size={16} title={t('mods_btn')} />
+                  <span
+                    className="instance-dashboard-stat__icon"
+                    aria-hidden="true"
+                  >
+                    <AppIcon
+                      name="arrow_back"
+                      size={16}
+                      title={t('mods_btn')}
+                    />
                   </span>
                   <div className="instance-dashboard-stat__body">
                     <span className="instance-dashboard-stat__label">
@@ -174,7 +181,10 @@ export default function ModSettingsPage() {
                     </span>
                   </div>
                 </button>
-                <div className="tabs mod-settings-page__header-tabs" role="tablist">
+                <div
+                  className="tabs mod-settings-page__header-tabs"
+                  role="tablist"
+                >
                   <button
                     type="button"
                     className="tabs__tab btn--with-icon tabs__tab--active"
@@ -205,7 +215,7 @@ export default function ModSettingsPage() {
                       <button
                         type="button"
                         className="mod-settings-page__banner-close"
-                        aria-label={t('close')}
+                        aria-label={t('common_close')}
                         onClick={() => {
                           setHintDismissed(true);
                           try {
@@ -225,8 +235,12 @@ export default function ModSettingsPage() {
                 </div>
               ) : null}
 
-              {modSettings.schemaLoading || (modSettings.loading && !modSettings.doc) ? (
-                <div className="mod-settings-page__loading-state" aria-live="polite">
+              {modSettings.schemaLoading ||
+              (modSettings.loading && !modSettings.doc) ? (
+                <div
+                  className="mod-settings-page__loading-state"
+                  aria-live="polite"
+                >
                   <div className="mod-settings-progress">
                     <div className="mod-settings-progress__track">
                       <div
@@ -299,7 +313,10 @@ export default function ModSettingsPage() {
                         {t('save_btn')}
                       </button>
                     </div>
-                    <span className="mod-settings-page__toolbar-sep" aria-hidden="true" />
+                    <span
+                      className="mod-settings-page__toolbar-sep"
+                      aria-hidden="true"
+                    />
                     <div
                       className="sub-tabs mod-settings-page__tabs"
                       role="tablist"
@@ -335,7 +352,10 @@ export default function ModSettingsPage() {
                         aria-live="polite"
                         title={t('mod_settings_unsaved_title')}
                       >
-                        <span className="mod-settings-page__unsaved-widget-dot" aria-hidden="true" />
+                        <span
+                          className="mod-settings-page__unsaved-widget-dot"
+                          aria-hidden="true"
+                        />
                         <AppIcon name="edit" size={14} />
                         <span>{t('mod_settings_unsaved_title')}</span>
                       </div>

@@ -145,7 +145,7 @@ export function ModPortalVersionsModal({
         data?.title || modId,
       ),
       confirmLabel: t('mod_list_remove_mod_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: async () => {
         await api('/api/mods/remove', {
@@ -215,7 +215,7 @@ export function ModPortalVersionsModal({
               <button
                 type="button"
                 className="mod-install-dialog__close"
-                aria-label={t('close')}
+                aria-label={t('common_close')}
                 disabled={serverBusy}
                 onClick={onClose}
               >

@@ -1408,7 +1408,7 @@ export function ModPortalPreviewPane({
             <button
               type="button"
               className="mod-portal-lightbox__close"
-              aria-label={t('close')}
+              aria-label={t('common_close')}
               onClick={() => setLightboxIdx(null)}
             >
               <AppIcon name="close" size={18} />

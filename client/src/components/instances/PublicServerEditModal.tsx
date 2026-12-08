@@ -165,7 +165,7 @@ export function PublicServerEditModal({
                   size={15}
                   className="public-server-edit-modal__label-icon"
                 />
-                {t('description')}
+                {t('common_description')}
               </label>
               <textarea
                 id="editServerDesc"

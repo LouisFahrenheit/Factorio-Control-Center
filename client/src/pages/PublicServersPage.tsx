@@ -1153,7 +1153,7 @@ export default function PublicServersPage() {
                               />
                             )}
                             <span className="login-portal__cta-text">
-                              {isCopied ? t('copied') : t('copy_ip')}
+                              {isCopied ? t('common_copied') : t('copy_ip')}
                             </span>
                           </button>
                         </div>
@@ -1730,7 +1730,7 @@ export default function PublicServersPage() {
                         textTransform: 'uppercase',
                       }}
                     >
-                      {infoModal.hasSpaceAge ? t('yes') : t('no')}
+                      {infoModal.hasSpaceAge ? t('common_yes') : t('common_no')}
                     </span>
                   </div>
 
@@ -1775,7 +1775,7 @@ export default function PublicServersPage() {
                     <span
                       style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}
                     >
-                      {t('description')}
+                      {t('common_description')}
                     </span>
                     <span
                       style={{
@@ -1814,7 +1814,9 @@ export default function PublicServersPage() {
                         textTransform: 'uppercase',
                       }}
                     >
-                      {infoModal.requireUserVerification ? t('yes') : t('no')}
+                      {infoModal.requireUserVerification
+                        ? t('common_yes')
+                        : t('common_no')}
                     </span>
                   </div>
 
@@ -1843,7 +1845,9 @@ export default function PublicServersPage() {
                         textTransform: 'uppercase',
                       }}
                     >
-                      {infoModal.serverSettingsAutoPause ? t('yes') : t('no')}
+                      {infoModal.serverSettingsAutoPause
+                        ? t('common_yes')
+                        : t('common_no')}
                     </span>
                   </div>
 

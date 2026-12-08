@@ -207,7 +207,7 @@ export function useMaintenance(
       ),
       labels: {
         confirm: t('maintenance_deactivate_all_btn'),
-        cancel: t('cancel'),
+        cancel: t('common_cancel'),
       },
       confirmProps: { className: 'btn btn--danger' },
       onConfirm: async () => {
@@ -230,7 +230,10 @@ export function useMaintenance(
       modals.openConfirmModal({
         title: t('maintenance_menu_delete'),
         children: t('maintenance_confirm_delete'),
-        labels: { confirm: t('maintenance_menu_delete'), cancel: t('cancel') },
+        labels: {
+          confirm: t('maintenance_menu_delete'),
+          cancel: t('common_cancel'),
+        },
         confirmProps: { className: 'btn btn--danger' },
         onConfirm: async () => {
           const next = tasks.filter((x) => String(x.id) !== String(taskId));

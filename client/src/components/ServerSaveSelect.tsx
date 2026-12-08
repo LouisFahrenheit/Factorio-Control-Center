@@ -63,7 +63,7 @@ export function ServerSaveSelect({
     }[] = [
       {
         value: latestLabel,
-        label: t('latest') || latestLabel,
+        label: t('common_latest') || latestLabel,
         badge: '',
         kind: 'latest',
         isLatest: true,
@@ -101,7 +101,7 @@ export function ServerSaveSelect({
   const currentLabel = useMemo(() => {
     if (selectedOption) return selectedOption.label;
     if (value === latestLabel || !value) {
-      return t('latest') || latestLabel;
+      return t('common_latest') || latestLabel;
     }
     return saveDisplayLabel(value);
   }, [selectedOption, value, latestLabel, t]);
@@ -262,11 +262,7 @@ export function ServerSaveSelect({
                 ref={searchInputRef}
                 type="text"
                 className="server-save-select__search-input"
-                placeholder={resolveText(
-                  t,
-                  'search_placeholder',
-                  'Поиск...',
-                )}
+                placeholder={resolveText(t, 'search_placeholder', 'Поиск...')}
                 value={search}
                 spellCheck={false}
                 autoComplete="off"

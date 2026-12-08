@@ -115,7 +115,7 @@ export function SectionHelpModal({
             onClick={onClose}
           >
             <AppIcon name="close" size={16} />
-            {t('close')}
+            {t('common_close')}
           </button>
         </div>
       </div>
@@ -162,4 +162,3 @@ export function SectionHelpButton({
     </>
   );
 }
-

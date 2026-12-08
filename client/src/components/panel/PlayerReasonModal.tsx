@@ -47,7 +47,10 @@ export function PlayerReasonModal({
         aria-modal="true"
         aria-labelledby="playerReasonHeading"
       >
-        <div className="fu-modal__header player-reason-modal__header" id="playerReasonHeading">
+        <div
+          className="fu-modal__header player-reason-modal__header"
+          id="playerReasonHeading"
+        >
           <div className="player-reason-modal__header-icon">
             <IconAlertTriangle size={18} />
           </div>
@@ -57,11 +60,16 @@ export function PlayerReasonModal({
         <form onSubmit={handleSubmit} className="player-reason-modal__form">
           <div className="fu-modal__body player-reason-modal__body">
             <p className="player-reason-modal__target">
-              <span className="player-reason-modal__label">{t('player')}:</span>{' '}
+              <span className="player-reason-modal__label">
+                {t('common_player')}:
+              </span>{' '}
               <strong className="player-reason-modal__name">{player}</strong>
             </p>
 
-            <label className="player-reason-modal__field" htmlFor="playerReasonInput">
+            <label
+              className="player-reason-modal__field"
+              htmlFor="playerReasonInput"
+            >
               <span className="player-reason-modal__field-label">
                 {t('player_action_reason_label')}
               </span>
@@ -82,7 +90,10 @@ export function PlayerReasonModal({
             <CancelButton t={t} onClick={onClose} />
             <button
               type="submit"
-              className={'btn btn--with-icon ' + (isDanger ? 'btn--danger' : 'btn--primary')}
+              className={
+                'btn btn--with-icon ' +
+                (isDanger ? 'btn--danger' : 'btn--primary')
+              }
               id="btnPlayerReasonConfirm"
             >
               {isDanger ? <IconBan size={16} /> : <IconUserX size={16} />}
@@ -94,4 +105,3 @@ export function PlayerReasonModal({
     </ModalBackdrop>
   );
 }
-

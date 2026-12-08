@@ -3,7 +3,11 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { modals } from '@mantine/modals';
 import { api } from '../api/client';
 import { useLocale } from '../i18n/LocaleProvider';
-import { isNetworkFetchError, notifyNetworkFetchError, resolveApiErrorMessage } from '../lib/networkErrors';
+import {
+  isNetworkFetchError,
+  notifyNetworkFetchError,
+  resolveApiErrorMessage,
+} from '../lib/networkErrors';
 import { notifyErr, notifyOk } from '../lib/notify';
 import {
   resolveUserTabs,
@@ -13,7 +17,11 @@ import {
   isLastEnabledAdmin,
   isAllUserInstances,
 } from '../lib/webUserUtils';
-import type { WebAccessInstance, WebUser, WebUsersResponse } from '../types/webUser';
+import type {
+  WebAccessInstance,
+  WebUser,
+  WebUsersResponse,
+} from '../types/webUser';
 
 export type WebUserEditorMode = '' | 'create' | 'edit';
 
@@ -41,9 +49,14 @@ function emptyEditor(): WebUserEditorState {
   };
 }
 
-function editorFromUser(user: WebUser, accessInstances: WebAccessInstance[]): WebUserEditorState {
+function editorFromUser(
+  user: WebUser,
+  accessInstances: WebAccessInstance[],
+): WebUserEditorState {
   const role = user.role || 'moderator';
-  const instanceIds = Array.isArray(user.instance_ids) ? user.instance_ids.slice() : [];
+  const instanceIds = Array.isArray(user.instance_ids)
+    ? user.instance_ids.slice()
+    : [];
   const allInstances = isAllUserInstances(instanceIds, accessInstances);
   return {
     username: user.username || '',
@@ -51,13 +64,18 @@ function editorFromUser(user: WebUser, accessInstances: WebAccessInstance[]): We
     role,
     enabled: user.enabled !== false,
     tabs: resolveUserTabs(role, user.tabs),
-    instanceIds: allInstances ? accessInstances.map((it) => String(it.id || '').trim()).filter(Boolean) : instanceIds,
+    instanceIds: allInstances
+      ? accessInstances.map((it) => String(it.id || '').trim()).filter(Boolean)
+      : instanceIds,
     allInstances,
     twoFactorEnabled: !!user.twoFactorEnabled,
   };
 }
 
-export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string | number)[]) => string) {
+export function useWebUsers(
+  enabled: boolean,
+  t: (key: string, ...args: (string | number)[]) => string,
+) {
   const qc = useQueryClient();
   const { reload: reloadLocale } = useLocale();
   const [editorOpen, setEditorOpen] = useState(false);
@@ -74,7 +92,10 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
     enabled,
   });
 
-  const users: WebUser[] = useMemo(() => query.data?.users || [], [query.data?.users]);
+  const users: WebUser[] = useMemo(
+    () => query.data?.users || [],
+    [query.data?.users],
+  );
   const accessInstances = useMemo(
     () => (query.data?.instances || []) as WebAccessInstance[],
     [query.data?.instances],
@@ -96,7 +117,10 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
           ? t('web_error_load_failed')
           : '';
 
-  const refresh = useCallback(() => qc.invalidateQueries({ queryKey: ['web', 'users'] }), [qc]);
+  const refresh = useCallback(
+    () => qc.invalidateQueries({ queryKey: ['web', 'users'] }),
+    [qc],
+  );
 
   const toast = useCallback(
     (msg: string, isErr = false) => {
@@ -143,19 +167,29 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
     });
   }, []);
 
-  const resolvedInstanceIds = useCallback((state: WebUserEditorState): string[] => {
-    if (state.allInstances) return ['*'];
-    return state.instanceIds.filter(Boolean);
-  }, []);
+  const resolvedInstanceIds = useCallback(
+    (state: WebUserEditorState): string[] => {
+      if (state.allInstances) return ['*'];
+      return state.instanceIds.filter(Boolean);
+    },
+    [],
+  );
 
   const saveEditor = useCallback(async () => {
     const username = editor.username.trim();
     if (!username) return;
-    if (editorMode === 'create' && (!editor.password || editor.password.length < 8)) {
+    if (
+      editorMode === 'create' &&
+      (!editor.password || editor.password.length < 8)
+    ) {
       toast(t('invalid_password'), true);
       return;
     }
-    if (editorMode === 'edit' && editor.password && editor.password.length < 8) {
+    if (
+      editorMode === 'edit' &&
+      editor.password &&
+      editor.password.length < 8
+    ) {
       toast(t('invalid_password'), true);
       return;
     }
@@ -193,11 +227,23 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
       toast(t('web_users_saved'));
       closeEditor();
     } catch (e) {
-      toast(localizeWebUserError(e instanceof Error ? e.message : String(e), t), true);
+      toast(
+        localizeWebUserError(e instanceof Error ? e.message : String(e), t),
+        true,
+      );
     } finally {
       setIsSaving(false);
     }
-  }, [closeEditor, editor, editorMode, refresh, reloadLocale, resolvedInstanceIds, t, toast]);
+  }, [
+    closeEditor,
+    editor,
+    editorMode,
+    refresh,
+    reloadLocale,
+    resolvedInstanceIds,
+    t,
+    toast,
+  ]);
 
   const setEnabled = useCallback(
     async (username: string, enabled: boolean) => {
@@ -211,7 +257,10 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
         }
         await refresh();
       } catch (e) {
-        toast(localizeWebUserError(e instanceof Error ? e.message : String(e), t), true);
+        toast(
+          localizeWebUserError(e instanceof Error ? e.message : String(e), t),
+          true,
+        );
       }
     },
     [editorOpen, refresh, selectedUser, t, toast],
@@ -224,15 +273,26 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
       modals.openConfirmModal({
         title: t('maintenance_menu_delete'),
         children: t('web_user_delete_confirm', uname),
-        labels: { confirm: t('maintenance_menu_delete'), cancel: t('cancel') },
+        labels: {
+          confirm: t('maintenance_menu_delete'),
+          cancel: t('common_cancel'),
+        },
         confirmProps: { className: 'btn btn--danger' },
         onConfirm: async () => {
           try {
-            await api('/api/auth/users/' + encodeURIComponent(uname), { method: 'DELETE' });
+            await api('/api/auth/users/' + encodeURIComponent(uname), {
+              method: 'DELETE',
+            });
             if (selectedUser === uname) closeEditor();
             await refresh();
           } catch (e) {
-            toast(localizeWebUserError(e instanceof Error ? e.message : String(e), t), true);
+            toast(
+              localizeWebUserError(
+                e instanceof Error ? e.message : String(e),
+                t,
+              ),
+              true,
+            );
           }
         },
       });
@@ -247,18 +307,30 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
       modals.openConfirmModal({
         title: t('web_user_reset_2fa_title'),
         children: t('web_user_reset_2fa_confirm', uname),
-        labels: { confirm: t('web_user_reset_2fa_btn'), cancel: t('cancel') },
+        labels: {
+          confirm: t('web_user_reset_2fa_btn'),
+          cancel: t('common_cancel'),
+        },
         confirmProps: { className: 'btn btn--danger' },
         onConfirm: async () => {
           try {
-            await api('/api/auth/users/' + encodeURIComponent(uname) + '/reset-2fa', { method: 'POST' });
+            await api(
+              '/api/auth/users/' + encodeURIComponent(uname) + '/reset-2fa',
+              { method: 'POST' },
+            );
             if (selectedUser === uname && editorOpen) {
               setEditor((e) => ({ ...e, twoFactorEnabled: false }));
             }
             await refresh();
             toast(t('web_user_reset_2fa_ok'));
           } catch (e) {
-            toast(localizeWebUserError(e instanceof Error ? e.message : String(e), t), true);
+            toast(
+              localizeWebUserError(
+                e instanceof Error ? e.message : String(e),
+                t,
+              ),
+              true,
+            );
           }
         },
       });
@@ -281,7 +353,8 @@ export function useWebUsers(enabled: boolean, t: (key: string, ...args: (string 
     editorMode,
     editor,
     selectedUser,
-    isLastEnabledAdmin: (username: string) => isLastEnabledAdmin(users, username),
+    isLastEnabledAdmin: (username: string) =>
+      isLastEnabledAdmin(users, username),
     setEditor,
     setRole,
     toggleTab,

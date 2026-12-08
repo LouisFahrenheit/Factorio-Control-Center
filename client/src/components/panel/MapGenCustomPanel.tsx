@@ -965,8 +965,8 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
             <button
               type="button"
               className="mod-update-all-flow__close create-save__dialog-close"
-              title={t('close')}
-              aria-label={t('close')}
+              title={t('common_close')}
+              aria-label={t('common_close')}
               disabled={cs.submitting}
               onClick={cs.closeDialog}
             >

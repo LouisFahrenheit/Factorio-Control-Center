@@ -8,18 +8,24 @@ interface CancelButtonProps {
   className?: string;
 }
 
-export function CancelButton({ onClick, t, disabled, id, className }: CancelButtonProps) {
+export function CancelButton({
+  onClick,
+  t,
+  disabled,
+  id,
+  className,
+}: CancelButtonProps) {
   return (
     <button
       type="button"
       className={'btn btn--with-icon' + (className ? ` ${className}` : '')}
       id={id}
       disabled={disabled}
-      data-i18n="cancel"
+      data-i18n="common_cancel"
       onClick={onClick}
     >
       <AppIcon name="close" size={16} />
-      {t('cancel')}
+      {t('common_cancel')}
     </button>
   );
 }

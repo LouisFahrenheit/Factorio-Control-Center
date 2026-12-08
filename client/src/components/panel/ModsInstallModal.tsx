@@ -1307,8 +1307,8 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
               <button
                 type="button"
                 className="mod-install-dialog__close"
-                aria-label={t('close')}
-                title={t('close')}
+                aria-label={t('common_close')}
+                title={t('common_close')}
                 onClick={mods.closeInstallModal}
               >
                 <AppIcon name="close" size={18} />

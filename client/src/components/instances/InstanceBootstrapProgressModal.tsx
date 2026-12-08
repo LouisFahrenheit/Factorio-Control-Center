@@ -307,7 +307,7 @@ export function InstanceBootstrapProgressModal({
               <button
                 type="button"
                 className="mod-job-modal__close"
-                aria-label={t('close')}
+                aria-label={t('common_close')}
                 onClick={editor.closeBootstrap}
               >
                 <AppIcon name="close" size={18} />
@@ -453,7 +453,7 @@ export function InstanceBootstrapProgressModal({
               onClick={editor.closeBootstrap}
             >
               <AppIcon name="close" size={16} />
-              {t('close')}
+              {t('common_close')}
             </button>
           )}
         </div>

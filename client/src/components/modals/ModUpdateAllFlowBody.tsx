@@ -307,7 +307,7 @@ export function ModUpdateAllFlowBody({
               }}
             >
               <AppIcon name="mod_update_" size={16} />
-              {t('ok')}
+              {t('common_ok')}
             </button>
           </>
         ) : null}
@@ -328,7 +328,7 @@ export function ModUpdateAllFlowBody({
 
         {step === 'error' ? (
           <button type="button" className="btn btn--primary" onClick={cancel}>
-            {t('close')}
+            {t('common_close')}
           </button>
         ) : null}
       </div>

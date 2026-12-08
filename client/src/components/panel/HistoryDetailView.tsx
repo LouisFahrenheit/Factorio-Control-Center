@@ -111,8 +111,8 @@ export function HistoryDetailModal({
             <button
               type="button"
               className="mod-install-dialog__close"
-              aria-label={t('close')}
-              title={t('close')}
+              aria-label={t('common_close')}
+              title={t('common_close')}
               onClick={onClose}
             >
               <AppIcon name="close" size={18} />
@@ -132,7 +132,7 @@ export function HistoryDetailModal({
                       className="history-detail-modal__meta-icon"
                       aria-hidden="true"
                     />
-                    <span>{t('action')}</span>
+                    <span>{t('common_action')}</span>
                   </span>
                   <span className="history-detail-modal__meta-value">
                     {actionTitle}

@@ -299,7 +299,7 @@ export function ModJobModal({ modJob, t }: ModJobModalProps) {
               <button
                 type="button"
                 className="mod-job-modal__close"
-                aria-label={t('close')}
+                aria-label={t('common_close')}
                 onClick={modJob.close}
               >
                 <AppIcon name="close" size={18} />
@@ -543,7 +543,7 @@ export function ModJobModal({ modJob, t }: ModJobModalProps) {
               onClick={modJob.close}
             >
               <AppIcon name="close" size={16} />
-              {t('close')}
+              {t('common_close')}
             </button>
           )}
         </div>

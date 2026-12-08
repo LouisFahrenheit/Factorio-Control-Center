@@ -303,8 +303,8 @@ export async function modDepsConfirm(
       ? t('mod_deps_confirm_install_btn')
       : variant === 'startup'
         ? t('mod_list_upload_missing_deps_download_btn')
-        : t('ok'));
-  const cancelLabel = options?.cancelLabel ?? t('cancel');
+        : t('common_ok'));
+  const cancelLabel = options?.cancelLabel ?? t('common_cancel');
   const conflicts = options?.conflicts ?? [];
   const recommended = options?.recommended ?? [];
   const titles = options?.titles;
@@ -344,7 +344,7 @@ export async function modDepsUploadChoice(
   conflicts: ModInstallConflictInfo[] = [],
 ): Promise<ModDepsUploadChoice> {
   const { value } = await openDepsModal(deps, conflicts, [], 'upload', t, [
-    { text: t('cancel'), value: 'cancel', icon: 'close' },
+    { text: t('common_cancel'), value: 'cancel', icon: 'close' },
     {
       text: t('mod_list_upload_missing_deps_install_as_is_btn'),
       value: 'as_is',

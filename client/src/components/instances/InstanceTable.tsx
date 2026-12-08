@@ -217,7 +217,7 @@ export function InstanceTable({
               : '';
             const saveFullTitle =
               saveNameRaw && isConfiguredLatest
-                ? `${saveNameRaw} (${t('latest')})`
+                ? `${saveNameRaw} (${t('common_latest')})`
                 : saveNameRaw;
             const uptimeText =
               typeof it.uptimeSeconds === 'number' && it.uptimeSeconds >= 0

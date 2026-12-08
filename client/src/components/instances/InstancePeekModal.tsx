@@ -90,7 +90,7 @@ export function InstancePeekModal({
   const peekSaveLabel = peekSaveName ? saveDisplayLabel(peekSaveName) : '';
   const peekSaveTitle =
     peekSaveName && item.launchSave === 'latest'
-      ? `${peekSaveName} (${t('latest')})`
+      ? `${peekSaveName} (${t('common_latest')})`
       : peekSaveName;
 
   return (
@@ -146,8 +146,8 @@ export function InstancePeekModal({
             type="button"
             className="instance-peek-modal__close-btn"
             onClick={onClose}
-            aria-label={t('close')}
-            title={t('close')}
+            aria-label={t('common_close')}
+            title={t('common_close')}
           >
             <AppIcon name="close" size={16} />
           </button>
@@ -289,7 +289,7 @@ export function InstancePeekModal({
                           : 'instance-peek-modal__info-val--muted')
                       }
                     >
-                      {item.hasSpaceAge ? t('yes') : t('no')}
+                      {item.hasSpaceAge ? t('common_yes') : t('common_no')}
                     </span>
                   </div>
 
@@ -327,7 +327,7 @@ export function InstancePeekModal({
                           {copiedKey === 'path' ? (
                             <>
                               <IconCheck size={12} />
-                              <span>{t('copied')}</span>
+                              <span>{t('common_copied')}</span>
                             </>
                           ) : (
                             <>
@@ -552,7 +552,7 @@ export function InstancePeekModal({
             onClick={onClose}
           >
             <AppIcon name="close" size={16} />
-            {t('close')}
+            {t('common_close')}
           </button>
         </div>
       </div>

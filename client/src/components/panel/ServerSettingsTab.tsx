@@ -60,8 +60,8 @@ export function ServerSettingsTab({
               <button
                 type="button"
                 className="server-settings-tab__hint-banner-close"
-                title={t('close')}
-                aria-label={t('close')}
+                title={t('common_close')}
+                aria-label={t('common_close')}
                 onClick={() => setUserInterfaceHintsEnabled(false)}
               >
                 <AppIcon name="close" size={14} />

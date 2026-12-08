@@ -274,7 +274,7 @@ export function usePlayers(
       title: t('bans_clear_confirm_title'),
       message: t('bans_clear_confirm_message'),
       confirmLabel: t('reset_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: async () => {
         try {
@@ -295,7 +295,7 @@ export function usePlayers(
       title: t('whitelist_clear_confirm_title'),
       message: t('whitelist_clear_confirm_message'),
       confirmLabel: t('reset_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: async () => {
         try {
@@ -372,7 +372,7 @@ export function usePlayers(
       title: t('admins_clear_confirm_title'),
       message: t('admins_clear_confirm_message'),
       confirmLabel: t('reset_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: async () => {
         const previous = admins.slice();

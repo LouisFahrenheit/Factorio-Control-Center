@@ -290,7 +290,7 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
             className="about-modal__close"
             id="aboutModalClose"
             onClick={handleRequestClose}
-            aria-label={t('close')}
+            aria-label={t('common_close')}
           >
             <AppIcon name="close" size={16} />
           </button>

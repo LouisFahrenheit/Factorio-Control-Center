@@ -225,7 +225,7 @@ export function BackupTab({
       title: t('backup_delete_confirm_title'),
       message: `${lead}\n\n${entry.filename}`,
       confirmLabel: t('backup_delete_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: () => {
         void backup.deleteBackup(entry);

@@ -612,7 +612,7 @@ export function FactorioUpdateModal({
                 onClick={factorioUpdate.close}
               >
                 <AppIcon name="close" size={16} />
-                {t('close')}
+                {t('common_close')}
               </button>
             ))}
         </div>

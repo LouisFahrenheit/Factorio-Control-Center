@@ -191,7 +191,9 @@ export function TwoFactorSetupModal({
                           name={secretCopied ? 'check' : 'file_copy'}
                           size={14}
                         />
-                        <span>{secretCopied ? t('copied') : t('copy')}</span>
+                        <span>
+                          {secretCopied ? t('common_copied') : t('common_copy')}
+                        </span>
                       </button>
                     </div>
                   )}
@@ -313,7 +315,7 @@ export function TwoFactorSetupModal({
               onClick={onClose}
             >
               <AppIcon name="check" size={16} />
-              {t('close')}
+              {t('common_close')}
             </button>
           </div>
         )}

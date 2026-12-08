@@ -117,8 +117,8 @@ export function InstanceColumnsDropdown<K extends string>({
                 type="button"
                 className="instance-columns-dropdown__close"
                 onClick={() => setIsOpen(false)}
-                title={t('close')}
-                aria-label={t('close')}
+                title={t('common_close')}
+                aria-label={t('common_close')}
               >
                 <IconX size={14} />
               </button>
@@ -206,10 +206,10 @@ export function InstanceColumnsDropdown<K extends string>({
                 type="button"
                 className="btn btn--compact instance-columns-dropdown__action-btn"
                 onClick={() => setIsOpen(false)}
-                title={t('ok')}
+                title={t('common_ok')}
               >
                 <IconCheck size={14} />
-                <span>{t('ok')}</span>
+                <span>{t('common_ok')}</span>
               </button>
             </div>
           </motion.div>

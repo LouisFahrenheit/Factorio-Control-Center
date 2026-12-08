@@ -401,7 +401,7 @@ export function ServerBackupPoliciesSubTab({
           enabledEditablePolicies.length,
         ),
         confirmLabel: t('srv_backup_policies_pause_all_btn'),
-        cancelLabel: t('cancel'),
+        cancelLabel: t('common_cancel'),
         onConfirm: () => {
           void api.toggleAllPoliciesEnabled(enabledEditablePolicies, false);
         },
@@ -414,7 +414,7 @@ export function ServerBackupPoliciesSubTab({
           editablePolicies.length,
         ),
         confirmLabel: t('srv_backup_policies_enable_all_btn'),
-        cancelLabel: t('cancel'),
+        cancelLabel: t('common_cancel'),
         onConfirm: () => {
           void api.toggleAllPoliciesEnabled(editablePolicies, true);
         },
@@ -427,7 +427,7 @@ export function ServerBackupPoliciesSubTab({
       title: t('srv_backup_policy_delete_title'),
       message: `${t('srv_backup_policy_delete_msg')}\n\n${pol.name}`,
       confirmLabel: t('backup_delete_btn'),
-      cancelLabel: t('cancel'),
+      cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: () => {
         void api.deletePolicy(pol);

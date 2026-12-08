@@ -347,7 +347,7 @@ export function useSaves(
         title: t('saves_manager_delete'),
         message: t('saves_manager_delete_confirm', name),
         confirmLabel: t('saves_manager_delete'),
-        cancelLabel: t('cancel'),
+        cancelLabel: t('common_cancel'),
         variant: 'danger',
         onConfirm: async () => {
           await api(`/api/saves/${encodeURIComponent(name)}`, {

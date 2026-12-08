@@ -45,8 +45,8 @@ export function CommandEditorModal({ editor, t }: CommandEditorModalProps) {
               type="button"
               className="command-editor-dialog__close"
               onClick={editor.closeDialog}
-              aria-label={t('close')}
-              title={t('close')}
+              aria-label={t('common_close')}
+              title={t('common_close')}
             >
               <IconX size={18} />
             </button>
@@ -168,7 +168,7 @@ export function CommandEditorModal({ editor, t }: CommandEditorModalProps) {
                   disabled={editorDisabled}
                 >
                   <legend className="command-editor-dialog__params-legend">
-                    {t('parameters')}
+                    {t('common_parameters')}
                   </legend>
                   <label className="command-editor-dialog__check">
                     <input

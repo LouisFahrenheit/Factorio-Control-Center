@@ -74,7 +74,8 @@ export function useCommandEditor(
       return;
     }
     setSelectedCommandId((prev) => {
-      if (prev && commandsInCategory.some((cmd) => cmd.id === prev)) return prev;
+      if (prev && commandsInCategory.some((cmd) => cmd.id === prev))
+        return prev;
       return commandsInCategory[0].id;
     });
   }, [commandsInCategoryKey, selectedCategoryKey, commandsInCategory]);
@@ -84,7 +85,8 @@ export function useCommandEditor(
   }, []);
 
   const notifySaved = useCallback(() => {
-    if (savedNotifyTimerRef.current) window.clearTimeout(savedNotifyTimerRef.current);
+    if (savedNotifyTimerRef.current)
+      window.clearTimeout(savedNotifyTimerRef.current);
     savedNotifyTimerRef.current = window.setTimeout(() => {
       savedNotifyTimerRef.current = null;
       onSavedRef.current();
@@ -102,10 +104,13 @@ export function useCommandEditor(
     async (doc: CommandsCatalogDoc) => {
       if (!getToken()) return;
       const payload = serializeCatalogForSave(doc);
-      const r = await api<{ ok?: boolean; error?: string }>('/api/commands/catalog', {
-        method: 'PUT',
-        body: JSON.stringify(payload),
-      });
+      const r = await api<{ ok?: boolean; error?: string }>(
+        '/api/commands/catalog',
+        {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        },
+      );
       if (r?.ok === false) throw new Error(String(r.error || 'save_failed'));
       dirtyRef.current = false;
       notifySaved();
@@ -121,7 +126,13 @@ export function useCommandEditor(
       persistTimerRef.current = window.setTimeout(() => {
         persistTimerRef.current = null;
         persistNow(doc).catch((e) => {
-          feedbackMsg(title, e instanceof Error ? e.message : String(e), true, false, t);
+          feedbackMsg(
+            title,
+            e instanceof Error ? e.message : String(e),
+            true,
+            false,
+            t,
+          );
         });
       }, PERSIST_DEBOUNCE_MS);
     },
@@ -129,7 +140,9 @@ export function useCommandEditor(
   );
 
   const loadCatalog = useCallback(async () => {
-    const j = await api<{ ok?: boolean; error?: string; data?: unknown }>('/api/commands/catalog');
+    const j = await api<{ ok?: boolean; error?: string; data?: unknown }>(
+      '/api/commands/catalog',
+    );
     if (j?.ok === false) throw new Error(String(j.error || 'load_failed'));
     return normalizeCatalog(j.data || j);
   }, []);
@@ -143,11 +156,19 @@ export function useCommandEditor(
       setCatalog(doc);
       const keys = categoryOrderKeys(doc);
       setSelectedCategoryKey(keys[0] || '');
-      const firstCmd = keys[0] ? doc.categories[keys[0]]?.commands[0]?.id || '' : '';
+      const firstCmd = keys[0]
+        ? doc.categories[keys[0]]?.commands[0]?.id || ''
+        : '';
       setSelectedCommandId(firstCmd);
       setOpen(true);
     } catch (e) {
-      feedbackMsg(title, e instanceof Error ? e.message : String(e), true, false, t);
+      feedbackMsg(
+        title,
+        e instanceof Error ? e.message : String(e),
+        true,
+        false,
+        t,
+      );
     } finally {
       setLoading(false);
     }
@@ -159,7 +180,7 @@ export function useCommandEditor(
     if (!getToken()) return;
     cancelScheduledPersist();
     if (!dirtyRef.current) return;
-    persistNow(catalogRef.current).catch(() => { });
+    persistNow(catalogRef.current).catch(() => {});
   }, [cancelScheduledPersist, persistNow]);
 
   const applyCatalog = useCallback(
@@ -194,14 +215,16 @@ export function useCommandEditor(
     modals.openConfirmModal({
       title: t('delete_category'),
       children: t('confirm_delete_category', cat.name || selectedCategoryKey),
-      labels: { confirm: t('delete_category'), cancel: t('cancel') },
+      labels: { confirm: t('delete_category'), cancel: t('common_cancel') },
       confirmProps: { className: 'btn btn--danger' },
       onConfirm: () => {
         const next = cloneCatalog(catalog);
         delete next.categories[selectedCategoryKey];
         const keys = categoryOrderKeys(next);
         setSelectedCategoryKey(keys[0] || '');
-        setSelectedCommandId(keys[0] ? next.categories[keys[0]]?.commands[0]?.id || '' : '');
+        setSelectedCommandId(
+          keys[0] ? next.categories[keys[0]]?.commands[0]?.id || '' : '',
+        );
         applyCatalog(next, 'category_deleted');
       },
     });
@@ -226,7 +249,7 @@ export function useCommandEditor(
     modals.openConfirmModal({
       title: t('delete_command'),
       children: t('confirm_delete_command', cmd.name || cmd.id),
-      labels: { confirm: t('delete_command'), cancel: t('cancel') },
+      labels: { confirm: t('delete_command'), cancel: t('common_cancel') },
       confirmProps: { className: 'btn btn--danger' },
       onConfirm: () => {
         const next = cloneCatalog(catalog);
@@ -272,7 +295,10 @@ export function useCommandEditor(
       if (!loc || loc.categoryKey === targetCategoryKey) return;
       if (!catalog.categories[targetCategoryKey]) return;
       const next = cloneCatalog(catalog);
-      const [cmd] = next.categories[loc.categoryKey].commands.splice(loc.index, 1);
+      const [cmd] = next.categories[loc.categoryKey].commands.splice(
+        loc.index,
+        1,
+      );
       next.categories[targetCategoryKey].commands.push(cmd);
       setSelectedCategoryKey(targetCategoryKey);
       applyCatalog(next, 'command_updated');
@@ -332,7 +358,9 @@ export function useCommandEditor(
   const toggleFlag = useCallback(
     (key: keyof CommandDef, checked: boolean) => {
       if (!selectedCommand) return;
-      const patch: Partial<CommandDef> = { [key]: checked || undefined } as Partial<CommandDef>;
+      const patch: Partial<CommandDef> = {
+        [key]: checked || undefined,
+      } as Partial<CommandDef>;
       if (key === 'has_boolean' && checked) {
         patch.has_value = undefined;
         if (!selectedCommand.default_value) patch.default_value = 'true';
@@ -351,7 +379,8 @@ export function useCommandEditor(
   useEffect(() => {
     return () => {
       cancelScheduledPersist();
-      if (savedNotifyTimerRef.current) window.clearTimeout(savedNotifyTimerRef.current);
+      if (savedNotifyTimerRef.current)
+        window.clearTimeout(savedNotifyTimerRef.current);
     };
   }, [cancelScheduledPersist]);
 

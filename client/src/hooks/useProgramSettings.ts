@@ -547,7 +547,10 @@ export function useProgramSettings(
     modals.openConfirmModal({
       title: t('web_panel_restart_confirm_title'),
       children: t('web_panel_restart_confirm_msg'),
-      labels: { confirm: t('web_panel_restart_btn'), cancel: t('cancel') },
+      labels: {
+        confirm: t('web_panel_restart_btn'),
+        cancel: t('common_cancel'),
+      },
       onConfirm: () => {
         void doRestartWebPanel();
       },

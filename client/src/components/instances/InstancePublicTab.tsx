@@ -56,13 +56,13 @@ const PUBLIC_COLUMN_CONFIG: readonly ColumnConfigItem<PublicColumnKey>[] = [
       { value: 'off', labelKey: 'web_status_mode_off' },
     ],
   },
-  { key: 'visibility', labelKey: 'visibility' },
+  { key: 'visibility', labelKey: 'common_visibility' },
   { key: 'online', labelKey: 'instances_col_online' },
   { key: 'version', labelKey: 'instances_col_version' },
   { key: 'mods', labelKey: 'mods_btn' },
   { key: 'uptime', labelKey: 'server_uptime' },
   { key: 'address', labelKey: 'connection_address' },
-  { key: 'description', labelKey: 'description' },
+  { key: 'description', labelKey: 'common_description' },
 ];
 
 interface InstancePublicTabProps {
@@ -333,7 +333,7 @@ export function InstancePublicTab({
               className="input access-users-bar__select"
               value={filter}
               onChange={(e) => setFilter(e.target.value as ServerFilterType)}
-              aria-label={t('visibility')}
+              aria-label={t('common_visibility')}
             >
               <option value="all">
                 {t('filter_all')} ({instances.length})
@@ -541,7 +541,7 @@ export function InstancePublicTab({
                               className={`access-sort-th ${sortCol === 'visibility' ? 'access-sort-th--active' : ''} ${sortCol === 'visibility' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('visibility')}
                             >
-                              {t('visibility')}
+                              {t('common_visibility')}
                             </th>
                           );
                         case 'online':
@@ -601,7 +601,7 @@ export function InstancePublicTab({
                               className={`pub-th-desc access-sort-th ${sortCol === 'description' ? 'access-sort-th--active' : ''} ${sortCol === 'description' && sortAsc ? 'access-sort-th--asc' : ''}`}
                               onClick={() => handleSort('description')}
                             >
-                              {t('description')}
+                              {t('common_description')}
                             </th>
                           );
                       }

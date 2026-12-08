@@ -135,8 +135,8 @@ export function UploadProgressModal() {
                 type="button"
                 className="upload-modal__head-btn"
                 onClick={closeModal}
-                title={t('close')}
-                aria-label={t('close')}
+                title={t('common_close')}
+                aria-label={t('common_close')}
               >
                 <IconX size={14} />
               </button>
@@ -248,8 +248,8 @@ export function UploadProgressModal() {
                 type="button"
                 className="upload-modal__head-btn"
                 onClick={closeModal}
-                title={t('close')}
-                aria-label={t('close')}
+                title={t('common_close')}
+                aria-label={t('common_close')}
               >
                 <IconX size={16} />
               </button>
@@ -470,7 +470,7 @@ export function UploadProgressModal() {
               className="btn btn--primary btn--compact"
               onClick={closeModal}
             >
-              {t('close')}
+              {t('common_close')}
             </button>
           )}
         </div>
