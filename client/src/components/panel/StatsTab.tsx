@@ -10,7 +10,6 @@ import {
   IconChartBar,
   IconUsers,
   IconSend,
-  IconSpeakerphone,
   IconUserPlus,
   IconTrash,
   IconRotateClockwise,
@@ -18,7 +17,6 @@ import {
   IconListCheck,
   IconBan,
 } from '@tabler/icons-react';
-import type { AnnouncementsApi } from '../../hooks/useAnnouncements';
 import type { PlayersApi } from '../../hooks/usePlayers';
 import {
   TabLoadingPlaceholder,
@@ -30,9 +28,6 @@ import { PlayerReasonModal } from './PlayerReasonModal';
 
 interface StatsTabProps {
   players: PlayersApi;
-  announcements: AnnouncementsApi;
-  canAnnounce: boolean;
-  announceDisabled: boolean;
   serverRunning: boolean;
   maintenanceLocked: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -42,9 +37,6 @@ type SideTab = 'admins' | 'bans' | 'whitelist';
 
 export function StatsTab({
   players,
-  announcements,
-  canAnnounce,
-  announceDisabled,
   serverRunning,
   maintenanceLocked,
   t,
@@ -190,18 +182,6 @@ export function StatsTab({
                       <IconSend size={16} />
                       {t('players_send_message_btn')}
                     </button>
-                    {canAnnounce && (
-                      <button
-                        type="button"
-                        className="btn btn--announce-open btn--with-icon players-tab__chat-announce-btn"
-                        id="btnOpenAnnounce"
-                        disabled={announceDisabled}
-                        onClick={() => void announcements.openDialog()}
-                      >
-                        <IconSpeakerphone size={16} />
-                        {t('announce_btn')}
-                      </button>
-                    )}
                   </div>
                 </div>
               </section>

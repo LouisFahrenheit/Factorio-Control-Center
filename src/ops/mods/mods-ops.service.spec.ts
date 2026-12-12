@@ -627,7 +627,25 @@ describe('ModsOpsService', () => {
 
       const res = service.remove('flib', 'all');
       expect(res).toEqual({ ok: true });
-      expect(mockRmSync).toHaveBeenCalled();
+      expect(mockRmSync).toHaveBeenCalledWith(
+        expect.stringContaining('flib_1.0.0.zip'),
+        { recursive: true, force: true },
+      );
+      expect(mockWriteModList).toHaveBeenCalledWith(fakePm, []);
+    });
+
+    it('ignores missing modsDir ENOENT when removing all versions', () => {
+      mockReadModList.mockReturnValue({
+        mods: [{ name: 'flib', enabled: true }],
+      });
+      const err = new Error('ENOENT') as Error & { code: string };
+      err.code = 'ENOENT';
+      mockReaddirSync.mockImplementation(() => {
+        throw err;
+      });
+
+      const res = service.remove('flib', 'all');
+      expect(res).toEqual({ ok: true });
       expect(mockWriteModList).toHaveBeenCalledWith(fakePm, []);
     });
   });

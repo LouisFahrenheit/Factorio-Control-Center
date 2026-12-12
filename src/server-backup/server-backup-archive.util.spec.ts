@@ -160,7 +160,6 @@ describe('server-backup-archive.util', () => {
 
       const bundle = collectConfigBundleFiles({
         serverPath: srvDir,
-        announcementsPath: join(tempRoot, 'ann.json'),
         includeModConfig: true,
         includeServerConfig: true,
       });

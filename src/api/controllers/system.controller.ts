@@ -31,7 +31,7 @@ import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
 import { UsersService } from '../../auth/users.service';
 import { resolveAppBuild } from '../../common/app-build.util';
 import { getDockerVolumes, isDockerContainer } from '../../common/docker.util';
-import { AnnouncementsWriteDto, ChatSendDto } from '../../common/dto/api.dto';
+import { ChatSendDto } from '../../common/dto/api.dto';
 import { safeStr } from '../../common/trim.util';
 import { SessionUser } from '../../common/types';
 import { FccConfigService } from '../../config/fcc-config.service';
@@ -354,29 +354,6 @@ export class SystemController {
   }
 
   @UseGuards(AuthGuard)
-  @Get('announcements')
-  @ApiTags('Server')
-  @ApiBearerAuth('bearer')
-  @ApiOperation({ summary: 'Read server announcements' })
-  @ApiResponse({ status: 200, description: 'Announcements data' })
-  announcements() {
-    return this.bridge.submit('announcements_read');
-  }
-
-  @UseGuards(AuthGuard)
-  @Put('announcements')
-  @ApiTags('Server')
-  @ApiBearerAuth('bearer')
-  @ApiOperation({ summary: 'Write server announcements' })
-  @ApiBody({ type: AnnouncementsWriteDto })
-  @ApiResponse({ status: 200, description: 'Announcements saved' })
-  announcementsWrite(@Body() body: { data?: unknown }) {
-    return this.bridge.submit('announcements_write', {
-      data: body.data ?? body,
-    });
-  }
-
-  @UseGuards(AuthGuard)
   @Post('chat/send')
   @ApiTags('Server')
   @ApiBearerAuth('bearer')
@@ -388,16 +365,6 @@ export class SystemController {
     const msg = String(body.message || '').trim();
     if (!msg) throw new BadRequestException('empty_message');
     return this.bridge.submit('chat_send_text', { message: msg });
-  }
-
-  @UseGuards(AuthGuard)
-  @Post('chat/send-announcement')
-  @ApiTags('Server')
-  @ApiBearerAuth('bearer')
-  @ApiOperation({ summary: 'Send an announcement message to in-game chat' })
-  @ApiResponse({ status: 200, description: 'Announcement sent' })
-  chatAnnouncement(@Body() body: { message?: string }) {
-    return this.bridge.submit('chat_send_text', { message: body.message });
   }
 
   @UseGuards(AuthGuard)

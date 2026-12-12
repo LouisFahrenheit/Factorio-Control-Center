@@ -129,9 +129,6 @@ describe('InstancesService', () => {
     };
 
     mockPaths = {
-      announcementsPath: jest
-        .fn()
-        .mockReturnValue(path.join(tempDir, 'announcements.json')),
       instanceLogPath: jest
         .fn()
         .mockReturnValue(path.join(tempDir, 'logs', 'instance.log')),

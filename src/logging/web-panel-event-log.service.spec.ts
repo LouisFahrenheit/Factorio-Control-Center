@@ -364,7 +364,6 @@ describe('WebPanelEventLogService', () => {
     it('logs saves and mod management operations', () => {
       const ops = [
         ['factorio_update', 'Updated Factorio server version'],
-        ['announcements_write', 'Updated server announcements'],
         ['write_commands_catalog', 'Updated RCON commands catalog'],
         ['mods_job_start', 'Started background mods job'],
         ['write_admin_list', 'Updated admin list'],

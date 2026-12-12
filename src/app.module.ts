@@ -26,6 +26,7 @@ import { ModsController } from './api/controllers/mods.controller';
 import { PlayersController } from './api/controllers/players.controller';
 import { MaintenanceController } from './api/controllers/maintenance.controller';
 import { SystemController } from './api/controllers/system.controller';
+import { GlobalChatController } from './api/controllers/global-chat.controller';
 import { ApiBridgeService } from './api/api-bridge.service';
 import { InstanceContextInterceptor } from './api/instance-context.interceptor';
 import { AuthController } from './auth/auth.controller';
@@ -62,7 +63,7 @@ import { ModPlanService } from './ops/mods/mod-plan.service';
 import { ModpacksOpsService } from './ops/modpacks/modpacks-ops.service';
 import { MapPresetsOpsService } from './ops/map-presets/map-presets-ops.service';
 import { FactorioUpdateService } from './ops/factorio-update/factorio-update.service';
-import { AnnouncementsOpsService } from './ops/announcements/announcements-ops.service';
+import { GlobalChatService } from './ops/global-chat/global-chat.service';
 import { ProgramOpsService } from './ops/program/program-ops.service';
 import { CommandsCatalogService } from './ops/commands-catalog.service';
 import { InstancePropagateService } from './ops/instance-propagate.service';
@@ -218,6 +219,7 @@ const configureSqlitePragmas = (db: unknown): void => {
     MetricsController,
     BackupController,
     ServerBackupController,
+    GlobalChatController,
   ],
   providers: [
     PathsService,
@@ -254,7 +256,7 @@ const configureSqlitePragmas = (db: unknown): void => {
     MapPresetsOpsService,
     FactorioUpdateService,
     CommandsCatalogService,
-    AnnouncementsOpsService,
+    GlobalChatService,
     ProgramOpsService,
     InstancePropagateService,
     InstanceHistoryService,

@@ -69,8 +69,6 @@ export const ENDPOINT_TAB_MAP: Record<string, FccTab> = {
   '/api/players/': 'players',
   '/api/chat-log': 'players',
   '/api/chat/send': 'players',
-  '/api/chat/send-announcement': 'players',
-  '/api/announcements': 'players',
   '/api/files/admin-list': 'players',
   '/api/files/ban-list': 'players',
   '/api/bans/': 'players',

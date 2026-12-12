@@ -397,8 +397,14 @@ export class ModsOpsService {
     if (scope === 'version' || scope === 'one') {
       if (!version) return { ok: false, error: 'empty_version' };
       const zp = join(sel.pm.modsDir, `${name}_${version}.zip`);
-      if (!existsSync(zp)) return { ok: false, error: 'zip_not_found' };
-      rmSync(zp, { force: true });
+      const dirPath = join(sel.pm.modsDir, `${name}_${version}`);
+      const targetPath = existsSync(zp)
+        ? zp
+        : existsSync(dirPath)
+          ? dirPath
+          : '';
+      if (!targetPath) return { ok: false, error: 'zip_not_found' };
+      rmSync(targetPath, { recursive: true, force: true });
       const remaining = installedModVersions(sel.pm.modsDir, name);
       if (!remaining.length) {
         writeModList(
@@ -417,9 +423,20 @@ export class ModsOpsService {
         }
       }
     } else {
-      for (const f of readdirSync(sel.pm.modsDir)) {
-        if (modNameFromZip(f).toLowerCase() === name.toLowerCase())
-          rmSync(join(sel.pm.modsDir, f), { force: true });
+      let entries: string[] = [];
+      try {
+        entries = readdirSync(sel.pm.modsDir);
+      } catch (err: unknown) {
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (code !== 'ENOENT') throw err;
+      }
+      for (const f of entries) {
+        if (modNameFromZip(f).toLowerCase() === name.toLowerCase()) {
+          rmSync(join(sel.pm.modsDir, f), { recursive: true, force: true });
+        }
       }
       writeModList(
         sel.pm,

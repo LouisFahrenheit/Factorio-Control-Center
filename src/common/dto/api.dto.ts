@@ -146,12 +146,6 @@ export class PlayerActionDto {
   reason?: string;
 }
 
-export class AnnouncementsWriteDto {
-  @ApiProperty({ required: false, description: 'Announcements data' })
-  @IsOptional()
-  data?: unknown;
-}
-
 export class MaintenanceSetDto {
   // Arbitrary maintenance configuration fields (task schedules, intervals, etc.)
   [key: string]: unknown;

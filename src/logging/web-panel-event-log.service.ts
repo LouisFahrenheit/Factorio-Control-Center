@@ -37,7 +37,6 @@ const LOGGED_OPS = new Set([
   'sync_bans',
   'write_admin_list',
   'factorio_update',
-  'announcements_write',
   'write_commands_catalog',
   'mods_job_start',
 ]);
@@ -305,9 +304,6 @@ export class WebPanelEventLogService {
         break;
       case 'factorio_update':
         message = `Updated Factorio server version`;
-        break;
-      case 'announcements_write':
-        message = `Updated server announcements`;
         break;
       case 'write_commands_catalog':
         message = `Updated RCON commands catalog`;

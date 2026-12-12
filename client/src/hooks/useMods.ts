@@ -284,6 +284,7 @@ export function useMods(
   const reload = useCallback(async () => {
     await qc.invalidateQueries({ queryKey: ['mods'] });
     void qc.invalidateQueries({ queryKey: ['map-gen', 'schema'] });
+    void qc.invalidateQueries({ queryKey: ['global-chat-config'] });
     await qc.refetchQueries({ queryKey: ['mods', 'list', instanceId] });
   }, [qc, instanceId]);
 
@@ -1387,12 +1388,23 @@ export function useMods(
         cancelLabel: t('common_cancel'),
         variant: 'danger',
         onConfirm: async () => {
-          await api('/api/mods/remove', {
-            method: 'POST',
-            body: JSON.stringify({ name }),
-          });
-          setModsMsg(t('updated_successfully'), false);
-          await reload();
+          try {
+            const res = await api<{ ok?: boolean; error?: string }>(
+              '/api/mods/remove',
+              {
+                method: 'POST',
+                body: JSON.stringify({ name }),
+              },
+            );
+            if (res?.ok === false) {
+              throw new Error(res.error || 'remove_failed');
+            }
+            setModsMsg(t('updated_successfully'), false);
+            await reload();
+          } catch (err: unknown) {
+            const text = err instanceof Error ? err.message : String(err);
+            setModsMsg(text, true);
+          }
         },
       });
     },

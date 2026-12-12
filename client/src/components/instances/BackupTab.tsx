@@ -77,7 +77,6 @@ const TAG_LABELS: Record<string, string> = {
   instance_logs: 'Logs',
   tls: 'TLS',
   map_presets: 'Presets',
-  announcements: 'Announce',
   env: 'Env',
 };
 

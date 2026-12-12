@@ -61,7 +61,6 @@ describe('BackupService', () => {
     const storageDir = path.join(tempDir, 'data', 'storage');
     const tlsDir = path.join(tempDir, 'data', 'security', 'tls');
     const mapPresetsDir = path.join(storageDir, 'map_presets');
-    const announcementsDir = path.join(storageDir, 'announcements');
     const instanceLogsDir = path.join(tempDir, 'data', 'logs', 'instances');
     const envFilePath = path.join(tempDir, '.env');
     const databasePath = path.join(dbDir, 'fcc_database.sqlite');
@@ -71,7 +70,7 @@ describe('BackupService', () => {
     fs.mkdirSync(dbDir, { recursive: true });
     fs.mkdirSync(tlsDir, { recursive: true });
     fs.mkdirSync(mapPresetsDir, { recursive: true });
-    fs.mkdirSync(announcementsDir, { recursive: true });
+    fs.mkdirSync(storageDir, { recursive: true });
     fs.mkdirSync(instanceLogsDir, { recursive: true });
 
     // Seed dummy files
@@ -80,10 +79,6 @@ describe('BackupService', () => {
     fs.writeFileSync(metricsDatabasePath, 'metrics-db-binary-mock');
     fs.writeFileSync(path.join(tlsDir, 'server.crt'), 'cert-data');
     fs.writeFileSync(path.join(mapPresetsDir, 'preset1.json'), '{"preset": 1}');
-    fs.writeFileSync(
-      path.join(announcementsDir, 'msg.json'),
-      '{"msg": "hello"}',
-    );
     fs.writeFileSync(path.join(instanceLogsDir, 'inst1.log'), 'factorio log 1');
 
     mockPaths = {
@@ -92,7 +87,6 @@ describe('BackupService', () => {
       storageDir,
       tlsDir,
       mapPresetsDir,
-      announcementsDir,
       instanceLogsDir,
       envFilePath,
       databasePath,
@@ -129,7 +123,6 @@ describe('BackupService', () => {
           'metrics',
           'tls',
           'map_presets',
-          'announcements',
           'instance_logs',
         ]),
       );

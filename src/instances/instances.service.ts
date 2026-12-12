@@ -347,9 +347,6 @@ export class InstancesService implements OnModuleInit {
 
     this.auditLog.purgeInstance(iid);
 
-    const annPath = this.paths.announcementsPath(iid);
-    if (existsSync(annPath)) rmSync(annPath, { force: true });
-
     const logDir = dirname(this.paths.instanceLogPath(iid));
     if (existsSync(logDir)) rmSync(logDir, { recursive: true, force: true });
 

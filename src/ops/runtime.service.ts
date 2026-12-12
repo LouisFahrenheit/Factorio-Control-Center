@@ -12,6 +12,7 @@ import { dirname, join } from 'path';
 import { randomBytes } from 'crypto';
 import { PathManager } from './path-manager';
 import { RconService } from './rcon.service';
+import type { GlobalChatHooks } from './global-chat/global-chat.types';
 import { InstanceItem } from '../common/types';
 import { PathsService } from '../config/paths.service';
 import { InstancesService } from '../instances/instances.service';
@@ -127,9 +128,23 @@ export class RuntimeService implements OnModuleDestroy {
 
   private playerStatsTimer: NodeJS.Timeout | null = null;
   private readonly stopHooks: ((instanceId: string) => void)[] = [];
+  private globalChatHooks: GlobalChatHooks | null = null;
 
   registerStopHook(fn: (instanceId: string) => void): void {
     this.stopHooks.push(fn);
+  }
+
+  setGlobalChatHooks(hooks: GlobalChatHooks): void {
+    this.globalChatHooks = hooks;
+  }
+
+  getOnlinePlayersSnapshot(): Record<string, string[]> {
+    const out: Record<string, string[]> = {};
+    for (const [id, rt] of this.runtimes.entries()) {
+      if (!rt.proc || rt.proc.exitCode !== null) continue;
+      out[id] = Object.keys(rt.onlinePlayers);
+    }
+    return out;
   }
 
   constructor(
@@ -363,8 +378,8 @@ export class RuntimeService implements OnModuleDestroy {
       const text = chunk.toString('utf-8');
       for (const line of text.split(/\r?\n/)) {
         if (!line) continue;
+        if (this.parseRuntimeLine(rt, line)) continue;
         rt.sessionRawLines.push(line);
-        this.parseRuntimeLine(rt, line);
         this.appendGameLogLine(rt, rt.logSession.formatLine(line));
       }
     };
@@ -427,6 +442,11 @@ export class RuntimeService implements OnModuleDestroy {
       rt.stopWatchdogActive = false;
       // Close the persistent RCON socket for this instance
       this.rcon.close(rt.rconHost, rt.rconPort);
+      try {
+        this.globalChatHooks?.onInstanceClosed(rt.instanceId);
+      } catch {
+        /* ignore global chat cleanup errors */
+      }
       this.emitServerShutdownLogOnce(rt);
 
       if (
@@ -862,7 +882,11 @@ export class RuntimeService implements OnModuleDestroy {
     this.appendRuntimeEvent(rt, '*** SERVER SHUTDOWN COMPLETE ***');
   }
 
-  private parseRuntimeLine(rt: InstanceRuntime, line: string): void {
+  private parseRuntimeLine(rt: InstanceRuntime, line: string): boolean {
+    if (this.globalChatHooks?.onStdoutLine(rt.instanceId, line)) {
+      return true;
+    }
+
     if (CHAT_LOG_TAG_RE.test(line)) {
       this.logRotation.appendLine(join(rt.serverPath, 'chat_log.txt'), line);
       // Push chat line to WebSocket subscribers
@@ -1154,7 +1178,7 @@ export class RuntimeService implements OnModuleDestroy {
       }
       // Notify: player joined
       void this.notifications.onPlayerJoin(rt.instanceId, pName);
-      return;
+      return false;
     }
 
     const leaveName =
@@ -1179,7 +1203,7 @@ export class RuntimeService implements OnModuleDestroy {
       }
       // Notify: player left
       void this.notifications.onPlayerLeave(rt.instanceId, pName);
-      return;
+      return false;
     }
 
     if (
@@ -1200,6 +1224,12 @@ export class RuntimeService implements OnModuleDestroy {
         void this.notifications.onServerStarted(rt.instanceId);
         // Handshake with FCC: Metrics mod
         void this.handshakeMetricsMod(rt.instanceId);
+        // Handshake with FCC: Global Chat mod
+        try {
+          this.globalChatHooks?.onInstanceInGame(rt.instanceId);
+        } catch {
+          /* ignore global chat handshake trigger errors */
+        }
       }
     }
 
@@ -1227,6 +1257,7 @@ export class RuntimeService implements OnModuleDestroy {
       if (!rt.shutdownMarkerAt) rt.shutdownMarkerAt = Date.now();
       this.scheduleShutdownKill(rt);
     }
+    return false;
   }
 
   private appendPlayerHistory(

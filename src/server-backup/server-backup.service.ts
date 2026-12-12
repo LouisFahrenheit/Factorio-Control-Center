@@ -104,7 +104,6 @@ const ALLOWED_CONFIG_ARCHIVE_PATHS = new Set<string>([
   'server_config/server-adminlist.json',
   'server_config/server-banlist.json',
   'server_config/server-whitelist.json',
-  'server_config/announcements.json',
 ]);
 
 @Injectable()
@@ -808,7 +807,6 @@ export class ServerBackupService implements OnModuleInit {
 
     const configBundle = collectConfigBundleFiles({
       serverPath: item.serverPath,
-      announcementsPath: this.paths.announcementsPath(item.id),
       includeModConfig,
       includeServerConfig,
     });
@@ -2101,11 +2099,6 @@ export class ServerBackupService implements OnModuleInit {
               'server_config/server-whitelist.json',
               join(targetItem.serverPath, 'server-whitelist.json'),
               'server-whitelist.json',
-            ],
-            [
-              'server_config/announcements.json',
-              this.paths.announcementsPath(targetItem.id),
-              'announcements.json',
             ],
           ];
           for (const [entryKey, dstPath, relLabel] of auxiliaryFiles) {

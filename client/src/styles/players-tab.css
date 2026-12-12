@@ -198,8 +198,7 @@
   outline: none;
 }
 
-#tabPanelStats .players-tab__chat-send-btn,
-#tabPanelStats .players-tab__chat-announce-btn {
+#tabPanelStats .players-tab__chat-send-btn {
   height: 36px;
   min-height: 36px;
   padding: 0 14px;

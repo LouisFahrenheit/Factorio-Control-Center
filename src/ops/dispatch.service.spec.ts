@@ -11,7 +11,6 @@ import { ModsOpsService } from './mods/mods-ops.service';
 import { ModpacksOpsService } from './modpacks/modpacks-ops.service';
 import { MapPresetsOpsService } from './map-presets/map-presets-ops.service';
 import { FactorioUpdateService } from './factorio-update/factorio-update.service';
-import { AnnouncementsOpsService } from './announcements/announcements-ops.service';
 import { CommandsCatalogService } from './commands-catalog.service';
 import { LocaleService } from '../locale/locale.service';
 import { MaintenanceService } from '../maintenance/maintenance.service';
@@ -34,7 +33,6 @@ describe('DispatchService', () => {
   let mockModpacks: Partial<ModpacksOpsService>;
   let mockMapPresets: Partial<MapPresetsOpsService>;
   let mockFactorioUpdate: Partial<FactorioUpdateService>;
-  let mockAnnouncements: Partial<AnnouncementsOpsService>;
   let mockProgram: Partial<ProgramOpsService>;
   let mockCommands: Partial<CommandsCatalogService>;
   let mockLocale: Partial<LocaleService>;
@@ -107,11 +105,6 @@ describe('DispatchService', () => {
     };
 
     mockFactorioUpdate = {};
-    mockAnnouncements = {
-      read: jest.fn().mockReturnValue({ announcements: [] }),
-      write: jest.fn().mockReturnValue({ ok: true }),
-    };
-
     mockProgram = {
       get: jest.fn().mockReturnValue({ version: '1.1.3' }),
       set: jest.fn().mockReturnValue({ ok: true }),
@@ -152,7 +145,6 @@ describe('DispatchService', () => {
       mockModpacks as ModpacksOpsService,
       mockMapPresets as MapPresetsOpsService,
       mockFactorioUpdate as FactorioUpdateService,
-      mockAnnouncements as AnnouncementsOpsService,
       mockProgram as ProgramOpsService,
       mockCommands as CommandsCatalogService,
       mockLocale as LocaleService,

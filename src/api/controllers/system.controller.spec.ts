@@ -260,7 +260,7 @@ describe('SystemController', () => {
     });
   });
 
-  describe('announcements and chat', () => {
+  describe('server settings and chat', () => {
     it('serverSettings and serverSettingsWrite dispatch settings commands', async () => {
       await controller.serverSettings();
       expect(mockBridge.submit).toHaveBeenCalledWith('read_server_settings');
@@ -273,16 +273,6 @@ describe('SystemController', () => {
       });
     });
 
-    it('announcements and announcementsWrite dispatch read/write commands', async () => {
-      await controller.announcements();
-      expect(mockBridge.submit).toHaveBeenCalledWith('announcements_read');
-
-      await controller.announcementsWrite({ data: 'Maintenance soon' });
-      expect(mockBridge.submit).toHaveBeenCalledWith('announcements_write', {
-        data: 'Maintenance soon',
-      });
-    });
-
     it('chatSend validates empty message and dispatches', async () => {
       expect(() => controller.chatSend({ message: '   ' })).toThrow(
         BadRequestException,
@@ -291,13 +281,6 @@ describe('SystemController', () => {
       await controller.chatSend({ message: 'Hello server' });
       expect(mockBridge.submit).toHaveBeenCalledWith('chat_send_text', {
         message: 'Hello server',
-      });
-    });
-
-    it('chatAnnouncement dispatches chat_send_text', async () => {
-      await controller.chatAnnouncement({ message: 'Announcement' });
-      expect(mockBridge.submit).toHaveBeenCalledWith('chat_send_text', {
-        message: 'Announcement',
       });
     });
 

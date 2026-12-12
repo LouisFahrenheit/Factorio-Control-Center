@@ -11,6 +11,7 @@ import { PagesController } from './pages/pages.controller';
 import { FallbackController } from './pages/fallback.controller';
 import { BackupModule } from './backup/backup.module';
 import { ServerBackupController } from './server-backup/server-backup.controller';
+import { GlobalChatController } from './api/controllers/global-chat.controller';
 
 interface DynamicModuleLike {
   module?: unknown;
@@ -55,7 +56,8 @@ describe('AppModule', () => {
       expect(controllers).toContain(PagesController);
       expect(controllers).toContain(FallbackController);
       expect(controllers).toContain(ServerBackupController);
-      expect(controllers.length).toBe(17);
+      expect(controllers).toContain(GlobalChatController);
+      expect(controllers.length).toBe(18);
     });
 
     it('should register global InstanceContextInterceptor provider', () => {

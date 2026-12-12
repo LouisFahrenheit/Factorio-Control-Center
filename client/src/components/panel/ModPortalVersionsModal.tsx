@@ -3,6 +3,7 @@ import { IconRefresh } from '@tabler/icons-react';
 import { AppIcon } from '../AppIcon';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
 import { api } from '../../api/client';
+import { feedbackErr } from '../../lib/apiFeedback';
 import { formatPanelDateOnly } from '../../lib/datetimeUtils';
 import { openFccConfirmModal } from '../../lib/fccConfirmModal';
 import { getModPortalUrl, parseModInput } from '../../lib/modUtils';
@@ -148,15 +149,31 @@ export function ModPortalVersionsModal({
       cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: async () => {
-        await api('/api/mods/remove', {
-          method: 'POST',
-          body: JSON.stringify({ name: modId, scope: 'version', version }),
-        });
-        const res = await api<ModPortalReleasesResponse>(
-          `/api/mods/portal-releases/${encodeURIComponent(cleanName)}`,
-        );
-        setData(res);
-        if (onModListChange) onModListChange();
+        try {
+          const rmRes = await api<{ ok?: boolean; error?: string }>(
+            '/api/mods/remove',
+            {
+              method: 'POST',
+              body: JSON.stringify({ name: modId, scope: 'version', version }),
+            },
+          );
+          if (rmRes?.ok === false) {
+            throw new Error(rmRes.error || 'remove_failed');
+          }
+          if (onModListChange) onModListChange();
+          try {
+            const res = await api<ModPortalReleasesResponse>(
+              `/api/mods/portal-releases/${encodeURIComponent(cleanName)}`,
+            );
+            setData(res);
+          } catch {
+            /* ignore refresh failure if local mod is not on portal */
+          }
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          setError(msg);
+          feedbackErr(t('mods_btn'), msg, t);
+        }
       },
     });
   };

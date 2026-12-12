@@ -21,6 +21,8 @@ import {
   IconListCheck,
   IconWebhook,
   IconNetwork,
+  IconMessages,
+  IconSpeakerphone,
 } from '@tabler/icons-react';
 import { FactorioPortalUsername } from '../FactorioPortalUsername';
 import { FccSwitch } from '../FccSwitch';
@@ -34,6 +36,8 @@ import { useProgramLogHistory } from '../../hooks/useProgramLogHistory';
 import { ServerLogHistoryModal } from '../panel/ServerLogHistoryModal';
 import { TabPanelsTransition } from '../TabPanelsTransition';
 import { IntegrationsTab } from './IntegrationsTab';
+import { GlobalChatTab } from './GlobalChatTab';
+import { AnnouncementsTab } from './AnnouncementsTab';
 import type { InstanceItem } from '../../types/instance';
 import { SlidingTabIndicator } from '../SlidingTabHighlight';
 import {
@@ -41,7 +45,13 @@ import {
   TAB_INDICATOR_ID_ATTR,
 } from '../../hooks/useSlidingTabIndicator';
 
-export type SettingsSubTab = 'general' | 'network' | 'logs' | 'integrations';
+export type SettingsSubTab =
+  | 'general'
+  | 'network'
+  | 'logs'
+  | 'integrations'
+  | 'global-chat'
+  | 'announcements';
 
 interface InstanceSettingsTabProps {
   settings: ProgramSettingsApi;
@@ -291,6 +301,40 @@ export function InstanceSettingsTab({
             <span className="sub-tabs__tab-inner">
               <IconWebhook size={16} />
               {t('settings_subtab_integrations')}
+            </span>
+          </button>
+          <button
+            type="button"
+            id="settingsSubTabGlobalChatBtn"
+            className={
+              'sub-tabs__tab btn--with-icon' +
+              (subTab === 'global-chat' ? ' sub-tabs__tab--active' : '')
+            }
+            role="tab"
+            aria-selected={subTab === 'global-chat'}
+            {...{ [TAB_INDICATOR_ID_ATTR]: 'global-chat' }}
+            onClick={() => setSubTab('global-chat')}
+          >
+            <span className="sub-tabs__tab-inner">
+              <IconMessages size={16} />
+              {t('settings_subtab_global_chat')}
+            </span>
+          </button>
+          <button
+            type="button"
+            id="settingsSubTabAnnouncementsBtn"
+            className={
+              'sub-tabs__tab btn--with-icon' +
+              (subTab === 'announcements' ? ' sub-tabs__tab--active' : '')
+            }
+            role="tab"
+            aria-selected={subTab === 'announcements'}
+            {...{ [TAB_INDICATOR_ID_ATTR]: 'announcements' }}
+            onClick={() => setSubTab('announcements')}
+          >
+            <span className="sub-tabs__tab-inner">
+              <IconSpeakerphone size={16} />
+              {t('settings_subtab_announcements')}
             </span>
           </button>
         </div>
@@ -1182,6 +1226,16 @@ export function InstanceSettingsTab({
         {/* ── Tab 4: Integrations (Интеграции) ── */}
         {subTab === 'integrations' && (
           <IntegrationsTab instances={instances} t={t} />
+        )}
+
+        {/* ── Tab 5: Global Chat (Глобальный чат) ── */}
+        {subTab === 'global-chat' && (
+          <GlobalChatTab instances={instances} t={t} />
+        )}
+
+        {/* ── Tab 6: Announcements (Объявления) ── */}
+        {subTab === 'announcements' && (
+          <AnnouncementsTab instances={instances} t={t} />
         )}
       </TabPanelsTransition>
     </div>

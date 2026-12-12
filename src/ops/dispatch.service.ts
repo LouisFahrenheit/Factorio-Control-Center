@@ -15,7 +15,6 @@ import { ModsOpsService } from './mods/mods-ops.service';
 import { ModpacksOpsService } from './modpacks/modpacks-ops.service';
 import { MapPresetsOpsService } from './map-presets/map-presets-ops.service';
 import { FactorioUpdateService } from './factorio-update/factorio-update.service';
-import { AnnouncementsOpsService } from './announcements/announcements-ops.service';
 import { CommandsCatalogService } from './commands-catalog.service';
 import { diffCommandsCatalog } from './commands-catalog-history.util';
 import { ProgramOpsService } from './program/program-ops.service';
@@ -72,7 +71,6 @@ export class DispatchService {
     private readonly modpacks: ModpacksOpsService,
     private readonly mapPresets: MapPresetsOpsService,
     private readonly factorioUpdate: FactorioUpdateService,
-    private readonly announcements: AnnouncementsOpsService,
     private readonly program: ProgramOpsService,
     private readonly commands: CommandsCatalogService,
     private readonly locale: LocaleService,
@@ -529,10 +527,6 @@ export class DispatchService {
             ? (kwargs.presets as { name?: string; state?: unknown }[])
             : [],
         );
-      case 'announcements_read':
-        return this.announcements.read();
-      case 'announcements_write':
-        return this.announcements.write(kwargs.data);
       case 'get_program_settings':
         return this.program.get();
       case 'verify_factorio_credentials':

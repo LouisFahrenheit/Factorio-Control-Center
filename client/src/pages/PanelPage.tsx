@@ -7,7 +7,6 @@ import { AppStatusBar } from '../components/AppStatusBar';
 import { CircuitWireConnection } from '../components/instances/CircuitWireConnection';
 import { AboutModal } from '../components/modals/AboutModal';
 import { UserSettingsModal } from '../components/modals/UserSettingsModal';
-import { AnnouncementsModal } from '../components/panel/AnnouncementsModal';
 import { CommandEditorModal } from '../components/panel/CommandEditorModal';
 import { CommandsTab } from '../components/panel/CommandsTab';
 import { ControlTab } from '../components/panel/ControlTab';
@@ -24,7 +23,6 @@ import { StatsTab } from '../components/panel/StatsTab';
 import { MonitoringTab } from '../components/panel/MonitoringTab';
 import { isAdmin, useAuth, userHasTab } from '../hooks/useAuth';
 import { useAppShellReveal } from '../hooks/useAppShellReveal';
-import { useAnnouncements } from '../hooks/useAnnouncements';
 import { useCommandEditor } from '../hooks/useCommandEditor';
 import { useCommands } from '../hooks/useCommands';
 import { useFactorioUpdate } from '../hooks/useFactorioUpdate';
@@ -192,16 +190,6 @@ export default function PanelPage() {
 
   const serverRunning = panelKind === 'running';
   const maintenanceLocked = panelKind === 'maintenance';
-  const onlineCount = Array.isArray(status?.online_players)
-    ? status.online_players.length
-    : 0;
-  const announcements = useAnnouncements(
-    !!selectedId,
-    selectedId,
-    serverRunning,
-    onlineCount,
-    t,
-  );
 
   useEffect(() => {
     document.body.classList.remove('instance-mode');
@@ -300,9 +288,6 @@ export default function PanelPage() {
               {activeTab === 'stats' && (
                 <StatsTab
                   players={players}
-                  announcements={announcements}
-                  canAnnounce={userHasTab(user, 'players')}
-                  announceDisabled={maintenanceLocked}
                   serverRunning={serverRunning}
                   maintenanceLocked={maintenanceLocked}
                   t={t}
@@ -341,7 +326,6 @@ export default function PanelPage() {
         t={t}
       />
       <CreateSaveModal createSave={saves.createSaveDialog} t={t} />
-      <AnnouncementsModal announcements={announcements} t={t} />
       <ModJobModal modJob={modJob} t={t} />
       {(activeTab === 'commands' || commandEditor.open) && (
         <CommandEditorModal editor={commandEditor} t={t} />

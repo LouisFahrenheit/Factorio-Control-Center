@@ -296,7 +296,7 @@ export function parseModInput(raw: string): {
 
 export type FccModBadgeKind = 'official' | 'community';
 
-const OFFICIAL_FCC_MODS = new Set(['fcc-metrics']);
+const OFFICIAL_FCC_MODS = new Set(['fcc-metrics', 'fcc-global-chat']);
 const COMMUNITY_FCC_MODS = new Set<string>();
 
 export function getFccModBadgeKind(

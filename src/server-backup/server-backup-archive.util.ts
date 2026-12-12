@@ -279,7 +279,6 @@ export function scanInstalledModVersionLocks(
 
 export function collectConfigBundleFiles(opts: {
   serverPath: string;
-  announcementsPath: string;
   includeModConfig: boolean;
   includeServerConfig: boolean;
 }): CollectedConfigBundle {
@@ -330,7 +329,6 @@ export function collectConfigBundleFiles(opts: {
         join(opts.serverPath, 'server-whitelist.json'),
         'server_config/server-whitelist.json',
       ],
-      [opts.announcementsPath, 'server_config/announcements.json'],
     ];
     for (const [diskPath, archivePath] of serverFiles) {
       if (existsSync(diskPath)) {

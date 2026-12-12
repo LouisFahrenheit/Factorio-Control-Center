@@ -21,7 +21,6 @@ export class PathsService {
   readonly instanceLogsDir: string;
 
   // Specific storage subdirs
-  readonly announcementsDir: string;
   readonly modpacksDir: string;
   readonly mapPresetsDir: string;
   readonly tlsDir: string;
@@ -66,7 +65,6 @@ export class PathsService {
     this.instanceLogsDir = join(this.dataDir, 'logs', 'instances');
 
     // Storage folders
-    this.announcementsDir = join(this.storageDir, 'announcements');
     this.modpacksDir = join(this.storageDir, 'modpacks');
     this.mapPresetsDir = join(this.storageDir, 'map_presets');
     this.tlsDir = join(this.securityDir, 'tls');
@@ -101,7 +99,6 @@ export class PathsService {
       this.dbDir,
       this.storageDir,
       this.securityDir,
-      this.announcementsDir,
       this.modpacksDir,
       this.mapPresetsDir,
       this.tlsDir,
@@ -128,9 +125,5 @@ export class PathsService {
 
   auditLogPath(): string {
     return join(this.logsDir, 'audit.log');
-  }
-
-  announcementsPath(instanceId: string): string {
-    return join(this.announcementsDir, `${instanceId}.json`);
   }
 }

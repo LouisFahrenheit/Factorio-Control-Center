@@ -185,7 +185,6 @@ describe('ServerBackupService', () => {
 
     const paths = {
       saveBackupsDir: vaultDir,
-      announcementsPath: (id: string) => join(tempDir, `ann_${id}.json`),
     } as unknown as PathsService;
 
     const config = {

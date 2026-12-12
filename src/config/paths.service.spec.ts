@@ -75,8 +75,5 @@ describe('PathsService', () => {
       join(paths.logsDir, 'maintenance_scheduler.log'),
     );
     expect(paths.auditLogPath()).toBe(join(paths.logsDir, 'audit.log'));
-    expect(paths.announcementsPath('srv-1')).toBe(
-      join(paths.announcementsDir, 'srv-1.json'),
-    );
   });
 });

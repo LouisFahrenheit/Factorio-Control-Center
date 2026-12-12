@@ -273,15 +273,6 @@ export class BackupService {
           sections.push('map_presets');
         }
 
-        // Storage: Announcements (only if not empty)
-        if (hasFiles(this.paths.announcementsDir)) {
-          archive.directory(
-            this.paths.announcementsDir,
-            'storage/announcements',
-          );
-          sections.push('announcements');
-        }
-
         // Logs: Instance logs (optional, only if not empty)
         if (opts.includeLogs && hasFiles(this.paths.instanceLogsDir)) {
           archive.directory(this.paths.instanceLogsDir, 'logs/instances');
@@ -412,8 +403,6 @@ export class BackupService {
             sections.push('instance_logs');
           if (actualFiles.some((p: string) => p.includes('map_presets/')))
             sections.push('map_presets');
-          if (actualFiles.some((p: string) => p.includes('announcements/')))
-            sections.push('announcements');
           if (actualFiles.some((p: string) => p.includes('.env')))
             sections.push('env');
         }
@@ -617,14 +606,6 @@ export class BackupService {
           destPath = join(
             this.paths.mapPresetsDir,
             pathStr.replace(/^(storage\/map_presets|map_presets)\//, ''),
-          );
-        } else if (
-          pathStr.startsWith('storage/announcements/') ||
-          pathStr.startsWith('announcements/')
-        ) {
-          destPath = join(
-            this.paths.announcementsDir,
-            pathStr.replace(/^(storage\/announcements|announcements)\//, ''),
           );
         } else if (
           pathStr.startsWith('logs/instances/') ||
