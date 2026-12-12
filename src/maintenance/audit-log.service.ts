@@ -332,6 +332,8 @@ export class AuditLogService {
     else if (kind === 'server_backup_pin' || kind === 'server_backup_unpin')
       kind = 'Backup Pin';
     else if (kind === 'server_backup_rename') kind = 'Backup Rename';
+    else if (kind === 'global_chat_broadcast') kind = 'Announcement';
+    else if (kind.startsWith('global_chat')) kind = 'Global Chat';
     else kind = kind.charAt(0).toUpperCase() + kind.slice(1);
 
     const statusPart = opts.success === false ? ' [FAILED]' : '';

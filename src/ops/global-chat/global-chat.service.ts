@@ -13,6 +13,7 @@ import { join } from 'path';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { SystemPreference } from '../../config/system-preference.entity';
 import { InstancesService } from '../../instances/instances.service';
+import { AuditLogService } from '../../maintenance/audit-log.service';
 import { safeTrim } from '../../common/trim.util';
 import { installedModVersions, readModList, writeModList } from '../ops-utils';
 import { ModPortalService } from '../mod-portal/mod-portal.service';
@@ -61,6 +62,8 @@ const WEB_TAG = 'FCC';
 const WEB_TAG_COLOR = '#94A3B8';
 const GLOBAL_CHAT_MOD_NAME = 'fcc-global-chat';
 const GLOBAL_CHAT_PREF_KEY = 'global_chat.config';
+const WHO_COOLDOWN_MS = 2000;
+const WHO_RATE_MAP_MAX = 500;
 const RESTART_STOP_WAIT_MS = 240_000;
 const RESTART_KILL_WAIT_MS = 35_000;
 
@@ -178,6 +181,7 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(GlobalChatService.name);
   private readonly sessions = new Map<string, ModSession>();
   private readonly playerRates = new Map<string, PlayerRateState>();
+  private readonly whoLastAt = new Map<string, number>();
   private readonly feed: GlobalChatFeedEntry[] = [];
   private configCache: GlobalChatConfig | null = null;
   private broadcastTimer: NodeJS.Timeout | null = null;
@@ -191,6 +195,7 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly config?: FccConfigService,
     @Optional() private readonly modPortal?: ModPortalService,
     @Optional() private readonly modPlan?: ModPlanService,
+    @Optional() private readonly auditLog?: AuditLogService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -834,6 +839,18 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
         preset.lastAutoSentAt = now;
         dirty = true;
       }
+      if (res.ok) {
+        this.auditLog?.record({
+          event_kind: 'global_chat_broadcast',
+          trigger: 'scheduled',
+          success: true,
+          detail: {
+            message: `Scheduled announcement "${preset.title || preset.id}" sent to ${res.deliveredCount} server(s)`,
+            broadcast_id: preset.id,
+            target: preset.target,
+          },
+        });
+      }
     }
 
     if (dirty) {
@@ -931,11 +948,24 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
   ): Promise<void> {
     if (!this.isModConnected(sourceInstanceId)) return;
     const cfg = this.getConfig();
+    if (!cfg.enabled && !cfg.allowPm) return;
+    if (!this.allowWhoRequest(sourceInstanceId, author)) return;
+
+    // With PM enabled every connected server is reachable; otherwise only the requester's channel
+    let visible: Set<string> | null = null;
+    if (!cfg.allowPm) {
+      const channel = cfg.channels.find(
+        (ch) => ch.enabled && ch.instanceIds.includes(sourceInstanceId),
+      );
+      visible = new Set(channel ? channel.instanceIds : []);
+    }
+
     const snapshot = this.runtime.getOnlinePlayersSnapshot();
     const servers: Array<{ tag: string; tc: string; players: string[] }> = [];
 
     for (const [instanceId, players] of Object.entries(snapshot)) {
       if (!this.isModConnected(instanceId) || players.length === 0) continue;
+      if (visible && !visible.has(instanceId)) continue;
       const meta = this.resolveServerMeta(instanceId, cfg);
       servers.push({
         tag: meta.tag,
@@ -1155,6 +1185,20 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
     state.lastHash = messageKey;
     state.lastHashAt = now;
     return 'ok';
+  }
+
+  private allowWhoRequest(instanceId: string, author: string): boolean {
+    const now = Date.now();
+    const key = `${instanceId}:${author.toLowerCase()}`;
+    const last = this.whoLastAt.get(key) ?? 0;
+    if (now - last < WHO_COOLDOWN_MS) return false;
+    if (this.whoLastAt.size >= WHO_RATE_MAP_MAX) {
+      for (const [k, ts] of this.whoLastAt) {
+        if (now - ts >= WHO_COOLDOWN_MS) this.whoLastAt.delete(k);
+      }
+    }
+    this.whoLastAt.set(key, now);
+    return true;
   }
 
   private isModConnected(instanceId: string): boolean {

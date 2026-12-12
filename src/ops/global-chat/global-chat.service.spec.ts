@@ -376,6 +376,51 @@ describe('GlobalChatService', () => {
       ]);
     });
 
+    it('limits who replies to the requester channel when PM is off and throttles repeated requests', async () => {
+      await service.saveConfig({
+        ...service.getConfig(),
+        allowPm: false,
+      });
+      const token = handshakeTokenByInstance.inst_a;
+      rconCalls = [];
+      service.handleStdoutLine(
+        'inst_a',
+        `[FCC-GC:${token}] {"t":"who","p":"Vasya"}`,
+      );
+      await new Promise((r) => setImmediate(r));
+      const first = decodeDeliveries().filter((d) => d.payload.k === 'who');
+      expect(first).toHaveLength(1);
+      expect(first[0]?.payload.servers).toEqual([
+        { tag: 'SA', tc: '#38BDF8', players: ['Vasya'] },
+        { tag: 'K2', tc: '#A78BFA', players: ['Petya'] },
+      ]);
+
+      rconCalls = [];
+      service.handleStdoutLine(
+        'inst_a',
+        `[FCC-GC:${token}] {"t":"who","p":"Vasya"}`,
+      );
+      await new Promise((r) => setImmediate(r));
+      expect(decodeDeliveries().filter((d) => d.payload.k === 'who')).toEqual(
+        [],
+      );
+
+      await service.saveConfig({
+        ...service.getConfig(),
+        enabled: false,
+        allowPm: false,
+      });
+      rconCalls = [];
+      service.handleStdoutLine(
+        'inst_b',
+        `[FCC-GC:${handshakeTokenByInstance.inst_b}] {"t":"who","p":"Petya"}`,
+      );
+      await new Promise((r) => setImmediate(r));
+      expect(decodeDeliveries().filter((d) => d.payload.k === 'who')).toEqual(
+        [],
+      );
+    });
+
     it('handles who requests and sendFromPanel broadcasts', async () => {
       const token = handshakeTokenByInstance.inst_a;
       service.handleStdoutLine(
