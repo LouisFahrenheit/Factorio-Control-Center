@@ -63,9 +63,16 @@ export class InstancesController {
     const items = Array.isArray(data.items)
       ? (data.items as Record<string, unknown>[])
       : [];
-    const filtered = allowed.includes('*')
-      ? items
-      : items.filter((it) => allowed.includes(safeStr(it.id)));
+    const filtered = (
+      allowed.includes('*')
+        ? items
+        : items.filter((it) => allowed.includes(safeStr(it.id)))
+    ).map((it) => {
+      if (user.role === 'administrator') return it;
+      const redacted = { ...it };
+      delete redacted.rconPassword;
+      return redacted;
+    });
     let selectedId = token ? this.sessions.getSelectedInstanceId(token) : '';
     if (selectedId && !allowed.includes('*') && !allowed.includes(selectedId)) {
       selectedId = '';

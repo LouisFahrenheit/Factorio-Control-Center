@@ -1,5 +1,9 @@
 import { Logger } from '@nestjs/common';
 
+if (!process.env.APP_SECRET) {
+  process.env.APP_SECRET = 'jest-test-app-secret-key';
+}
+
 // archiver v8 is ESM-only and cannot be parsed by Jest in CJS mode; specs that
 // need different behaviour can still override this with their own jest.mock.
 jest.mock('archiver', () =>

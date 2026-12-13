@@ -49,6 +49,10 @@ jest.mock('./config/db-bootstrap-backup', () => ({
   backupDbBeforeStartup: jest.fn(),
 }));
 
+jest.mock('./config/env-bootstrap.util', () => ({
+  ensureBootstrapEnv: jest.fn(),
+}));
+
 jest.mock('./ws/ws-adapter', () => ({
   FccWsAdapter: jest.fn().mockImplementation(() => ({
     setHttpServer: jest.fn(),

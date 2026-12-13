@@ -34,6 +34,7 @@ import { resolveAppBuild } from '../../common/app-build.util';
 import { getDockerVolumes, isDockerContainer } from '../../common/docker.util';
 import { ChatSendDto } from '../../common/dto/api.dto';
 import { safeStr } from '../../common/trim.util';
+import { sanitizeContactLinkUrl } from '../../common/url-guard';
 import { SessionUser } from '../../common/types';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { APP_VERSION } from '../../constants/fcc.constants';
@@ -145,7 +146,8 @@ export class SystemController {
       public_page_hide_subtitle: w.public_page_hide_subtitle || false,
       public_page_allow_mod_downloads: w.public_page_allow_mod_downloads,
       public_page_show_players: w.public_page_show_players,
-      public_page_contact_link: w.public_page_contact_link || '',
+      public_page_contact_link:
+        sanitizeContactLinkUrl(w.public_page_contact_link) ?? '',
     };
   }
 

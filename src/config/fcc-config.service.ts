@@ -4,7 +4,21 @@ import { Repository } from 'typeorm';
 import { ConfigService } from '@nestjs/config';
 import { SystemPreference } from './system-preference.entity';
 import { encryptString, decryptString } from '../common/crypto.util';
-import type { GlobalNotifConfig } from '../notifications/notifications-config';
+import {
+  decryptWebhookTargetsJson,
+  encryptWebhookTargetsJson,
+  type GlobalNotifConfig,
+} from '../notifications/notifications-config';
+
+const ENCRYPTED_PREF_SUFFIXES = [
+  '.global_token',
+  '.tls_key_password',
+  '.telegram_bot_token',
+] as const;
+
+function isEncryptedScalarPrefKey(key: string): boolean {
+  return ENCRYPTED_PREF_SUFFIXES.some((suffix) => key.endsWith(suffix));
+}
 
 export interface WebPanelIni {
   listen_host: string;
@@ -64,31 +78,66 @@ export class FccConfigService implements OnModuleInit {
     await this.reload();
   }
 
+  get appSecret(): string {
+    return (
+      this.env.get<string>('APP_SECRET') ||
+      process.env.APP_SECRET ||
+      ''
+    ).trim();
+  }
+
+  private decodePrefFromDb(
+    key: string,
+    raw: string,
+    appSecret: string,
+  ): string {
+    if (!raw) return '';
+    if (isEncryptedScalarPrefKey(key)) {
+      return decryptString(raw, appSecret);
+    }
+    if (key.endsWith('.webhook_targets')) {
+      return decryptWebhookTargetsJson(raw, appSecret);
+    }
+    return raw;
+  }
+
+  private encodePrefForDb(
+    key: string,
+    plaintext: string,
+    appSecret: string,
+  ): string {
+    if (!plaintext) return '';
+    if (isEncryptedScalarPrefKey(key)) {
+      return plaintext.startsWith('enc:')
+        ? plaintext
+        : encryptString(plaintext, appSecret);
+    }
+    if (key.endsWith('.webhook_targets')) {
+      return encryptWebhookTargetsJson(plaintext, appSecret);
+    }
+    return plaintext;
+  }
+
   async reload(): Promise<void> {
     const all = await this.sysPrefs.find();
     this.cache = {};
-    const appSecret =
-      this.env.get<string>('APP_SECRET') || process.env.APP_SECRET || '';
+    const appSecret = this.appSecret;
 
     for (const p of all) {
-      if (p.key.endsWith('.global_token')) {
-        this.cache[p.key] = decryptString(p.value || '', appSecret);
-      } else {
-        this.cache[p.key] = p.value || '';
-      }
+      this.cache[p.key] = this.decodePrefFromDb(
+        p.key,
+        p.value || '',
+        appSecret,
+      );
     }
     this.log.debug(`Loaded ${all.length} preferences from database.`);
   }
 
   async updatePreferences(changes: Record<string, string>): Promise<void> {
-    const appSecret =
-      this.env.get<string>('APP_SECRET') || process.env.APP_SECRET || '';
+    const appSecret = this.appSecret;
 
     for (const [key, value] of Object.entries(changes)) {
-      let finalValue = value;
-      if (key === 'web_panel.global_token' && value) {
-        finalValue = encryptString(value, appSecret);
-      }
+      const finalValue = this.encodePrefForDb(key, value, appSecret);
       await this.sysPrefs.save({ key, value: finalValue });
     }
 
@@ -400,8 +449,7 @@ export class FccConfigService implements OnModuleInit {
     section: string,
     updates: Record<string, unknown>,
   ): Promise<void> {
-    const appSecret =
-      this.env.get<string>('APP_SECRET') || process.env.APP_SECRET || '';
+    const appSecret = this.appSecret;
 
     for (const [k, v] of Object.entries(updates)) {
       if (v === undefined) continue;
@@ -420,8 +468,7 @@ export class FccConfigService implements OnModuleInit {
                 : JSON.stringify(v);
       this.cache[key] = value; // Cache plaintext
 
-      const dbValue =
-        k === 'global_token' ? encryptString(value, appSecret) : value;
+      const dbValue = this.encodePrefForDb(key, value, appSecret);
 
       await this.sysPrefs.upsert({ key: key, value: dbValue }, ['key']);
     }

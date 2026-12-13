@@ -29,6 +29,15 @@ describe('crypto.util', () => {
       const enc2 = encryptString('same text', secret);
       expect(enc1).not.toBe(enc2);
     });
+
+    it('throws when APP_SECRET is empty or whitespace', () => {
+      expect(() => encryptString('secret data', '')).toThrow(
+        'APP_SECRET is required',
+      );
+      expect(() => encryptString('secret data', '   ')).toThrow(
+        'APP_SECRET is required',
+      );
+    });
   });
 
   describe('decryptString', () => {
@@ -95,6 +104,14 @@ describe('crypto.util', () => {
 
     it('returns empty string if hex decoding fails or is malformed', () => {
       expect(decryptString('enc:not-hex:not-hex:not-hex', secret)).toBe('');
+    });
+
+    it('throws when decrypting an enc: payload with an empty APP_SECRET', () => {
+      const encrypted = encryptString('secret data', secret);
+      expect(() => decryptString(encrypted, '')).toThrow(
+        'APP_SECRET is required',
+      );
+      expect(decryptString('legacy-plain', '')).toBe('legacy-plain');
     });
   });
 });

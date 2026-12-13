@@ -228,7 +228,7 @@ describe('EventsGateway', () => {
       expect(adminClient.join).toHaveBeenCalledWith('instance:any-instance');
     });
 
-    it('refuses live data to users without the control or players tab', async () => {
+    it('joins status room but omits logs and players sub-rooms without control or players tab', async () => {
       const noTab = createMockSocket('no-tab', 'token-no-tab');
       sessionsMock.resolve.mockResolvedValue({
         username: 'viewer',
@@ -242,7 +242,9 @@ describe('EventsGateway', () => {
       await gateway.handleSubscribe(noTab as unknown as Socket, {
         instanceId: 'inst-1',
       });
-      expect(noTab.join).not.toHaveBeenCalled();
+      expect(noTab.join).toHaveBeenCalledWith('instance:inst-1');
+      expect(noTab.join).not.toHaveBeenCalledWith('instance:inst-1:logs');
+      expect(noTab.join).not.toHaveBeenCalledWith('instance:inst-1:players');
     });
 
     it('disconnects on subscribe when the session was revoked meanwhile', async () => {
@@ -282,10 +284,10 @@ describe('EventsGateway', () => {
   });
 
   describe('emit methods', () => {
-    it('emits log_line to instance room', () => {
+    it('emits log_line to instance logs room', () => {
       gateway.emitLogLine('inst-10', 'server started');
 
-      expect(mockServer.to).toHaveBeenCalledWith('instance:inst-10');
+      expect(mockServer.to).toHaveBeenCalledWith('instance:inst-10:logs');
       expect(mockRoomEmitter.emit).toHaveBeenCalledWith('log_line', {
         instanceId: 'inst-10',
         line: 'server started',
@@ -303,23 +305,23 @@ describe('EventsGateway', () => {
       });
     });
 
-    it('emits chat_line to instance room', () => {
+    it('emits chat_line to instance players room', () => {
       gateway.emitChatLine('inst-10', '<Alice> Hello world');
 
-      expect(mockServer.to).toHaveBeenCalledWith('instance:inst-10');
+      expect(mockServer.to).toHaveBeenCalledWith('instance:inst-10:players');
       expect(mockRoomEmitter.emit).toHaveBeenCalledWith('chat_line', {
         instanceId: 'inst-10',
         line: '<Alice> Hello world',
       });
     });
 
-    it('emits players_update to instance room', () => {
+    it('emits players_update to instance players room', () => {
       gateway.emitPlayersUpdate('inst-10', {
         Alice: '2026-10-30T20:00:00Z',
         Bob: '2026-10-30T20:05:00Z',
       });
 
-      expect(mockServer.to).toHaveBeenCalledWith('instance:inst-10');
+      expect(mockServer.to).toHaveBeenCalledWith('instance:inst-10:players');
       expect(mockRoomEmitter.emit).toHaveBeenCalledWith('players_update', {
         instanceId: 'inst-10',
         online_players: [

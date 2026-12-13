@@ -135,6 +135,54 @@ describe('FccConfigService', () => {
       expect(service.webPanel.global_token).toBe('new-plain-token');
       expect(service.webPanel.listen_port).toBe(8081);
     });
+
+    it('encrypts tls_key_password, telegram_bot_token and webhook secrets at rest and reads legacy plaintext', async () => {
+      mockPreferences = [
+        {
+          key: 'web_panel.tls_key_password',
+          value: 'legacy-tls-pass',
+          updatedAt: new Date(),
+        },
+        {
+          key: 'notifications.telegram_bot_token',
+          value: 'legacy-tg-token',
+          updatedAt: new Date(),
+        },
+      ];
+      await service.reload();
+      expect(service.webPanel.tls_key_password).toBe('legacy-tls-pass');
+      expect(service.notifications.telegram_bot_token).toBe('legacy-tg-token');
+
+      await service.updatePreferences({
+        'web_panel.tls_key_password': 'new-tls-pass',
+      });
+      await service.saveNotificationsKeys({
+        telegram_bot_token: 'new-tg-token',
+        webhook_targets: JSON.stringify([
+          { url: 'https://example.com/h', secret: 'hook-secret-1' },
+        ]),
+      });
+
+      const tlsStored = mockPreferences.find(
+        (p) => p.key === 'web_panel.tls_key_password',
+      )?.value;
+      const tgStored = mockPreferences.find(
+        (p) => p.key === 'notifications.telegram_bot_token',
+      )?.value;
+      const whStored = mockPreferences.find(
+        (p) => p.key === 'notifications.webhook_targets',
+      )?.value;
+
+      expect(tlsStored?.startsWith('enc:')).toBe(true);
+      expect(tgStored?.startsWith('enc:')).toBe(true);
+      expect(whStored).toContain('enc:');
+      expect(whStored).not.toContain('hook-secret-1');
+
+      await service.reload();
+      expect(service.webPanel.tls_key_password).toBe('new-tls-pass');
+      expect(service.notifications.telegram_bot_token).toBe('new-tg-token');
+      expect(service.notifications.webhook_targets).toContain('hook-secret-1');
+    });
   });
 
   describe('webPanel getter', () => {

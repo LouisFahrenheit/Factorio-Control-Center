@@ -89,10 +89,16 @@ export function useProgramSettings(
   const saveField = useCallback(
     async (patch: Partial<ProgramSettings>, revert?: () => void) => {
       try {
-        await api('/api/config/program', {
-          method: 'PUT',
-          body: JSON.stringify(patch),
-        });
+        const res = await api<{ ok?: boolean; error?: string }>(
+          '/api/config/program',
+          {
+            method: 'PUT',
+            body: JSON.stringify(patch),
+          },
+        );
+        if (res && res.ok === false) {
+          throw new Error(res.error || 'save_failed');
+        }
         await qc.invalidateQueries({ queryKey: ['program', 'settings'] });
       } catch (e) {
         revert?.();

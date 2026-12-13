@@ -235,10 +235,39 @@ describe('UsersService', () => {
       await service.setTwoFactor('admin', true, 'secret123', ['code1']);
       expect(admin.twoFactorEnabled).toBe(true);
       expect(admin.twoFactorSecret).toBe('secret123');
+      const savedEntity = (mockUserRepo.save?.mock.calls as [User][])[0]?.[0];
+      expect(savedEntity?.twoFactorSecret?.startsWith('enc:')).toBe(true);
 
       await service.setTwoFactor('admin', false);
       expect(admin.twoFactorEnabled).toBe(false);
       expect(mockSessionService.revokeAllForUser).toHaveBeenCalledWith('admin');
+    });
+
+    it('decrypts encrypted twoFactorSecret on load and keeps legacy plaintext readable', async () => {
+      const admin = createFakeUser({ id: 'admin-1', username: 'admin' });
+      mockUserRepo.find?.mockResolvedValue([admin]);
+      await service.setTwoFactor('admin', true, 'JBSWY3DPEHPK3PXP', ['c1']);
+      const persisted = (mockUserRepo.save?.mock.calls as [User][])[0]?.[0];
+
+      const legacy = createFakeUser({
+        id: 'mod-1',
+        username: 'mod',
+        twoFactorEnabled: true,
+        twoFactorSecret: 'LEGACYBASE32SECRET',
+      });
+      mockUserRepo.find?.mockResolvedValue([{ ...persisted }, legacy]);
+
+      const reloaded = new UsersService(
+        mockUserRepo as unknown as Repository<User>,
+        mockSessionService as unknown as SessionService,
+      );
+      await reloaded.load();
+      expect((await reloaded.findUser('admin'))?.twoFactorSecret).toBe(
+        'JBSWY3DPEHPK3PXP',
+      );
+      expect((await reloaded.findUser('mod'))?.twoFactorSecret).toBe(
+        'LEGACYBASE32SECRET',
+      );
     });
 
     it('removes recovery code when used', async () => {

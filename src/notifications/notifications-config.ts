@@ -1,4 +1,5 @@
 /** Types and interfaces for the notifications / integrations subsystem. */
+import { encryptString, decryptString } from '../common/crypto.util';
 import { safeStr } from '../common/trim.util';
 
 /** Events that can trigger notifications. */
@@ -266,4 +267,112 @@ export function mergeNotifConfig(
     notif_server_backup_failed: resolveBool('notif_server_backup_failed'),
     notif_server_backup_success: resolveBool('notif_server_backup_success'),
   };
+}
+
+/** Encrypts `secret` inside each webhook target object of a JSON-serialized array. */
+export function encryptWebhookTargetsJson(
+  raw: string,
+  appSecret: string,
+): string {
+  if (!raw) return raw;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return raw;
+    let touched = false;
+    const mapped = (parsed as unknown[]).map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return entry;
+      }
+      const rec = entry as Record<string, unknown>;
+      if (
+        typeof rec.secret === 'string' &&
+        rec.secret.length > 0 &&
+        !rec.secret.startsWith('enc:')
+      ) {
+        touched = true;
+        return { ...rec, secret: encryptString(rec.secret, appSecret) };
+      }
+      return entry;
+    });
+    return touched ? JSON.stringify(mapped) : raw;
+  } catch {
+    return raw;
+  }
+}
+
+/** Decrypts `enc:` secrets inside each webhook target object of a JSON-serialized array. */
+export function decryptWebhookTargetsJson(
+  raw: string,
+  appSecret: string,
+): string {
+  if (!raw) return raw;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return raw;
+    let touched = false;
+    const mapped = (parsed as unknown[]).map((entry) => {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+        return entry;
+      }
+      const rec = entry as Record<string, unknown>;
+      if (typeof rec.secret === 'string' && rec.secret.startsWith('enc:')) {
+        touched = true;
+        return { ...rec, secret: decryptString(rec.secret, appSecret) };
+      }
+      return entry;
+    });
+    return touched ? JSON.stringify(mapped) : raw;
+  } catch {
+    return raw;
+  }
+}
+
+/** Encrypts nested `webhook_targets` secrets inside a serialized `InstanceNotifOverride`. */
+export function encryptInstanceNotifOverrideJson(
+  raw: string | null | undefined,
+  appSecret: string,
+): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (!raw) return raw;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return raw;
+    }
+    const rec = parsed as Record<string, unknown>;
+    if (typeof rec.webhook_targets === 'string' && rec.webhook_targets) {
+      const next = encryptWebhookTargetsJson(rec.webhook_targets, appSecret);
+      if (next !== rec.webhook_targets) {
+        return JSON.stringify({ ...rec, webhook_targets: next });
+      }
+    }
+    return raw;
+  } catch {
+    return raw;
+  }
+}
+
+/** Decrypts nested `webhook_targets` secrets inside a serialized `InstanceNotifOverride`. */
+export function decryptInstanceNotifOverrideJson(
+  raw: string | null | undefined,
+  appSecret: string,
+): string | null {
+  if (raw === null || raw === undefined) return null;
+  if (!raw) return raw;
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return raw;
+    }
+    const rec = parsed as Record<string, unknown>;
+    if (typeof rec.webhook_targets === 'string' && rec.webhook_targets) {
+      const next = decryptWebhookTargetsJson(rec.webhook_targets, appSecret);
+      if (next !== rec.webhook_targets) {
+        return JSON.stringify({ ...rec, webhook_targets: next });
+      }
+    }
+    return raw;
+  } catch {
+    return raw;
+  }
 }

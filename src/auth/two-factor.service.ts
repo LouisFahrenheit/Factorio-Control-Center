@@ -83,7 +83,14 @@ export class TwoFactorService implements OnModuleInit, OnModuleDestroy {
     }
 
     const user = await this.users.findUser(challenge.username);
-    if (!user || !user.twoFactorEnabled || !user.twoFactorSecret) {
+    const hasRecoveryCodes =
+      Array.isArray(user?.twoFactorRecoveryCodes) &&
+      user.twoFactorRecoveryCodes.length > 0;
+    if (
+      !user ||
+      !user.twoFactorEnabled ||
+      (!user.twoFactorSecret && !hasRecoveryCodes)
+    ) {
       this.challenges.delete(challengeToken);
       return { ok: false, error: '2fa_not_configured' };
     }
@@ -94,20 +101,22 @@ export class TwoFactorService implements OnModuleInit, OnModuleDestroy {
       return { ok: false, error: 'invalid_code' };
     }
 
-    // 1. Try TOTP code verification
-    const totp = new OTPAuth.TOTP({
-      issuer: 'Factorio Control Center',
-      label: user.username,
-      algorithm: 'SHA1',
-      digits: 6,
-      period: 30,
-      secret: OTPAuth.Secret.fromBase32(user.twoFactorSecret),
-    });
+    // 1. Try TOTP code verification when secret is available
+    if (user.twoFactorSecret) {
+      const totp = new OTPAuth.TOTP({
+        issuer: 'Factorio Control Center',
+        label: user.username,
+        algorithm: 'SHA1',
+        digits: 6,
+        period: 30,
+        secret: OTPAuth.Secret.fromBase32(user.twoFactorSecret),
+      });
 
-    const delta = totp.validate({ token: code, window: 1 });
-    if (delta !== null) {
-      this.challenges.delete(challengeToken);
-      return { ok: true, username: user.username, isRecoveryCode: false };
+      const delta = totp.validate({ token: code, window: 1 });
+      if (delta !== null) {
+        this.challenges.delete(challengeToken);
+        return { ok: true, username: user.username, isRecoveryCode: false };
+      }
     }
 
     // 2. Try recovery code verification

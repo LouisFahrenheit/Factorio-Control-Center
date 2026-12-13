@@ -13,7 +13,11 @@ const SCRYPT_SALT = 'factorio-control-center-salt';
  * Derives a consistent 32-byte key from any secret string using scrypt.
  */
 function deriveKey(secret: string): Buffer {
-  return scryptSync(secret || 'default_secret', SCRYPT_SALT, 32);
+  const trimmed = (secret || '').trim();
+  if (!trimmed) {
+    throw new Error('APP_SECRET is required for secret encryption');
+  }
+  return scryptSync(trimmed, SCRYPT_SALT, 32);
 }
 
 /**
@@ -46,12 +50,13 @@ export function decryptString(encryptedText: string, secret: string): string {
     return encryptedText; // Not encrypted, return as is (for backwards compatibility/safety)
   }
 
+  const key = deriveKey(secret);
+
   try {
     const parts = encryptedText.split(':');
     if (parts.length !== 4) return '';
 
     const [, ivHex, authTagHex, ciphertextHex] = parts;
-    const key = deriveKey(secret);
     const iv = Buffer.from(ivHex, 'hex');
     const authTag = Buffer.from(authTagHex, 'hex');
 

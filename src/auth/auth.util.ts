@@ -17,14 +17,22 @@ export function requestBearerToken(req: Request): string | null {
 }
 
 /**
+ * Checks whether an IP address belongs to loopback address space (127.0.0.0/8 or ::1).
+ */
+export function isLoopbackIp(rawIp: string): boolean {
+  const ip = normalizeClientIp(rawIp);
+  if (!ip) return false;
+  return ip === '127.0.0.1' || ip === '::1' || ip.startsWith('127.');
+}
+
+/**
  * Checks whether an IP address belongs to loopback, private RFC1918, or link-local address spaces.
  */
 export function isPrivateOrLoopbackIp(rawIp: string): boolean {
   const ip = normalizeClientIp(rawIp);
   if (!ip) return false;
 
-  // Loopback (127.0.0.0/8 or ::1)
-  if (ip === '127.0.0.1' || ip === '::1' || ip.startsWith('127.')) {
+  if (isLoopbackIp(ip)) {
     return true;
   }
 
@@ -66,9 +74,10 @@ export function isPrivateOrLoopbackIp(rawIp: string): boolean {
 
 /**
  * Extracts and normalizes the client IP from an incoming request.
- * Protects against IP spoofing by only honoring X-Forwarded-For / X-Real-IP
- * if the direct connection originates from a trusted reverse proxy (loopback/private IP by default,
- * or explicitly enabled via TRUST_PROXY=true).
+ * Protects against external IP spoofing by only honoring X-Forwarded-For / X-Real-IP
+ * if the direct connection originates from loopback or an internal private proxy
+ * (e.g. local Nginx or Docker bridge network) by default, or when explicitly
+ * controlled via TRUST_PROXY=true / TRUST_PROXY=false.
  */
 export function extractClientIp(
   req?: Request,

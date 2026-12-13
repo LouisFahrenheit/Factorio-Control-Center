@@ -275,47 +275,48 @@ export default function PublicServersPage() {
             zIndex: 50,
           }}
         >
-          {publicPageContactLink && (
-            <a
-              href={publicPageContactLink}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{
-                background: 'rgba(0, 0, 0, 0.4)',
-                border:
-                  '1px solid color-mix(in srgb, var(--border) 70%, var(--accent) 15%)',
-                color: 'var(--accent)',
-                cursor: 'pointer',
-                width: '32px',
-                height: '32px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                borderRadius: '50%',
-                transition: 'all 0.2s',
-                opacity: 0.8,
-                boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
-                textDecoration: 'none',
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.opacity = '1';
-                e.currentTarget.style.background =
-                  'rgba(var(--accent-rgb), 0.15)';
-                e.currentTarget.style.borderColor = 'var(--accent)';
-                e.currentTarget.style.transform = 'scale(1.05)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.opacity = '0.8';
-                e.currentTarget.style.background = 'rgba(0, 0, 0, 0.4)';
-                e.currentTarget.style.borderColor =
-                  'color-mix(in srgb, var(--border) 70%, var(--accent) 15%)';
-                e.currentTarget.style.transform = 'scale(1)';
-              }}
-              title={t('public_page_contact_link')}
-            >
-              {getLinkIcon(publicPageContactLink)}
-            </a>
-          )}
+          {publicPageContactLink &&
+            /^(https?:\/\/|mailto:)/i.test(publicPageContactLink) && (
+              <a
+                href={publicPageContactLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  background: 'rgba(0, 0, 0, 0.4)',
+                  border:
+                    '1px solid color-mix(in srgb, var(--border) 70%, var(--accent) 15%)',
+                  color: 'var(--accent)',
+                  cursor: 'pointer',
+                  width: '32px',
+                  height: '32px',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  borderRadius: '50%',
+                  transition: 'all 0.2s',
+                  opacity: 0.8,
+                  boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
+                  textDecoration: 'none',
+                }}
+                onMouseEnter={(e) => {
+                  e.currentTarget.style.opacity = '1';
+                  e.currentTarget.style.background =
+                    'rgba(var(--accent-rgb), 0.15)';
+                  e.currentTarget.style.borderColor = 'var(--accent)';
+                  e.currentTarget.style.transform = 'scale(1.05)';
+                }}
+                onMouseLeave={(e) => {
+                  e.currentTarget.style.opacity = '0.8';
+                  e.currentTarget.style.background = 'rgba(0, 0, 0, 0.4)';
+                  e.currentTarget.style.borderColor =
+                    'color-mix(in srgb, var(--border) 70%, var(--accent) 15%)';
+                  e.currentTarget.style.transform = 'scale(1)';
+                }}
+                title={t('public_page_contact_link')}
+              >
+                {getLinkIcon(publicPageContactLink)}
+              </a>
+            )}
 
           {availableLanguages.length > 1 && (
             <div style={{ position: 'relative' }}>

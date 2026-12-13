@@ -115,6 +115,28 @@ describe('InstancesController', () => {
       // selected was inst-1, but user only has inst-2, so selectedId resets
       expect(res.selectedId).toBe('');
     });
+
+    it('redacts rconPassword for non-administrator users', async () => {
+      mockBridge.submit.mockResolvedValue({
+        ok: true,
+        items: [{ id: 'inst-1', rconPassword: 'secret-rcon' }],
+      });
+      const adminRes = await controller.instancesList(
+        createMockReq('admin', ['*']),
+      );
+      expect(
+        (adminRes.items as Array<{ rconPassword?: string }>)[0]?.rconPassword,
+      ).toBe('secret-rcon');
+
+      const nonAdminReq = createMockReq('mod', ['inst-1']);
+      (nonAdminReq as unknown as Record<string, SessionUser>)[
+        AUTH_USER_KEY
+      ].role = 'moderator';
+      const modRes = await controller.instancesList(nonAdminReq);
+      expect(
+        (modRes.items as Array<{ rconPassword?: string }>)[0]?.rconPassword,
+      ).toBeUndefined();
+    });
   });
 
   describe('instancesAdd', () => {

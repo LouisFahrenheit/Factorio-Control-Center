@@ -53,3 +53,27 @@ export async function assertSafeOutboundUrl(
     throw new Error('url_target_not_allowed');
   }
 }
+
+const CONTACT_LINK_PROTOCOLS = new Set(['https:', 'http:', 'mailto:']);
+
+/**
+ * Validates a public contact link URL. Returns `''` when blank, the trimmed URL
+ * when its scheme is `https:`, `http:`, or `mailto:`, and `null` otherwise.
+ */
+export function sanitizeContactLinkUrl(raw: unknown): string | null {
+  const s = typeof raw === 'string' ? raw.trim() : '';
+  if (!s) return '';
+  try {
+    const parsed = new URL(s);
+    if (!CONTACT_LINK_PROTOCOLS.has(parsed.protocol)) return null;
+    if (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      !parsed.hostname
+    ) {
+      return null;
+    }
+    return s;
+  } catch {
+    return null;
+  }
+}

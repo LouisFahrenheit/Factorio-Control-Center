@@ -9,6 +9,10 @@ import { readJsonFile, writeJsonFile } from '../common/json-store';
 import { InstanceItem, InstancesState } from '../common/types';
 import { PathsService } from '../config/paths.service';
 import { FccConfigService } from '../config/fcc-config.service';
+import {
+  decryptInstanceNotifOverrideJson,
+  encryptInstanceNotifOverrideJson,
+} from '../notifications/notifications-config';
 import { AuditLogService } from '../maintenance/audit-log.service';
 import { INSTANCE_ALL } from '../maintenance/maintenance-time.util';
 import {
@@ -68,8 +72,23 @@ export class InstancesService implements OnModuleInit {
     private readonly auditLog: AuditLogService,
   ) {}
 
+  private resolveAppSecret(): string {
+    return (this.config.appSecret || process.env.APP_SECRET || '').trim();
+  }
+
+  private decryptCachedInstances(rows: GameInstance[]): GameInstance[] {
+    const appSecret = this.resolveAppSecret();
+    return rows.map((row) => ({
+      ...row,
+      notifOverride: decryptInstanceNotifOverrideJson(
+        row.notifOverride,
+        appSecret,
+      ),
+    }));
+  }
+
   async onModuleInit() {
-    this.cache = await this.repo.find();
+    this.cache = this.decryptCachedInstances(await this.repo.find());
     const pref = await this.prefs.findOneBy({ key: 'instances.selected_id' });
     if (pref) {
       this.selectedId = pref.value || '';
@@ -77,7 +96,7 @@ export class InstancesService implements OnModuleInit {
   }
 
   async reloadCache(): Promise<void> {
-    this.cache = await this.repo.find();
+    this.cache = this.decryptCachedInstances(await this.repo.find());
     const pref = await this.prefs.findOneBy({ key: 'instances.selected_id' });
     if (pref) {
       this.selectedId = pref.value || '';
@@ -90,10 +109,24 @@ export class InstancesService implements OnModuleInit {
 
   async save(state: InstancesState): Promise<void> {
     // Used mainly internally, now persists to DB.
-    this.cache = state.items as GameInstance[];
+    const appSecret = this.resolveAppSecret();
+    this.cache = (state.items as GameInstance[]).map((row) => ({
+      ...row,
+      notifOverride: decryptInstanceNotifOverrideJson(
+        row.notifOverride,
+        appSecret,
+      ),
+    }));
     this.selectedId = state.selectedId;
 
-    await this.repo.save(this.cache);
+    const toPersist = this.cache.map((row) => ({
+      ...row,
+      notifOverride: encryptInstanceNotifOverrideJson(
+        row.notifOverride,
+        appSecret,
+      ),
+    }));
+    await this.repo.save(toPersist);
     let pref = await this.prefs.findOneBy({ key: 'instances.selected_id' });
     if (!pref) {
       pref = this.prefs.create({

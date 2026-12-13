@@ -9,7 +9,9 @@ import {
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { ConfigService } from '@nestjs/config';
 import { Repository } from 'typeorm';
+import { encryptString, decryptString } from '../common/crypto.util';
 import { SessionService } from './session.service';
 import {
   ALL_TABS,
@@ -36,7 +38,29 @@ export class UsersService implements OnModuleInit {
     @Optional()
     @Inject(forwardRef(() => SessionService))
     private readonly sessions?: SessionService,
+    @Optional()
+    private readonly configService?: ConfigService,
   ) {}
+
+  private resolveAppSecret(): string {
+    return (
+      this.configService?.get<string>('APP_SECRET') ||
+      process.env.APP_SECRET ||
+      ''
+    ).trim();
+  }
+
+  private async persistUser(user: User): Promise<void> {
+    const rawSecret = user.twoFactorSecret;
+    const encryptedSecret =
+      rawSecret && !rawSecret.startsWith('enc:')
+        ? encryptString(rawSecret, this.resolveAppSecret())
+        : rawSecret;
+    await this.userRepo.save({
+      ...user,
+      twoFactorSecret: encryptedSecret,
+    });
+  }
 
   async onModuleInit() {
     await this.load();
@@ -74,6 +98,12 @@ export class UsersService implements OnModuleInit {
       this.isLoaded = true;
       this.cache = [];
       return this.cache;
+    }
+    const appSecret = this.resolveAppSecret();
+    for (const u of users) {
+      if (u.twoFactorSecret && u.twoFactorSecret.startsWith('enc:')) {
+        u.twoFactorSecret = decryptString(u.twoFactorSecret, appSecret);
+      }
     }
     this.log.debug(`Loaded ${users.length} users from database.`);
     this.isLoaded = true;
@@ -205,7 +235,7 @@ export class UsersService implements OnModuleInit {
     user.twoFactorEnabled = enabled;
     user.twoFactorSecret = secret;
     user.twoFactorRecoveryCodes = recoveryCodes;
-    await this.userRepo.save(user);
+    await this.persistUser(user);
     if (!enabled) {
       this.sessions?.revokeAllForUser(username);
     }
@@ -221,7 +251,7 @@ export class UsersService implements OnModuleInit {
     user.twoFactorRecoveryCodes = user.twoFactorRecoveryCodes.filter(
       (c) => c !== hashedCode,
     );
-    await this.userRepo.save(user);
+    await this.persistUser(user);
     return true;
   }
 
@@ -331,7 +361,7 @@ export class UsersService implements OnModuleInit {
     if (!this.hasEnabledAdministrator(tempUsers))
       return { ok: false, error: 'last_admin' };
 
-    await this.userRepo.save(u);
+    await this.persistUser(u);
 
     if (body.password !== undefined) {
       const isSelf = actorUsername.toLowerCase() === username.toLowerCase();

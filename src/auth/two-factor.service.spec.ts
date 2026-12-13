@@ -196,5 +196,25 @@ describe('TwoFactorService', () => {
         hashed,
       );
     });
+
+    it('still accepts a backup recovery code when twoFactorSecret could not be decrypted', async () => {
+      const rawRecoveryCode = 'f0e1-d2c3';
+      const hashed = service.hashRecoveryCode(rawRecoveryCode);
+
+      mockUser.twoFactorEnabled = true;
+      mockUser.twoFactorSecret = '';
+      mockUser.twoFactorRecoveryCodes = [hashed];
+
+      const challengeToken = service.createChallenge('admin');
+      const verifyRes = await service.verifyLogin(
+        challengeToken,
+        rawRecoveryCode,
+      );
+      expect(verifyRes).toEqual({
+        ok: true,
+        username: 'admin',
+        isRecoveryCode: true,
+      });
+    });
   });
 });

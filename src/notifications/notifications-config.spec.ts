@@ -2,6 +2,10 @@ import {
   mergeNotifConfig,
   parseWebhookTargets,
   parseSilentEvents,
+  encryptWebhookTargetsJson,
+  decryptWebhookTargetsJson,
+  encryptInstanceNotifOverrideJson,
+  decryptInstanceNotifOverrideJson,
   GlobalNotifConfig,
   InstanceNotifOverride,
 } from './notifications-config';
@@ -28,6 +32,8 @@ describe('NotificationsConfig', () => {
     notif_low_ups: true,
     notif_low_ups_threshold: 55,
     notif_moderation: true,
+    notif_server_backup_failed: true,
+    notif_server_backup_success: false,
     notif_silent_events: '[]',
   };
 
@@ -135,6 +141,42 @@ describe('NotificationsConfig', () => {
         'inst-1',
       );
       expect(mergedDisabled.enabled).toBe(false);
+    });
+  });
+
+  describe('webhook & override secret encryption', () => {
+    const appSecret = 'notif-test-secret-999';
+
+    it('encrypts and decrypts webhook target secrets while preserving legacy plaintext', () => {
+      const raw = JSON.stringify([
+        { url: 'https://a.example/hook', secret: 'Bearer top-secret' },
+        { url: 'https://b.example/hook', secret: '' },
+        { url: 'https://c.example/hook' },
+      ]);
+
+      const encrypted = encryptWebhookTargetsJson(raw, appSecret);
+      const parsedEnc = JSON.parse(encrypted) as { secret?: string }[];
+      expect(parsedEnc[0].secret?.startsWith('enc:')).toBe(true);
+      expect(parsedEnc[1].secret).toBe('');
+      expect(parsedEnc[2].secret).toBeUndefined();
+
+      expect(decryptWebhookTargetsJson(encrypted, appSecret)).toBe(raw);
+      expect(decryptWebhookTargetsJson(raw, appSecret)).toBe(raw);
+    });
+
+    it('encrypts and decrypts nested webhook_targets inside InstanceNotifOverride JSON', () => {
+      const override = JSON.stringify({
+        enabled: true,
+        webhook_targets: JSON.stringify([
+          { url: 'https://srv.example/hook', secret: 'srv-hook-secret' },
+        ]),
+      });
+
+      const enc = encryptInstanceNotifOverrideJson(override, appSecret);
+      expect(enc).toContain('enc:');
+      expect(enc).not.toContain('srv-hook-secret');
+      expect(decryptInstanceNotifOverrideJson(enc, appSecret)).toBe(override);
+      expect(decryptInstanceNotifOverrideJson(null, appSecret)).toBeNull();
     });
   });
 });

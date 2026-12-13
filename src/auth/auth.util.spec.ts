@@ -2,6 +2,7 @@ import type { Request } from 'express';
 import {
   extractBearerToken,
   requestBearerToken,
+  isLoopbackIp,
   isPrivateOrLoopbackIp,
   extractClientIp,
   AUTH_TOKEN_KEY,
@@ -110,7 +111,7 @@ describe('auth.util', () => {
       expect(ip).toBe('198.51.100.22');
     });
 
-    it('trusts X-Forwarded-For when direct connection is from Docker internal network', () => {
+    it('trusts X-Forwarded-For from Docker internal network by default unless TRUST_PROXY=false', () => {
       const req = {
         socket: { remoteAddress: '172.18.0.3' },
         headers: {
@@ -118,8 +119,10 @@ describe('auth.util', () => {
         },
       } as unknown as Request;
 
-      const ip = extractClientIp(req);
-      expect(ip).toBe('198.51.100.44');
+      expect(extractClientIp(req, undefined, '')).toBe('198.51.100.44');
+      expect(extractClientIp(req, undefined, 'false')).toBe('172.18.0.3');
+      expect(isLoopbackIp('172.18.0.3')).toBe(false);
+      expect(isLoopbackIp('127.0.0.1')).toBe(true);
     });
 
     it('parses the first IP from a comma-separated X-Forwarded-For list', () => {

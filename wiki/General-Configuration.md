@@ -91,6 +91,7 @@ FCC includes rate limiting settings for authentication:
 | `AUTH_MAX_FAILED_ATTEMPTS` | `5` | Failed attempts allowed before lockout. |
 | `AUTH_LOCKOUT_MINUTES` | `10` | Lockout duration in minutes. |
 | `AUTH_ATTEMPT_WINDOW_MINUTES` | `10` | Time window in minutes to accumulate failed attempts. |
+| `TRUST_PROXY` | *(auto)* | Trust `X-Forwarded-For` / `X-Real-IP` headers (default: trusted from loopback and internal/Docker networks). Set `false` if exposing the panel directly on an untrusted LAN without a reverse proxy. |
 
 ---
 

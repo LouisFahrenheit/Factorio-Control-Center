@@ -2,14 +2,12 @@ import { config as dotenvConfig } from 'dotenv';
 import { join, resolve, dirname } from 'path';
 import {
   existsSync,
-  readFileSync,
-  writeFileSync,
   copyFileSync,
   unlinkSync,
   renameSync,
   mkdirSync,
 } from 'fs';
-import { randomBytes } from 'crypto';
+import { ensureBootstrapEnv } from './config/env-bootstrap.util';
 
 const fccRootForEnv = resolve(
   (process.env.FCC_ROOT_DIR || '').replace(/^["']+|["']+$/g, '').trim() ||
@@ -19,7 +17,10 @@ const envPath = join(fccRootForEnv, '.env');
 const envExamplePath = join(fccRootForEnv, '.env.example');
 
 // Apply pending backup restoration before SQLite database files are locked by TypeORM
-const dataDir = join(fccRootForEnv, 'data');
+const dataDir = resolve(
+  (process.env.FCC_DATA_DIR || '').replace(/^["']+|["']+$/g, '').trim() ||
+    join(fccRootForEnv, 'data'),
+);
 const dbDir = join(dataDir, 'db');
 
 const applyPendingDb = (
@@ -74,58 +75,11 @@ applyPendingDb(
   'metrics database',
 );
 
-if (!existsSync(envPath) && existsSync(envExamplePath)) {
-  let content = readFileSync(envExamplePath, 'utf8');
-  // Generate secure random strings for a fresh installation
-  const apiToken = randomBytes(32).toString('hex');
-  const appSecret = randomBytes(32).toString('base64');
-
-  content = content.replace('API_TOKEN=', `API_TOKEN=${apiToken}`);
-  content = content.replace('APP_SECRET=', `APP_SECRET=${appSecret}`);
-
-  writeFileSync(envPath, content, 'utf8');
-  // Use console.log since Nest Logger isn't initialized yet
-  console.log(
-    `[Bootstrap] Created new .env file from .env.example with secure tokens.`,
-  );
-} else if (existsSync(envPath)) {
-  let content = readFileSync(envPath, 'utf8');
-  let modified = false;
-
-  const hasValue = (key: string) => {
-    const match = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`, 'm').exec(content);
-    return match && match[1].trim().length > 0;
-  };
-
-  if (!hasValue('API_TOKEN')) {
-    const apiToken = randomBytes(32).toString('hex');
-    const keyRegex = new RegExp(`^\\s*#?\\s*API_TOKEN\\s*=.*$`, 'm');
-    if (keyRegex.test(content)) {
-      content = content.replace(keyRegex, `API_TOKEN=${apiToken}`);
-    } else {
-      content += `\nAPI_TOKEN=${apiToken}`;
-    }
-    modified = true;
-  }
-
-  if (!hasValue('APP_SECRET')) {
-    const appSecret = randomBytes(32).toString('base64');
-    const keyRegex = new RegExp(`^\\s*#?\\s*APP_SECRET\\s*=.*$`, 'm');
-    if (keyRegex.test(content)) {
-      content = content.replace(keyRegex, `APP_SECRET=${appSecret}`);
-    } else {
-      content += `\nAPP_SECRET=${appSecret}`;
-    }
-    modified = true;
-  }
-
-  if (modified) {
-    writeFileSync(envPath, content, 'utf8');
-    console.log(
-      `[Bootstrap] Generated missing secure tokens in existing .env file.`,
-    );
-  }
-}
+ensureBootstrapEnv({
+  envPath,
+  envExamplePath,
+  dataDir,
+});
 
 dotenvConfig({ path: envPath });
 

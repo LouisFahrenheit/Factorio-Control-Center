@@ -15,6 +15,7 @@ import {
   resolveDisplayPort,
 } from '../../http/web-panel-bind.util';
 import { trimHost, safeStr, safeTrim } from '../../common/trim.util';
+import { sanitizeContactLinkUrl } from '../../common/url-guard';
 import {
   isValidGameBindIp,
   isValidGamePort,
@@ -102,7 +103,8 @@ export class ProgramOpsService {
       public_page_hide_title: wp.public_page_hide_title,
       public_page_hide_subtitle: wp.public_page_hide_subtitle,
       public_page_show_players: wp.public_page_show_players,
-      public_page_contact_link: wp.public_page_contact_link || '',
+      public_page_contact_link:
+        sanitizeContactLinkUrl(wp.public_page_contact_link) ?? '',
       theme,
       available_themes: [...KNOWN_THEMES],
       language,
@@ -300,6 +302,12 @@ export class ProgramOpsService {
         changes[changesKey] = String(
           Math.max(1, Math.min(65535, Number.isFinite(n) ? n : 8080)),
         );
+      } else if (key === 'public_page_contact_link') {
+        const sanitized = sanitizeContactLinkUrl(safeTrim(raw));
+        if (sanitized === null) {
+          return { ok: false, error: 'invalid_url' };
+        }
+        changes[changesKey] = sanitized;
       } else {
         changes[changesKey] = safeTrim(raw);
       }

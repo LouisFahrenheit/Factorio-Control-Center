@@ -459,6 +459,28 @@ describe('ProgramOpsService', () => {
       expect(mockListener.restartIfNeeded).toHaveBeenCalled();
       expect(res.ok).toBe(true);
     });
+
+    it('accepts https, http, mailto or empty public_page_contact_link and rejects unsafe schemes', async () => {
+      for (const bad of [
+        'javascript:alert(1)',
+        'data:text/html,<script>alert(1)</script>',
+        'file:///etc/passwd',
+        'not a valid link',
+      ]) {
+        const res = await service.set({ public_page_contact_link: bad });
+        expect(res).toEqual({ ok: false, error: 'invalid_url' });
+      }
+
+      for (const good of [
+        'https://discord.gg/factorio',
+        'http://example.com/community',
+        'mailto:admin@example.com',
+        '',
+      ]) {
+        const res = await service.set({ public_page_contact_link: good });
+        expect(res.ok).toBe(true);
+      }
+    });
   });
 
   describe('restartWebPanel()', () => {

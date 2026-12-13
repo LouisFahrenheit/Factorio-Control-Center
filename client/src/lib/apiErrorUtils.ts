@@ -16,6 +16,7 @@ const API_ERROR_I18N: Record<string, string> = {
   forbidden_tab: 'api_error_forbidden_tab',
   invalid_ban_player: 'api_error_invalid_ban_player',
   'Payload Too Large': 'api_error_file_too_large',
+  'File too large': 'api_error_file_too_large',
   invalid_url: 'api_error_invalid_url',
   url_scheme_not_allowed: 'api_error_url_scheme_not_allowed',
   url_target_not_allowed: 'api_error_url_target_not_allowed',
