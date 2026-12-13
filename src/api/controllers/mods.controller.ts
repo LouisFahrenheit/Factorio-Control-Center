@@ -465,6 +465,8 @@ export class ModsController {
   @ApiQuery({ name: 'include_categories', required: false })
   @ApiQuery({ name: 'exclude_categories', required: false })
   @ApiQuery({ name: 'only_bookmarked', required: false })
+  @ApiQuery({ name: 'only_official', required: false })
+  @ApiQuery({ name: 'only_community', required: false })
   @ApiQuery({ name: 'page', required: false })
   @ApiQuery({ name: 'sort', required: false })
   @ApiResponse({ status: 200, description: 'Portal search results' })
@@ -487,6 +489,8 @@ export class ModsController {
     @Query('only_installed') onlyInstalled?: string,
     @Query('only_updates') onlyUpdates?: string,
     @Query('refresh') refresh?: string,
+    @Query('only_official') onlyOfficial?: string,
+    @Query('only_community') onlyCommunity?: string,
   ) {
     const iid = this.explicitInstanceId(instanceId);
     const parsedLimit = limit ? parseInt(limit, 10) : 20;
@@ -506,6 +510,8 @@ export class ModsController {
         include_categories: includeCategories ?? '',
         exclude_categories: excludeCategories ?? '',
         only_bookmarked: onlyBookmarked === '1' || onlyBookmarked === 'true',
+        only_official: onlyOfficial === '1' || onlyOfficial === 'true',
+        only_community: onlyCommunity === '1' || onlyCommunity === 'true',
         search_in_description:
           searchInDescription !== '0' && searchInDescription !== 'false',
         owner: owner ?? '',

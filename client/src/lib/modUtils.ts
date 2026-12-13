@@ -294,19 +294,10 @@ export function parseModInput(raw: string): {
   return { modName: s };
 }
 
-export type FccModBadgeKind = 'official' | 'community';
-
-const OFFICIAL_FCC_MODS = new Set(['fcc-metrics', 'fcc-global-chat']);
-const COMMUNITY_FCC_MODS = new Set<string>();
-
-export function getFccModBadgeKind(
-  name: string | undefined | null,
-): FccModBadgeKind | null {
-  const key = String(name || '')
-    .trim()
-    .toLowerCase();
-  if (!key) return null;
-  if (OFFICIAL_FCC_MODS.has(key)) return 'official';
-  if (COMMUNITY_FCC_MODS.has(key)) return 'community';
-  return null;
-}
+export {
+  COMMUNITY_FCC_MODS,
+  getFccModBadgeKind,
+  isCommunityFccMod,
+  isOfficialFccMod,
+  type FccModBadgeKind,
+} from '@fcc/shared/fcc-official-mods';

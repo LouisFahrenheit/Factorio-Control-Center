@@ -374,6 +374,8 @@ describe('ModsController', () => {
           include_categories: 'utilities',
           exclude_categories: 'internal',
           only_bookmarked: true,
+          only_official: false,
+          only_community: false,
           search_in_description: true,
           owner: '',
           hide_installed: false,

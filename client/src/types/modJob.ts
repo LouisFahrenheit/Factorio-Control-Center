@@ -124,6 +124,8 @@ export interface ModPortalSearchFacets {
   space_age: number;
   categories: Record<string, number>;
   bookmarked?: number;
+  official?: number;
+  community?: number;
 }
 
 export type ModPortalSortBy =

@@ -20,6 +20,10 @@ import {
   type ModVersionConstraint,
 } from '../mod-deps';
 import { safeStr, safeTrim } from '../../common/trim.util';
+import {
+  COMMUNITY_FCC_MODS,
+  OFFICIAL_FCC_MODS,
+} from '../../shared/fcc-official-mods';
 
 const BASE = 'https://mods.factorio.com';
 const BUILTIN = new Set([
@@ -67,6 +71,8 @@ export interface ModPortalSearchFacets {
   space_age: number;
   categories: Record<string, number>;
   bookmarked?: number;
+  official?: number;
+  community?: number;
 }
 
 export interface ModPortalFullImage {
@@ -1235,6 +1241,8 @@ export class ModPortalService {
       excludeCategories?: string[];
       onlyBookmarked?: boolean;
       bookmarkedNamesLower?: Set<string> | Promise<Set<string>>;
+      onlyOfficial?: boolean;
+      onlyCommunity?: boolean;
       searchInDescription?: boolean;
       owner?: string;
       hideInstalled?: boolean;
@@ -1288,6 +1296,9 @@ export class ModPortalService {
     );
     const spaceAgeMode = options?.spaceAgeMode || 'neutral';
     const onlyBookmarked = Boolean(options?.onlyBookmarked);
+    const onlyOfficial = Boolean(options?.onlyOfficial);
+    const onlyCommunity = Boolean(options?.onlyCommunity);
+    const hasFccBadgeFilter = onlyOfficial || onlyCommunity;
     const bookmarksSet =
       options?.bookmarkedNamesLower instanceof Promise
         ? await options.bookmarkedNamesLower
@@ -1331,6 +1342,8 @@ export class ModPortalService {
     const categoryCounts: Record<string, number> = {};
     let spaceAgeCount = 0;
     let bookmarkedCount = 0;
+    let officialCount = 0;
+    let communityCount = 0;
 
     const matched: { entry: CatalogIndexEntry; score: number }[] = [];
     for (const entry of entries) {
@@ -1394,6 +1407,25 @@ export class ModPortalService {
 
       const catOk = matchesCategoryFilter(entry.item.category);
       const saOk = matchesSpaceAgeFilter(entry.item.requires_space_age);
+      const isOfficial = OFFICIAL_FCC_MODS.has(entry.nameLower);
+      const isCommunity = COMMUNITY_FCC_MODS.has(entry.nameLower);
+      const fccOk =
+        !hasFccBadgeFilter ||
+        (onlyOfficial && isOfficial) ||
+        (onlyCommunity && isCommunity);
+
+      if (catOk && saOk) {
+        if (isOfficial) {
+          officialCount += 1;
+        }
+        if (isCommunity) {
+          communityCount += 1;
+        }
+      }
+
+      if (!fccOk) {
+        continue;
+      }
 
       if (catOk && entry.item.requires_space_age) {
         spaceAgeCount += 1;
@@ -1481,6 +1513,8 @@ export class ModPortalService {
         space_age: spaceAgeCount,
         categories: categoryCounts,
         bookmarked: bookmarkedCount,
+        official: officialCount,
+        community: communityCount,
       },
       ...(options?.collectAllNames
         ? { allNames: matched.map((s) => s.entry.item.name) }

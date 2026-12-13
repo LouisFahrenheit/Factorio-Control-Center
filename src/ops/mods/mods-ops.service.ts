@@ -729,6 +729,8 @@ export class ModsOpsService {
         includeCategories: this.parseCsvParam(extra?.include_categories),
         excludeCategories: this.parseCsvParam(extra?.exclude_categories),
         onlyBookmarked: Boolean(extra?.only_bookmarked),
+        onlyOfficial: Boolean(extra?.only_official),
+        onlyCommunity: Boolean(extra?.only_community),
         bookmarkedNamesLower: bookmarksLowerPromise,
         searchInDescription: extra?.search_in_description !== false,
         owner: safeTrim(extra?.owner),

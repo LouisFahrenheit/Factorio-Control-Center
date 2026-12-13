@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { ModPortalService } from './mod-portal.service';
+import { COMMUNITY_FCC_MODS } from '../../shared/fcc-official-mods';
 import { PathManager } from '../path-manager';
 import * as fs from 'fs';
 import * as opsUtils from '../ops-utils';
@@ -989,6 +990,19 @@ describe('ModPortalService', () => {
                     info_json: { factorio_version: '2.0' },
                   },
                 },
+                {
+                  name: 'fcc-metrics',
+                  title: 'FCC: Metrics',
+                  owner: 'LouisFahrenheit',
+                  downloads_count: 100,
+                  thumbnail: '/assets/fcc-metrics.png',
+                  category: 'utilities',
+                  latest_release: {
+                    version: '1.0.0',
+                    released_at: '2026-02-05T00:00:00Z',
+                    info_json: { factorio_version: '2.0' },
+                  },
+                },
               ],
             }),
         });
@@ -1000,11 +1014,44 @@ describe('ModPortalService', () => {
         owner: 'raiguard',
       });
       expect(byOwner.results.map((r) => r.name)).toEqual(['flib']);
+      expect(byOwner.facets.official).toBe(0);
+
+      const byOfficial = await service.searchMods('', {
+        gameVersion: '2.0.28',
+        onlyOfficial: true,
+      });
+      expect(byOfficial.results.map((r) => r.name)).toEqual(['fcc-metrics']);
+      expect(byOfficial.facets.official).toBe(1);
+      expect(byOfficial.facets.community).toBe(0);
+
+      COMMUNITY_FCC_MODS.add('flib');
+      try {
+        const byCommunity = await service.searchMods('', {
+          gameVersion: '2.0.28',
+          onlyCommunity: true,
+        });
+        expect(byCommunity.results.map((r) => r.name)).toEqual(['flib']);
+        expect(byCommunity.facets.official).toBe(1);
+        expect(byCommunity.facets.community).toBe(1);
+
+        const byBoth = await service.searchMods('', {
+          gameVersion: '2.0.28',
+          onlyOfficial: true,
+          onlyCommunity: true,
+          sort: 'downloads',
+        });
+        expect(byBoth.results.map((r) => r.name)).toEqual([
+          'flib',
+          'fcc-metrics',
+        ]);
+      } finally {
+        COMMUNITY_FCC_MODS.delete('flib');
+      }
 
       const hiddenInstalled = await service.searchMods('', {
         gameVersion: '2.0.28',
         hideInstalled: true,
-        installedNamesLower: new Set(['flib']),
+        installedNamesLower: new Set(['flib', 'fcc-metrics']),
       });
       expect(hiddenInstalled.results.map((r) => r.name)).toEqual([
         'space-exploration',

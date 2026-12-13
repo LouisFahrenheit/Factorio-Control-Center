@@ -7,6 +7,7 @@ import {
   type DragEvent,
 } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
+import { IconRosetteDiscountCheck, IconShieldCheck } from '@tabler/icons-react';
 import { api } from '../../api/client';
 import type { ModCardTab, ModsApi } from '../../hooks/useMods';
 import {
@@ -16,6 +17,7 @@ import {
 import { goToProgramSettings } from '../../lib/goToServers';
 import { localizeModError } from '../../lib/modErrorUtils';
 import {
+  COMMUNITY_FCC_MODS,
   getModPortalUrl,
   maxInstalledModVersion,
   portalVersionNewer,
@@ -290,6 +292,8 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
     Record<string, FilterTriState>
   >(() => ({ ...DEFAULT_CATEGORY_STATES }));
   const [onlyBookmarked, setOnlyBookmarked] = useState(false);
+  const [onlyOfficial, setOnlyOfficial] = useState(false);
+  const [onlyCommunity, setOnlyCommunity] = useState(false);
   const [searchInDescription, setSearchInDescription] = useState(false);
   const [includeDeprecated, setIncludeDeprecated] = useState(false);
   const [hideInstalled, setHideInstalled] = useState(false);
@@ -503,6 +507,8 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
     if (spaceAgeState !== 'neutral') return true;
     if (
       onlyBookmarked ||
+      onlyOfficial ||
+      onlyCommunity ||
       includeDeprecated ||
       hideInstalled ||
       onlyInstalled ||
@@ -520,6 +526,8 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
   }, [
     spaceAgeState,
     onlyBookmarked,
+    onlyOfficial,
+    onlyCommunity,
     includeDeprecated,
     hideInstalled,
     onlyInstalled,
@@ -534,6 +542,8 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
     setSpaceAgeState('neutral');
     setCategoryStates({ ...DEFAULT_CATEGORY_STATES });
     setOnlyBookmarked(false);
+    setOnlyOfficial(false);
+    setOnlyCommunity(false);
     setIncludeDeprecated(false);
     setHideInstalled(false);
     setOnlyInstalled(false);
@@ -609,6 +619,8 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
       space_age: spaceAgeState,
       include_deprecated: includeDeprecated ? '1' : '0',
       only_bookmarked: onlyBookmarked ? '1' : '0',
+      only_official: onlyOfficial ? '1' : '0',
+      only_community: onlyCommunity ? '1' : '0',
       search_in_description: searchInDescription ? '1' : '0',
       hide_installed: hideInstalled ? '1' : '0',
       only_installed: onlyInstalled ? '1' : '0',
@@ -699,6 +711,8 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
     includeCatsCsv,
     excludeCatsCsv,
     onlyBookmarked,
+    onlyOfficial,
+    onlyCommunity,
     searchInDescription,
     includeDeprecated,
     hideInstalled,
@@ -1024,6 +1038,80 @@ export function ModsInstallModal({ mods, t }: ModsInstallModalProps) {
               </section>
 
               <section className="mod-install-sidebar__section mod-install-sidebar__section--flags">
+                <label
+                  className="mod-portal-filter-row__label mod-portal-filter-row__label--flag"
+                  htmlFor="modFilterOnlyOfficial"
+                >
+                  <input
+                    type="checkbox"
+                    id="modFilterOnlyOfficial"
+                    className="mod-portal-filter-row__check"
+                    checked={onlyOfficial}
+                    onChange={(e) => {
+                      setPreviewStack([]);
+                      setPage(1);
+                      setOnlyOfficial(e.target.checked);
+                    }}
+                  />
+                  <span
+                    className="mod-portal-filter-row__box"
+                    aria-hidden="true"
+                  >
+                    {onlyOfficial ? <AppIcon name="check" size={11} /> : null}
+                  </span>
+                  <span className="mod-portal-filter-row__text">
+                    {t('mod_portal_filter_only_official')}
+                  </span>
+                  <span
+                    className="mod-portal-filter-row__official-icon"
+                    aria-hidden="true"
+                  >
+                    <IconRosetteDiscountCheck size={14} stroke={2} />
+                  </span>
+                  <span className="mod-portal-filter-row__count">
+                    {facets.official ?? 0}
+                  </span>
+                </label>
+
+                {COMMUNITY_FCC_MODS.size > 0 || onlyCommunity ? (
+                  <label
+                    className="mod-portal-filter-row__label mod-portal-filter-row__label--flag"
+                    htmlFor="modFilterOnlyCommunity"
+                  >
+                    <input
+                      type="checkbox"
+                      id="modFilterOnlyCommunity"
+                      className="mod-portal-filter-row__check"
+                      checked={onlyCommunity}
+                      onChange={(e) => {
+                        setPreviewStack([]);
+                        setPage(1);
+                        setOnlyCommunity(e.target.checked);
+                      }}
+                    />
+                    <span
+                      className="mod-portal-filter-row__box"
+                      aria-hidden="true"
+                    >
+                      {onlyCommunity ? (
+                        <AppIcon name="check" size={11} />
+                      ) : null}
+                    </span>
+                    <span className="mod-portal-filter-row__text">
+                      {t('mod_portal_filter_only_community')}
+                    </span>
+                    <span
+                      className="mod-portal-filter-row__community-icon"
+                      aria-hidden="true"
+                    >
+                      <IconShieldCheck size={14} stroke={2} />
+                    </span>
+                    <span className="mod-portal-filter-row__count">
+                      {facets.community ?? 0}
+                    </span>
+                  </label>
+                ) : null}
+
                 <label
                   className={
                     'mod-portal-filter-row__label mod-portal-filter-row__label--flag' +

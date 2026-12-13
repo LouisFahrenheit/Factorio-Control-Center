@@ -1636,6 +1636,20 @@
   flex-shrink: 0;
 }
 
+.mod-portal-filter-row__official-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.mod-portal-filter-row__community-icon {
+  display: inline-flex;
+  align-items: center;
+  color: #38bdf8;
+  flex-shrink: 0;
+}
+
 .mod-portal-filter-row__count {
   font-size: 0.75rem;
   font-weight: 700;
