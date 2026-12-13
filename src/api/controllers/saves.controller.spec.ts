@@ -110,8 +110,13 @@ describe('SavesController', () => {
     });
 
     it('uploads file and cleans up temp file', async () => {
+      const tmpFile = path.join(
+        os.tmpdir(),
+        `fcc-saves-spec-${Date.now()}.zip`,
+      );
+      fs.writeFileSync(tmpFile, 'PK-TEST-CONTENT');
       const fakeFile = {
-        buffer: Buffer.from('PK-TEST-CONTENT'),
+        path: tmpFile,
         originalname: 'my-save.zip',
       } as Express.Multer.File;
 
@@ -131,7 +136,8 @@ describe('SavesController', () => {
       expect(call[0]).toBe('upload_save_archive');
       expect(call[1].name).toBe('custom-name.zip');
       expect(call[1].actor).toBe('web:admin');
-      expect(call[1].tmp_path.includes('fcc-save')).toBe(true);
+      expect(call[1].tmp_path).toBe(tmpFile);
+      expect(fs.existsSync(tmpFile)).toBe(false);
       expect(call[2]).toBe('inst-1');
       expect(res).toEqual({ ok: true });
     });

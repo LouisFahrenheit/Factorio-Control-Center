@@ -470,6 +470,8 @@ export function BackupTab({
                 target={backup.restoreTarget}
                 mode={backup.restoreMode}
                 onModeChange={backup.setRestoreMode}
+                restoreEnv={backup.restoreEnv}
+                onRestoreEnvChange={backup.setRestoreEnv}
                 onConfirm={() => void backup.confirmRestore()}
                 onClose={backup.closeRestoreConfirm}
                 t={t}

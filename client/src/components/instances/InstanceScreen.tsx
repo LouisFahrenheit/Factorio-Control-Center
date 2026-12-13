@@ -556,6 +556,7 @@ export function InstanceScreen({
               ) : !rows.length ? (
                 <InstanceServersEmpty
                   onAdd={() => instanceEditor.openAdd()}
+                  canAdd={isAdmin(user)}
                   t={t}
                 />
               ) : (
@@ -579,6 +580,7 @@ export function InstanceScreen({
                     onResetColumns={resetListColumns}
                     hasServers={hasServers}
                     onAdd={() => instanceEditor.openAdd()}
+                    canAdd={isAdmin(user)}
                     onOpenHelp={() => setServersHelpOpen(true)}
                     onStartAll={() => startAll().catch(handleError)}
                     onStopAll={() => stopAll().catch(handleError)}

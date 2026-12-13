@@ -545,7 +545,7 @@ export class DispatchService {
       case 'set_server_ini':
         return this.program.setServerIni(kwargs);
       case 'maintenance_get':
-        return this.maintenance.get();
+        return this.maintenance.get(kwargs);
       case 'maintenance_set':
         return this.maintenance.set(kwargs);
       case 'maintenance_reports':

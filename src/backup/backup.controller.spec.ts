@@ -1,4 +1,7 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { Test, TestingModule } from '@nestjs/testing';
 import type { Request, Response } from 'express';
 
@@ -129,7 +132,7 @@ describe('BackupController', () => {
       await expect(
         controller.upload(nonAdminReq, {
           originalname: 'test.zip',
-          buffer: Buffer.from('zip'),
+          path: '/tmp/none.zip',
         }),
       ).rejects.toThrow(ForbiddenException);
 
@@ -187,16 +190,16 @@ describe('BackupController', () => {
       );
     });
 
-    it('should save uploaded backup file', async () => {
+    it('should save uploaded backup file and remove the temp upload', async () => {
       const req = createMockReq('administrator');
-      const file = {
-        originalname: 'uploaded.zip',
-        buffer: Buffer.from('data'),
-      };
+      const tmp = path.join(os.tmpdir(), `fcc-ctrl-upload-${Date.now()}.zip`);
+      fs.writeFileSync(tmp, 'data');
+      const file = { originalname: 'uploaded.zip', path: tmp };
 
       const res = await controller.upload(req, file);
       expect(res).toEqual({ ok: true, entry: sampleEntry });
       expect(mockBackups.saveUploadedBackup).toHaveBeenCalledWith(file);
+      expect(fs.existsSync(tmp)).toBe(false);
     });
   });
 
@@ -238,7 +241,7 @@ describe('BackupController', () => {
       expect(res).toEqual({ ok: true, restarting: true });
       expect(mockBackups.restoreBackup).toHaveBeenCalledWith(
         'test_backup.zip',
-        { mode: 'all' },
+        { mode: 'all', restoreEnv: false },
       );
 
       jest.advanceTimersByTime(2000);

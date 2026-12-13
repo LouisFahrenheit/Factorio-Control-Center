@@ -4,6 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import { existsSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import { join } from 'path';
 import { ConfigController } from './config.controller';
 import { AdminGuard } from '../../auth/admin.guard';
 import { ApiBridgeService } from '../api-bridge.service';
@@ -12,6 +15,12 @@ import { InstancesService } from '../../instances/instances.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { AUTH_USER_KEY } from '../../auth/auth.guard';
 import { SessionUser } from '../../common/types';
+
+const tlsTmp = (content: string): string => {
+  const p = join(tmpdir(), `fcc-config-spec-${Date.now()}-${Math.random()}`);
+  writeFileSync(p, content);
+  return p;
+};
 
 describe('ConfigController', () => {
   let controller: ConfigController;
@@ -145,6 +154,32 @@ describe('ConfigController', () => {
       expect(() =>
         controller.programConfigSet(req, { global_username: 'hacker' }),
       ).toThrow(ForbiddenException);
+    });
+
+    it.each([
+      'listen_host',
+      'listen_port',
+      'public_page_allow_mod_downloads',
+      'public_page_show_players',
+      'public_page_contact_link',
+      'public_page_title',
+      'public_page_theme',
+      'unknown_future_key',
+    ])('programConfigSet forbids non-admin from changing %s', (key) => {
+      const req = createMockReq('moderator');
+      expect(() => controller.programConfigSet(req, { [key]: 'x' })).toThrow(
+        ForbiddenException,
+      );
+      expect(mockBridge.submit).not.toHaveBeenCalled();
+    });
+
+    it('programConfigSet lets non-admin change allowlisted UI settings', async () => {
+      const req = createMockReq('moderator', 'bob');
+      await controller.programConfigSet(req, { toast_duration_sec: 7 });
+      expect(mockBridge.submit).toHaveBeenCalledWith('set_program_settings', {
+        toast_duration_sec: 7,
+        web_actor: 'bob',
+      });
     });
   });
 
@@ -280,7 +315,7 @@ describe('ConfigController', () => {
 
     it('webTlsUpload rejects invalid kind', async () => {
       const res = await controller.webTlsUpload(
-        { buffer: Buffer.from('test') } as Express.Multer.File,
+        { path: tlsTmp('test') } as Express.Multer.File,
         'invalid',
       );
       expect(res).toEqual({ ok: false, error: 'tls_upload_invalid_kind' });
@@ -290,7 +325,7 @@ describe('ConfigController', () => {
       const res = await controller.webTlsUpload(
         {
           originalname: 'cert.txt',
-          buffer: Buffer.from('data'),
+          path: tlsTmp('data'),
         } as Express.Multer.File,
         'cert',
       );
@@ -298,9 +333,10 @@ describe('ConfigController', () => {
     });
 
     it('webTlsUpload processes file and dispatches upload_web_tls_file', async () => {
+      const tmpPath = tlsTmp('CERT-DATA');
       const fakeFile = {
         originalname: 'server.crt',
-        buffer: Buffer.from('CERT-DATA'),
+        path: tmpPath,
       } as Express.Multer.File;
 
       const res = await controller.webTlsUpload(fakeFile, 'cert');
@@ -311,7 +347,8 @@ describe('ConfigController', () => {
       ];
       expect(call[0]).toBe('upload_web_tls_file');
       expect(call[1].kind).toBe('cert');
-      expect(call[1].tmp_path.includes('fcc-tls')).toBe(true);
+      expect(call[1].tmp_path).toBe(tmpPath);
+      expect(existsSync(tmpPath)).toBe(false);
       expect(res).toEqual({ ok: true });
     });
 

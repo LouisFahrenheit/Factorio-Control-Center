@@ -25,11 +25,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { randomBytes } from 'crypto';
-import { existsSync, unlinkSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
-import { extname, join } from 'path';
+import { existsSync, unlinkSync } from 'fs';
 import type { Request, Response } from 'express';
+import { diskUpload, UPLOAD_LIMITS } from '../../common/upload.config';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
 import { Public } from '../../auth/public.decorator';
 import { SessionUser } from '../../common/types';
@@ -276,14 +274,14 @@ export class ModsController {
     },
   })
   @ApiResponse({ status: 200, description: 'Mod uploaded' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.mod)))
   async modsUpload(
     @UploadedFile() file: Express.Multer.File,
     @Req() req: Request,
     @Body('confirm_replace') confirmReplace?: string,
     @Query('instance_id') instanceId?: string,
   ) {
-    if (!file || !file.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('File is required');
     }
     const rawName = String(file.originalname || '').trim();
@@ -295,13 +293,7 @@ export class ModsController {
         .trim()
         .toLowerCase(),
     );
-    const tmp = join(
-      tmpdir(),
-      isSettings
-        ? `fcc-modset-${randomBytes(8).toString('hex')}.dat`
-        : `fcc-mod-${randomBytes(8).toString('hex')}.zip`,
-    );
-    writeFileSync(tmp, file.buffer);
+    const tmp = file.path;
     try {
       const iid = this.explicitInstanceId(instanceId);
       if (isSettings) {
@@ -355,21 +347,17 @@ export class ModsController {
     },
   })
   @ApiResponse({ status: 200, description: 'Mod list from the save file' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.save)))
   async modsImportSavePreview(
     @UploadedFile() file: Express.Multer.File,
     @Req() req: Request,
     @Query('instance_id') instanceId?: string,
   ) {
-    if (!file || !file.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('File is required');
     }
     const lang = String(req.headers['x-fcc-ui-lang'] || '').slice(0, 12);
-    const tmp = join(
-      tmpdir(),
-      `fcc-save-prev-${randomBytes(8).toString('hex')}.zip`,
-    );
-    writeFileSync(tmp, file.buffer);
+    const tmp = file.path;
     try {
       const iid = this.explicitInstanceId(instanceId);
       return await this.bridge.submit(
@@ -946,21 +934,15 @@ export class ModsController {
   @ApiOperation({ summary: 'Preview mods inside a .zip modpack archive' })
   @ApiConsumes('multipart/form-data')
   @ApiQuery({ name: 'instance_id', required: false })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.modpack)))
   async modpackImportPreview(
     @UploadedFile() file: Express.Multer.File,
     @Query('instance_id') instanceId?: string,
   ) {
-    if (!file || !file.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('File is required');
     }
-    const ext =
-      extname(String(file.originalname || '')).toLowerCase() || '.zip';
-    const tmp = join(
-      tmpdir(),
-      `fcc-modpack-prev-${randomBytes(8).toString('hex')}${ext}`,
-    );
-    writeFileSync(tmp, file.buffer);
+    const tmp = file.path;
     try {
       const iid = this.explicitInstanceId(instanceId);
       return await this.bridge.submit(
@@ -981,22 +963,17 @@ export class ModsController {
   @ApiOperation({ summary: 'Upload modpack file (.fcc or .zip) for import' })
   @ApiConsumes('multipart/form-data')
   @ApiQuery({ name: 'instance_id', required: false })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.modpack)))
   async modpackImportUpload(
     @UploadedFile() file: Express.Multer.File,
     @Req() req: Request,
     @Query('instance_id') instanceId?: string,
     @Body() body?: { name?: string; apply_settings?: string },
   ) {
-    if (!file || !file.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('File is required');
     }
-    const ext = extname(String(file.originalname || '')).toLowerCase();
-    const tmp = join(
-      tmpdir(),
-      `fcc-modpack-${randomBytes(8).toString('hex')}${ext}`,
-    );
-    writeFileSync(tmp, file.buffer);
+    const tmp = file.path;
     try {
       const iid = this.explicitInstanceId(instanceId);
       return await this.bridge.submit(
@@ -1166,20 +1143,16 @@ export class ModsController {
   @ApiOperation({ summary: 'Upload map preset file (.fcc) for import' })
   @ApiConsumes('multipart/form-data')
   @ApiQuery({ name: 'instance_id', required: false })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.mapPreset)))
   async mapPresetImportUpload(
     @UploadedFile() file: Express.Multer.File,
     @Body() body: { name?: string },
     @Query('instance_id') instanceId?: string,
   ) {
-    if (!file || !file.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('File is required');
     }
-    const tmp = join(
-      tmpdir(),
-      `fcc-map-preset-${randomBytes(8).toString('hex')}.fcc`,
-    );
-    writeFileSync(tmp, file.buffer);
+    const tmp = file.path;
     try {
       const iid = this.explicitInstanceId(instanceId);
       return await this.bridge.submit(

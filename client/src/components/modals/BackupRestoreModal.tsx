@@ -1,5 +1,6 @@
 import { Modal } from '@mantine/core';
 import { CancelButton } from '../CancelButton';
+import { FccSwitch } from '../FccSwitch';
 import {
   IconAlertTriangle,
   IconArchive,
@@ -12,6 +13,8 @@ interface BackupRestoreModalProps {
   target: BackupEntry | null;
   mode: RestoreMode;
   onModeChange: (mode: RestoreMode) => void;
+  restoreEnv: boolean;
+  onRestoreEnvChange: (value: boolean) => void;
   onConfirm: () => void;
   onClose: () => void;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -22,6 +25,8 @@ export function BackupRestoreModal({
   target,
   mode,
   onModeChange,
+  restoreEnv,
+  onRestoreEnvChange,
   onConfirm,
   onClose,
   t,
@@ -119,6 +124,26 @@ export function BackupRestoreModal({
             })}
           </div>
         </div>
+
+        {mode !== 'db_only' && (
+          <div className="backup-restore-modal__callout">
+            <IconAlertTriangle
+              size={18}
+              className="backup-restore-modal__callout-icon"
+            />
+            <div className="backup-restore-modal__callout-body">
+              <span className="backup-restore-modal__callout-text">
+                {t('backup_restore_env_hint')}
+              </span>
+              <FccSwitch
+                id="backupRestoreEnvSwitch"
+                checked={restoreEnv}
+                onChange={onRestoreEnvChange}
+                label={t('backup_restore_env_label')}
+              />
+            </div>
+          </div>
+        )}
 
         {/* Кнопки действий */}
         <div className="backup-restore-modal__actions">

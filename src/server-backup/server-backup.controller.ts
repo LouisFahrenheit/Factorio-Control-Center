@@ -31,6 +31,7 @@ import type { Request, Response } from 'express';
 import { AuthGuard, AUTH_USER_KEY } from '../auth/auth.guard';
 import type { SessionUser } from '../common/types';
 import { safeTrim } from '../common/trim.util';
+import { UPLOAD_LIMITS } from '../common/upload.config';
 import { ServerBackupService } from './server-backup.service';
 import {
   ServerBackupSchedulerService,
@@ -191,7 +192,12 @@ export class ServerBackupController {
   }
 
   @Post('upload')
-  @UseInterceptors(FilesInterceptor('files', 3, { dest: tmpdir() }))
+  @UseInterceptors(
+    FilesInterceptor('files', 3, {
+      dest: tmpdir(),
+      limits: { fileSize: UPLOAD_LIMITS.modpack },
+    }),
+  )
   @ApiOperation({
     summary:
       'Upload Factorio save (.zip), config archive (.configs.zip), and/or full mods archive (.mods.zip)',

@@ -47,6 +47,7 @@ export function useBackup(
   const [restoreConfirmOpen, setRestoreConfirmOpen] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
   const [restoreMode, setRestoreMode] = useState<RestoreMode>('all');
+  const [restoreEnv, setRestoreEnv] = useState(false);
   const [settingsBusy, setSettingsBusy] = useState(false);
 
   const listQuery = useQuery({
@@ -165,6 +166,7 @@ export function useBackup(
   const openRestoreConfirm = useCallback((entry: BackupEntry) => {
     setRestoreTarget(entry);
     setRestoreMode('all');
+    setRestoreEnv(false);
     setRestoreConfirmOpen(true);
   }, []);
 
@@ -181,7 +183,7 @@ export function useBackup(
     try {
       await api(`/api/backup/${encodeURIComponent(target.id)}/restore`, {
         method: 'POST',
-        body: JSON.stringify({ mode: restoreMode }),
+        body: JSON.stringify({ mode: restoreMode, restoreEnv }),
       });
       notifyOk(t('backup_restore_ok'), t('backup_restore_restarting'));
 
@@ -211,7 +213,7 @@ export function useBackup(
       notifyApiError(t('backup_restore_err'), e, t);
       setRestoring(false);
     }
-  }, [restoreTarget, restoreMode, closeRestoreConfirm, t]);
+  }, [restoreTarget, restoreMode, restoreEnv, closeRestoreConfirm, t]);
 
   const saveAutoSettings = useCallback(
     async (patch: Partial<AutoBackupSettings>) => {
@@ -281,6 +283,8 @@ export function useBackup(
     restoreTarget,
     restoreMode,
     setRestoreMode,
+    restoreEnv,
+    setRestoreEnv,
     autoSettings: settingsQuery.data?.settings ?? null,
     settingsBusy,
     createBackup,

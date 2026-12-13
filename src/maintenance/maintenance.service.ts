@@ -167,7 +167,37 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     return s;
   }
 
-  async get(): Promise<Record<string, unknown>> {
+  /**
+   * Per-user visibility set by the controller for non-administrators. Absent for
+   * administrators and internal callers (unrestricted).
+   */
+  private scopeOf(
+    kwargs: Record<string, unknown>,
+  ): { all: boolean; ids: Set<string> } | null {
+    const raw = kwargs._scope;
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const r = raw as { all?: unknown; ids?: unknown };
+    const ids = Array.isArray(r.ids)
+      ? r.ids.map((x) => safeTrim(x)).filter(Boolean)
+      : [];
+    return { all: r.all === true, ids: new Set(ids) };
+  }
+
+  /** Scoped users only see/manage tasks that target concrete instances they can access. */
+  private taskInScope(
+    task: MaintenanceTask,
+    scope: { all: boolean; ids: Set<string> } | null,
+  ): boolean {
+    if (!scope) return true;
+    const targets = taskTargetInstanceIds(task);
+    if (!targets.length || targets[0] === INSTANCE_ALL) return false;
+    return scope.all || targets.every((id) => scope.ids.has(id));
+  }
+
+  async get(
+    kwargs: Record<string, unknown> = {},
+  ): Promise<Record<string, unknown>> {
+    const scope = this.scopeOf(kwargs);
     const entities = await this.repo.find();
     let tasks = entities.map((s) => this.mapToTask(s));
 
@@ -177,11 +207,16 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       tasks = rec.tasks;
     }
     const schedulerTz = await this.getSchedulerTz();
-    const outTasks = tasks.map((t) => {
-      const tz = effectiveTaskTz(t, schedulerTz);
-      const nfMs = nextFireUtcMs(t, tz);
-      return { ...t, next_fire_iso: nfMs != null ? fireIsoFromMs(nfMs) : null };
-    });
+    const outTasks = tasks
+      .filter((t) => this.taskInScope(t, scope))
+      .map((t) => {
+        const tz = effectiveTaskTz(t, schedulerTz);
+        const nfMs = nextFireUtcMs(t, tz);
+        return {
+          ...t,
+          next_fire_iso: nfMs != null ? fireIsoFromMs(nfMs) : null,
+        };
+      });
     return {
       ok: true,
       tasks: outTasks,
@@ -198,11 +233,21 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   async set(kwargs: Record<string, unknown>): Promise<Record<string, unknown>> {
     const raw = kwargs.tasks;
     if (!Array.isArray(raw)) return { ok: false, error: 'tasks_required' };
+    const scope = this.scopeOf(kwargs);
+
+    const current = await this.repo.find();
+    const outOfScopeIds = new Set(
+      current
+        .filter((c) => !this.taskInScope(this.mapToTask(c), scope))
+        .map((c) => c.id),
+    );
 
     const tasks: MaintenanceTask[] = [];
     const seen = new Set<string>();
     for (const x of raw) {
       const nt = this.normalizeTask(x);
+      if (scope && (outOfScopeIds.has(nt.id) || !this.taskInScope(nt, scope)))
+        return { ok: false, error: 'forbidden_instance', task_id: nt.id };
       const bad = this.taskBlockedUpdateTargetId(nt);
       if (bad)
         return {
@@ -219,23 +264,24 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
 
     const rec = this.reconcileTasksWithInstances(tasks);
 
-    // Clear old tasks not in the new list
-    const current = await this.repo.find();
+    // Clear old tasks not in the new list (scoped users only touch their own)
     const newIds = new Set(rec.tasks.map((t) => t.id));
-    const toDelete = current.filter((c) => !newIds.has(c.id)).map((c) => c.id);
+    const toDelete = current
+      .filter((c) => !newIds.has(c.id) && !outOfScopeIds.has(c.id))
+      .map((c) => c.id);
     if (toDelete.length > 0) {
       await this.repo.delete(toDelete);
     }
     await this.saveTasks(rec.tasks);
 
-    if ('scheduler_tz' in kwargs) {
+    if ('scheduler_tz' in kwargs && !scope) {
       const s =
         kwargs.scheduler_tz == null ? '' : safeTrim(kwargs.scheduler_tz);
       if (s && !validateIanaZone(s))
         return { ok: false, error: 'invalid_scheduler_tz' };
       await this.setSchedulerTz(s);
     }
-    return this.get();
+    return this.get(kwargs);
   }
 
   reports(): Record<string, unknown> {
@@ -251,6 +297,8 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     const current = await this.repo.findOneBy({ id: taskId });
     if (!current) return { ok: false, error: 'task_not_found' };
     const task = this.mapToTask(current);
+    if (!this.taskInScope(task, this.scopeOf(kwargs)))
+      return { ok: false, error: 'forbidden_instance' };
 
     const runId = `${new Date().toISOString()}-manual`;
     const initiatedBy = safeTrim(kwargs.actor || kwargs.web_actor) || undefined;
@@ -276,6 +324,11 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   clearManual(kwargs: Record<string, unknown>): Record<string, unknown> {
     const iid = safeTrim(kwargs.instance_id);
     const actor = safeTrim(kwargs.actor) || undefined;
+    const scope = this.scopeOf(kwargs);
+    if (scope && !scope.all) {
+      if (iid && !scope.ids.has(iid))
+        return { ok: false, error: 'forbidden_instance' };
+    }
     const data = readJsonFile<Record<string, unknown>>(
       this.paths.maintenancePendingPath,
       {},
@@ -285,6 +338,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       delete data[iid];
     } else {
       for (const key of Object.keys(data)) {
+        if (scope && !scope.all && !scope.ids.has(key)) continue;
         this.auditLog.endManualSession(key, actor);
         delete data[key];
       }

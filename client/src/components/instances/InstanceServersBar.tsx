@@ -52,6 +52,8 @@ interface InstanceServersBarProps {
   onResetColumns?: () => void;
   hasServers: boolean;
   onAdd: () => void;
+  /** Hide the add-server button for non-administrators. */
+  canAdd?: boolean;
   onOpenHelp: () => void;
   onStartAll: () => void;
   onStopAll: () => void;
@@ -78,6 +80,7 @@ export function InstanceServersBar({
   onResetColumns,
   hasServers,
   onAdd,
+  canAdd = true,
   onOpenHelp,
   onStartAll,
   onStopAll,
@@ -138,21 +141,23 @@ export function InstanceServersBar({
 
       {/* 4. Кнопки действий (Добавить сервер, Массовые действия, Переключение вида, Справка) */}
       <div className="access-users-bar__actions">
-        <button
-          type="button"
-          className={
-            'btn access-users-bar__create-btn' +
-            (!hasServers ? ' btn--update-available' : '')
-          }
-          id="btnInstanceAdd"
-          data-i18n-title="instances_add_btn"
-          title={t('instances_add_btn')}
-          aria-label={t('instances_add_btn')}
-          onClick={onAdd}
-        >
-          <AppIcon name="add" size={17} />
-          <span>{t('instances_add_btn')}</span>
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            className={
+              'btn access-users-bar__create-btn' +
+              (!hasServers ? ' btn--update-available' : '')
+            }
+            id="btnInstanceAdd"
+            data-i18n-title="instances_add_btn"
+            title={t('instances_add_btn')}
+            aria-label={t('instances_add_btn')}
+            onClick={onAdd}
+          >
+            <AppIcon name="add" size={17} />
+            <span>{t('instances_add_btn')}</span>
+          </button>
+        )}
 
         {hasServers && (
           <div className="instance-servers-toolbar__segment">

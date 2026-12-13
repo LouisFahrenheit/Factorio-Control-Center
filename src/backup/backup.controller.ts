@@ -24,6 +24,8 @@ import {
   ApiConsumes,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { unlinkSync } from 'fs';
+import { diskUpload, UPLOAD_LIMITS } from '../common/upload.config';
 import { AuthGuard, AUTH_USER_KEY } from '../auth/auth.guard';
 import type { SessionUser } from '../common/types';
 import { safeStr } from '../common/trim.util';
@@ -77,17 +79,27 @@ export class BackupController {
   }
 
   @Post('upload')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(
+    FileInterceptor('file', diskUpload(UPLOAD_LIMITS.panelBackup)),
+  )
   @ApiOperation({ summary: 'Upload a backup ZIP file' })
   @ApiConsumes('multipart/form-data')
   async upload(
     @Req() req: Request,
-    @UploadedFile() file?: { originalname: string; buffer: Buffer },
+    @UploadedFile() file?: { originalname: string; path: string },
   ) {
     this.requireAdmin(req);
-    if (!file) throw new BadRequestException('backup_upload_empty');
-    const entry = await this.backups.saveUploadedBackup(file);
-    return { ok: true, entry };
+    if (!file?.path) throw new BadRequestException('backup_upload_empty');
+    try {
+      const entry = await this.backups.saveUploadedBackup(file);
+      return { ok: true, entry };
+    } finally {
+      try {
+        unlinkSync(file.path);
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   @Get(':id/download')
@@ -130,7 +142,10 @@ export class BackupController {
     @Body() body: RestoreOptions,
   ) {
     this.requireAdmin(req);
-    await this.backups.restoreBackup(id, { mode: body.mode });
+    await this.backups.restoreBackup(id, {
+      mode: body.mode,
+      restoreEnv: body.restoreEnv === true,
+    });
     // Schedule graceful exit so Docker / PM2 restarts the process
     setTimeout(() => process.exit(0), 1500);
     return { ok: true, restarting: true };

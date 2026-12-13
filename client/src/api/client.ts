@@ -59,22 +59,16 @@ export async function api<T = Record<string, unknown>>(
         : undefined;
     const httpError = typeof data?.error === 'string' ? data.error.trim() : '';
 
-    // 401 always means the session is gone; clear the token.
-    // 403 only clears on session-level errors — not business-logic denials
-    // like 'last_admin' which should not log the user out.
-    const SESSION_ERRORS = new Set([
-      'admin_required',
-      'invalid_credentials',
-      'Forbidden',
-      'Unauthorized',
-    ]);
+    // 401 always means the session is gone. A 403 only ends the session when the
+    // server says the token itself is bad; role/permission denials
+    // (admin_required, forbidden_tab, forbidden_instance, ...) keep the user logged in.
+    const SESSION_MESSAGES =
+      /^(invalid token|user disabled|missing bearer token)$/i;
     const shouldClearToken =
       token &&
       !omitBearer &&
       (res.status === 401 ||
-        (res.status === 403 &&
-          (SESSION_ERRORS.has(httpError) ||
-            SESSION_ERRORS.has(nestMessage ?? ''))));
+        (res.status === 403 && SESSION_MESSAGES.test(nestMessage ?? '')));
     if (shouldClearToken) {
       setToken(null);
     }

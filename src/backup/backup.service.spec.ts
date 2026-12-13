@@ -47,6 +47,46 @@ jest.mock('archiver', () => {
 
 import { BackupService, type BackupManifest } from './backup.service';
 import { PathsService } from '../config/paths.service';
+import { crc32 } from 'zlib';
+
+/** Builds a stored-only zip keeping entry names verbatim (adm-zip strips `..`). */
+function buildRawZip(entries: [string, string][]): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const [name, content] of entries) {
+    const nameBuf = Buffer.from(name);
+    const data = Buffer.from(content);
+    const crc = crc32(data);
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(data.length, 22);
+    local.writeUInt16LE(nameBuf.length, 26);
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(data.length, 24);
+    central.writeUInt16LE(nameBuf.length, 28);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, nameBuf, data);
+    centrals.push(central, nameBuf);
+    offset += local.length + nameBuf.length + data.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cd.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, eocd]);
+}
 
 describe('BackupService', () => {
   let service: BackupService;
@@ -175,11 +215,17 @@ describe('BackupService', () => {
   });
 
   describe('saveUploadedBackup', () => {
+    const uploadTmp = (content: Buffer): string => {
+      const p = path.join(tempDir, `upload-${Date.now()}-${Math.random()}.zip`);
+      fs.writeFileSync(p, content);
+      return p;
+    };
+
     it('should reject empty files', async () => {
       await expect(
         service.saveUploadedBackup({
           originalname: 'test.zip',
-          buffer: Buffer.alloc(0),
+          path: uploadTmp(Buffer.alloc(0)),
         }),
       ).rejects.toThrow(BadRequestException);
     });
@@ -187,12 +233,11 @@ describe('BackupService', () => {
     it('should reject zip without manifest.json', async () => {
       const zip = new AdmZip();
       zip.addFile('dummy.txt', Buffer.from('not a backup'));
-      const buffer = zip.toBuffer();
 
       await expect(
         service.saveUploadedBackup({
           originalname: 'corrupt.zip',
-          buffer,
+          path: uploadTmp(zip.toBuffer()),
         }),
       ).rejects.toThrow('backup_invalid_manifest');
     });
@@ -208,11 +253,9 @@ describe('BackupService', () => {
       };
       zip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest)));
       zip.addFile('env/.env', Buffer.from('FCC_KEY=abc'));
-      const buffer = zip.toBuffer();
-
       const entry = await service.saveUploadedBackup({
         originalname: 'my-uploaded-backup.zip',
-        buffer,
+        path: uploadTmp(zip.toBuffer()),
       });
 
       expect(entry.type).toBe('uploaded');
@@ -300,7 +343,10 @@ describe('BackupService', () => {
       fs.unlinkSync(mockPaths.envFilePath);
       expect(fs.existsSync(mockPaths.envFilePath)).toBe(false);
 
-      await service.restoreBackup(entry.filename, { mode: 'all' });
+      await service.restoreBackup(entry.filename, {
+        mode: 'all',
+        restoreEnv: true,
+      });
 
       // Check that .env is restored
       expect(fs.existsSync(mockPaths.envFilePath)).toBe(true);
@@ -333,6 +379,36 @@ describe('BackupService', () => {
         'fcc_database.sqlite.restore',
       );
       expect(fs.existsSync(restoredDbPath)).toBe(true);
+    });
+
+    it('should not overwrite .env unless restoreEnv is set', async () => {
+      const entry = await service.createBackup({ type: 'manual' });
+      fs.writeFileSync(mockPaths.envFilePath, 'CHANGED=1\n');
+
+      await service.restoreBackup(entry.filename, { mode: 'all' });
+
+      expect(fs.readFileSync(mockPaths.envFilePath, 'utf-8')).toBe(
+        'CHANGED=1\n',
+      );
+    });
+
+    it('should refuse archives with entries that escape the target directory', async () => {
+      const id = 'fcc-backup-slip-test.zip';
+      fs.writeFileSync(
+        path.join(mockPaths.backupsDir, id),
+        buildRawZip([
+          ['manifest.json', JSON.stringify({ sections: [] })],
+          ['tls/../../../escaped.txt', 'evil'],
+          ['tls/ok.crt', 'good'],
+        ]),
+      );
+
+      await expect(
+        service.restoreBackup(id, { mode: 'files_only' }),
+      ).rejects.toThrow();
+
+      const escaped = path.resolve(mockPaths.tlsDir, '../../../escaped.txt');
+      expect(fs.existsSync(escaped)).toBe(false);
     });
   });
 });

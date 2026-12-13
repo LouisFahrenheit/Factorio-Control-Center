@@ -25,11 +25,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { randomBytes } from 'crypto';
-import { unlinkSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { unlinkSync } from 'fs';
 import type { Request } from 'express';
+import { diskUpload, UPLOAD_LIMITS } from '../../common/upload.config';
 import { AdminGuard } from '../../auth/admin.guard';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
 import { SessionUser } from '../../common/types';
@@ -68,6 +66,17 @@ const ADMIN_ONLY_INSTANCE_PANEL_KEYS = [
   'public_page_enabled',
   'public_page_route',
 ] as const;
+
+/** Program settings non-administrators may change; every other key is admin-only. */
+const NON_ADMIN_PROGRAM_SETTING_KEYS: ReadonlySet<string> = new Set([
+  'web_disable_effects',
+  'toast_duration_sec',
+  'auto_download_missing_startup_deps',
+  'translate_mod_names',
+  'modpack_activate_use_symlinks',
+  'theme',
+  'language',
+]);
 
 @ApiTags('Config')
 @ApiBearerAuth('bearer')
@@ -114,22 +123,11 @@ export class ConfigController {
   ): Record<string, unknown> {
     const payload = { ...body };
     if (admin) return payload;
-    if ('global_username' in payload || 'global_token' in payload) {
-      throw new ForbiddenException('admin_required');
+    for (const key of Object.keys(payload)) {
+      if (!NON_ADMIN_PROGRAM_SETTING_KEYS.has(key)) {
+        throw new ForbiddenException('admin_required');
+      }
     }
-    if (WEB_TLS_CFG_KEYS.some((k) => k in payload)) {
-      throw new ForbiddenException('admin_required');
-    }
-    if (LOG_ROTATION_CFG_KEYS.some((k) => k in payload)) {
-      throw new ForbiddenException('admin_required');
-    }
-    if (ADMIN_ONLY_INSTANCE_PANEL_KEYS.some((k) => k in payload)) {
-      throw new ForbiddenException('admin_required');
-    }
-    delete payload.global_username;
-    delete payload.global_token;
-    for (const k of WEB_TLS_CFG_KEYS) delete payload[k];
-    for (const k of LOG_ROTATION_CFG_KEYS) delete payload[k];
     return payload;
   }
 
@@ -385,28 +383,27 @@ export class ConfigController {
     },
   })
   @ApiResponse({ status: 200, description: 'TLS file uploaded' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.tls)))
   async webTlsUpload(
     @UploadedFile() file: Express.Multer.File,
     @Body('kind') kind: string,
   ): Promise<Record<string, unknown>> {
-    if (!file?.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('File is required');
     }
-    const k = String(kind || '')
-      .trim()
-      .toLowerCase();
-    if (k !== 'cert' && k !== 'key')
-      return { ok: false, error: 'tls_upload_invalid_kind' };
-    const rawName = String(file?.originalname || '')
-      .trim()
-      .toLowerCase();
-    if (rawName && !/\.(pem|crt|cer|key|chain)$/.test(rawName)) {
-      return { ok: false, error: 'tls_upload_bad_extension' };
-    }
-    const tmp = join(tmpdir(), `fcc-tls-${randomBytes(8).toString('hex')}.dat`);
-    writeFileSync(tmp, file.buffer);
+    const tmp = file.path;
     try {
+      const k = String(kind || '')
+        .trim()
+        .toLowerCase();
+      if (k !== 'cert' && k !== 'key')
+        return { ok: false, error: 'tls_upload_invalid_kind' };
+      const rawName = String(file.originalname || '')
+        .trim()
+        .toLowerCase();
+      if (rawName && !/\.(pem|crt|cer|key|chain)$/.test(rawName)) {
+        return { ok: false, error: 'tls_upload_bad_extension' };
+      }
       return await this.bridge.submit('upload_web_tls_file', {
         tmp_path: tmp,
         kind: k,

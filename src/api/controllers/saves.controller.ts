@@ -24,11 +24,9 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { randomBytes } from 'crypto';
-import { existsSync, unlinkSync, writeFileSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { existsSync, unlinkSync } from 'fs';
 import type { Request, Response } from 'express';
+import { diskUpload, UPLOAD_LIMITS } from '../../common/upload.config';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
 import { SessionUser } from '../../common/types';
 import { ApiBridgeService } from '../api-bridge.service';
@@ -100,21 +98,17 @@ export class SavesController {
     },
   })
   @ApiResponse({ status: 200, description: 'Save uploaded' })
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.save)))
   async saveUpload(
     @UploadedFile() file: Express.Multer.File,
     @Req() req: Request,
     @Body('filename') filename?: string,
     @Query('instance_id') instanceId?: string,
   ) {
-    if (!file || !file.buffer) {
+    if (!file?.path) {
       throw new BadRequestException('File is required');
     }
-    const tmp = join(
-      tmpdir(),
-      `fcc-save-${randomBytes(8).toString('hex')}.zip`,
-    );
-    writeFileSync(tmp, file.buffer);
+    const tmp = file.path;
     try {
       const uploadName = String(filename || file.originalname || '').trim();
       const iid = this.explicitInstanceId(instanceId);

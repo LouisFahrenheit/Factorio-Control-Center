@@ -626,6 +626,13 @@ body {
   line-height: 1.45;
 }
 
+.backup-restore-modal__callout-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
 .backup-restore-modal__section {
   display: flex;
   flex-direction: column;

@@ -254,6 +254,101 @@ describe('MaintenanceService', () => {
     });
   });
 
+  describe('scoped (non-admin) access', () => {
+    const baseEntity = (
+      id: string,
+      instanceIds: string[],
+    ): MaintenanceSchedule => ({
+      id,
+      active: true,
+      timeHhmm: '04:00',
+      weekdays: [],
+      repeatWeekly: false,
+      manualOnly: true,
+      timezone: '',
+      instanceIds,
+      options: {},
+      lastRunKey: '',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    const scope = { all: false, ids: ['inst-1'] };
+
+    beforeEach(() => {
+      (mockInstances.load as jest.Mock).mockReturnValue({
+        items: [
+          { id: 'inst-1', name: 'Server 1', serverPath: '/srv1' },
+          { id: 'inst-2', name: 'Server 2', serverPath: '/srv2' },
+        ],
+      });
+      storedSchedules.push(
+        baseEntity('mine', ['inst-1']),
+        baseEntity('other', ['inst-2']),
+        baseEntity('global', ['__all__']),
+      );
+    });
+
+    it('get hides tasks outside the scope and global tasks', async () => {
+      const res = await service.get({ _scope: scope });
+      expect((res.tasks as MaintenanceTask[]).map((t) => t.id)).toEqual([
+        'mine',
+      ]);
+    });
+
+    it('set refuses tasks targeting other instances or all instances', async () => {
+      const other = await service.set({
+        _scope: scope,
+        tasks: [{ id: 'new', instance_ids: ['inst-2'] }],
+      });
+      expect(other).toMatchObject({ ok: false, error: 'forbidden_instance' });
+
+      const all = await service.set({
+        _scope: scope,
+        tasks: [{ id: 'new', instance_ids: ['__all__'] }],
+      });
+      expect(all).toMatchObject({ ok: false, error: 'forbidden_instance' });
+    });
+
+    it('set cannot overwrite a task it cannot see', async () => {
+      const res = await service.set({
+        _scope: scope,
+        tasks: [{ id: 'other', instance_ids: ['inst-1'] }],
+      });
+      expect(res).toMatchObject({ ok: false, error: 'forbidden_instance' });
+      expect(
+        storedSchedules.find((s) => s.id === 'other')?.instanceIds,
+      ).toEqual(['inst-2']);
+    });
+
+    it('set keeps invisible tasks and ignores scheduler_tz', async () => {
+      const res = await service.set({
+        _scope: scope,
+        tasks: [],
+        scheduler_tz: 'UTC',
+      });
+      expect(res.ok).toBe(true);
+      expect(storedSchedules.map((s) => s.id).sort()).toEqual([
+        'global',
+        'other',
+      ]);
+      expect(storedPrefs['maintenance.scheduler_tz']).toBeUndefined();
+    });
+
+    it('runNow refuses tasks outside the scope', async () => {
+      const runJobSpy = jest
+        .spyOn(service as unknown as { runJob: () => Promise<void> }, 'runJob')
+        .mockResolvedValue(undefined);
+      const res = await service.runNow({ task_id: 'other', _scope: scope });
+      expect(res).toEqual({ ok: false, error: 'forbidden_instance' });
+      expect(runJobSpy).not.toHaveBeenCalled();
+    });
+
+    it('clearManual refuses other instances', () => {
+      const res = service.clearManual({ instance_id: 'inst-2', _scope: scope });
+      expect(res).toEqual({ ok: false, error: 'forbidden_instance' });
+    });
+  });
+
   describe('reports', () => {
     it('delegates to AuditLogService listReports', () => {
       const res = service.reports();

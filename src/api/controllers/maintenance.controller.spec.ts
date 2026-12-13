@@ -14,13 +14,17 @@ describe('MaintenanceController', () => {
     webActor: jest.Mock<string, [{ username?: string }?]>;
   };
 
-  const createMockReq = (username = 'alice'): Request =>
+  const createMockReq = (
+    username = 'alice',
+    role: SessionUser['role'] = 'administrator',
+    instanceIds: string[] = ['*'],
+  ): Request =>
     ({
       [AUTH_USER_KEY]: {
         username,
-        role: 'administrator',
+        role,
         tabs: ['maintenance'],
-        instance_ids: ['*'],
+        instance_ids: instanceIds,
         enabled: true,
       } as SessionUser,
     }) as unknown as Request;
@@ -44,12 +48,39 @@ describe('MaintenanceController', () => {
   });
 
   it('maintenanceGet and maintenanceSet dispatch config operations', async () => {
-    await controller.maintenanceGet();
+    await controller.maintenanceGet(createMockReq());
     expect(mockBridge.submit).toHaveBeenCalledWith('maintenance_get');
 
-    await controller.maintenanceSet({ backup_enabled: true });
+    await controller.maintenanceSet({ backup_enabled: true }, createMockReq());
     expect(mockBridge.submit).toHaveBeenCalledWith('maintenance_set', {
       backup_enabled: true,
+    });
+  });
+
+  it('non-admin requests carry a server-side scope and drop unknown keys', async () => {
+    const req = createMockReq('bob', 'moderator', ['srv-1']);
+    await controller.maintenanceSet(
+      { tasks: [], _scope: { all: true, ids: [] }, junk: 1 },
+      req,
+    );
+    expect(mockBridge.submit).toHaveBeenCalledWith('maintenance_set', {
+      tasks: [],
+      _scope: { all: false, ids: ['srv-1'] },
+    });
+
+    await controller.maintenanceGet(req);
+    expect(mockBridge.submit).toHaveBeenCalledWith('maintenance_get', {
+      _scope: { all: false, ids: ['srv-1'] },
+    });
+  });
+
+  it('admin requests cannot inject internal underscore keys', async () => {
+    await controller.maintenanceSet(
+      { tasks: [], _maintenance_internal: true },
+      createMockReq(),
+    );
+    expect(mockBridge.submit).toHaveBeenCalledWith('maintenance_set', {
+      tasks: [],
     });
   });
 

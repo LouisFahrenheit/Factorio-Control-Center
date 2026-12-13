@@ -8,6 +8,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -21,8 +22,8 @@ import {
 import { join, basename, dirname } from 'path';
 import { createHash } from 'crypto';
 import { PathsService } from '../config/paths.service';
+import { safeJoin } from '../ops/ops-utils';
 import { APP_VERSION } from '../constants/fcc.constants';
-import AdmZip from 'adm-zip';
 import StreamZip from 'node-stream-zip';
 
 import * as _archiver from 'archiver';
@@ -106,6 +107,8 @@ export interface BackupManifest {
 
 export interface RestoreOptions {
   mode?: 'all' | 'db_only' | 'files_only';
+  /** Overwrite the panel `.env` (API_TOKEN, APP_SECRET). Off unless explicitly requested. */
+  restoreEnv?: boolean;
 }
 
 @Injectable()
@@ -446,25 +449,29 @@ export class BackupService {
 
   async saveUploadedBackup(file: {
     originalname: string;
-    buffer: Buffer;
+    path: string;
   }): Promise<BackupEntry> {
-    if (!file || !file.buffer || !file.buffer.length) {
+    if (
+      !file?.path ||
+      !existsSync(file.path) ||
+      statSync(file.path).size === 0
+    ) {
       throw new BadRequestException('backup_upload_empty');
     }
 
     const dir = this.paths.backupsDir;
     if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
 
-    // Validate ZIP and manifest
+    // Validate ZIP and manifest without loading the archive into memory
     let manifest: BackupManifest | null = null;
     let sections: string[] = [];
+    const zip = new StreamZip.async({ file: file.path });
     try {
-      const zip = new AdmZip(file.buffer);
-      const manifestEntry = zip.getEntry('manifest.json');
+      const manifestEntry = await zip.entry('manifest.json');
       if (!manifestEntry) {
         throw new BadRequestException('backup_invalid_manifest');
       }
-      const rawText = manifestEntry.getData().toString('utf-8');
+      const rawText = (await zip.entryData(manifestEntry)).toString('utf-8');
       manifest = JSON.parse(rawText) as BackupManifest;
       if (manifest && Array.isArray(manifest.sections)) {
         sections = [...manifest.sections];
@@ -472,6 +479,8 @@ export class BackupService {
     } catch (e) {
       if (e instanceof BadRequestException) throw e;
       throw new BadRequestException('backup_invalid_zip');
+    } finally {
+      await zip.close().catch(() => undefined);
     }
 
     // Determine target filename with uploaded prefix
@@ -501,7 +510,7 @@ export class BackupService {
     }
 
     const destPath = join(dir, filename);
-    writeFileSync(destPath, file.buffer);
+    copyFileSync(file.path, destPath);
     const stat = statSync(destPath);
     this.log.log(`Uploaded backup saved: ${filename} (${stat.size} bytes)`);
 
@@ -588,6 +597,7 @@ export class BackupService {
 
         let destPath: string;
         if (pathStr.startsWith('env/')) {
+          if (!opts.restoreEnv) continue;
           destPath = this.paths.envFilePath;
         } else if (isDb) {
           destPath = join(this.paths.dbDir, basename(pathStr) + '.restore');
@@ -595,26 +605,41 @@ export class BackupService {
           pathStr.startsWith('security/tls/') ||
           pathStr.startsWith('tls/')
         ) {
-          destPath = join(
+          const safe = safeJoin(
             this.paths.tlsDir,
             pathStr.replace(/^(security\/tls|tls)\//, ''),
           );
+          if (!safe) {
+            this.log.warn(`Skipped unsafe backup entry: ${pathStr}`);
+            continue;
+          }
+          destPath = safe;
         } else if (
           pathStr.startsWith('storage/map_presets/') ||
           pathStr.startsWith('map_presets/')
         ) {
-          destPath = join(
+          const safe = safeJoin(
             this.paths.mapPresetsDir,
             pathStr.replace(/^(storage\/map_presets|map_presets)\//, ''),
           );
+          if (!safe) {
+            this.log.warn(`Skipped unsafe backup entry: ${pathStr}`);
+            continue;
+          }
+          destPath = safe;
         } else if (
           pathStr.startsWith('logs/instances/') ||
           pathStr.startsWith('instance_logs/')
         ) {
-          destPath = join(
+          const safe = safeJoin(
             this.paths.instanceLogsDir,
             pathStr.replace(/^(logs\/instances|instance_logs)\//, ''),
           );
+          if (!safe) {
+            this.log.warn(`Skipped unsafe backup entry: ${pathStr}`);
+            continue;
+          }
+          destPath = safe;
         } else {
           continue;
         }

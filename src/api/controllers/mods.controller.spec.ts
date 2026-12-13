@@ -15,6 +15,15 @@ describe('ModsController', () => {
   };
   let tempDir: string;
 
+  const makeUpload = (originalname: string, content: string) => {
+    const tmp = path.join(
+      os.tmpdir(),
+      `fcc-mods-spec-${Date.now()}-${Math.random()}`,
+    );
+    fs.writeFileSync(tmp, content);
+    return { tmp, file: { path: tmp, originalname } as Express.Multer.File };
+  };
+
   const dummyUser: SessionUser = {
     username: 'admin',
     role: 'administrator',
@@ -208,10 +217,10 @@ describe('ModsController', () => {
     });
 
     it('modsUpload processes zip mod archive', async () => {
-      const fakeFile = {
-        buffer: Buffer.from('PK-MOD-CONTENT'),
-        originalname: 'my-mod.zip',
-      } as Express.Multer.File;
+      const { tmp, file: fakeFile } = makeUpload(
+        'my-mod.zip',
+        'PK-MOD-CONTENT',
+      );
 
       await controller.modsUpload(fakeFile, mockRequest(), '1', 'inst-1');
 
@@ -224,15 +233,16 @@ describe('ModsController', () => {
       expect(call[0]).toBe('upload_mod_archive');
       expect(call[1].name).toBe('my-mod.zip');
       expect(call[1].actor).toBe('web:admin');
-      expect(call[1].tmp_path.includes('fcc-mod-')).toBe(true);
+      expect(call[1].tmp_path).toBe(tmp);
+      expect(fs.existsSync(tmp)).toBe(false);
       expect(call[2]).toBe('inst-1');
     });
 
     it('modsUpload processes mod-settings.dat', async () => {
-      const fakeFile = {
-        buffer: Buffer.from('DAT-CONTENT'),
-        originalname: 'mod-settings.dat',
-      } as Express.Multer.File;
+      const { tmp, file: fakeFile } = makeUpload(
+        'mod-settings.dat',
+        'DAT-CONTENT',
+      );
 
       await controller.modsUpload(fakeFile, mockRequest(), 'true', 'inst-1');
 
@@ -244,15 +254,12 @@ describe('ModsController', () => {
       ];
       expect(call[0]).toBe('upload_mod_settings_dat');
       expect(call[1].confirm_replace).toBe(true);
-      expect(call[1].tmp_path.includes('fcc-modset-')).toBe(true);
+      expect(call[1].tmp_path).toBe(tmp);
       expect(call[2]).toBe('inst-1');
     });
 
     it('modsImportSavePreview inspects uploaded save file', async () => {
-      const fakeFile = {
-        buffer: Buffer.from('PK-SAVE-CONTENT'),
-        originalname: 'save.zip',
-      } as Express.Multer.File;
+      const { tmp, file: fakeFile } = makeUpload('save.zip', 'PK-SAVE-CONTENT');
 
       await controller.modsImportSavePreview(
         fakeFile,
@@ -268,7 +275,7 @@ describe('ModsController', () => {
       ];
       expect(call[0]).toBe('inspect_uploaded_save_mods');
       expect(call[1].ui_lang).toBe('ru');
-      expect(call[1].tmp_path.includes('fcc-save-prev-')).toBe(true);
+      expect(call[1].tmp_path).toBe(tmp);
       expect(call[2]).toBe('inst-1');
     });
 
@@ -580,10 +587,8 @@ describe('ModsController', () => {
     });
 
     it('modpackImportUpload handles file upload', async () => {
-      const fakeFile = {
-        buffer: Buffer.from('FCC-MODPACK-CONTENT'),
-        originalname: 'my-pack.fcc',
-      } as Express.Multer.File;
+      const modpackUpload = makeUpload('my-pack.fcc', 'FCC-MODPACK-CONTENT');
+      const fakeFile = modpackUpload.file;
 
       await controller.modpackImportUpload(fakeFile, mockRequest(), 'inst-1');
 
@@ -595,7 +600,7 @@ describe('ModsController', () => {
       ];
       expect(call[0]).toBe('modpack_import_upload');
       expect(call[1].actor).toBe('web:admin');
-      expect(call[1].tmp_path.includes('fcc-modpack-')).toBe(true);
+      expect(call[1].tmp_path).toBe(modpackUpload.tmp);
       expect(call[2]).toBe('inst-1');
     });
 
@@ -667,10 +672,8 @@ describe('ModsController', () => {
     });
 
     it('mapPresetImportUpload handles file upload', async () => {
-      const fakeFile = {
-        buffer: Buffer.from('FCC-PRESET-CONTENT'),
-        originalname: 'my-preset.fcc',
-      } as Express.Multer.File;
+      const presetUpload = makeUpload('my-preset.fcc', 'FCC-PRESET-CONTENT');
+      const fakeFile = presetUpload.file;
 
       await controller.mapPresetImportUpload(
         fakeFile,
@@ -686,7 +689,7 @@ describe('ModsController', () => {
       ];
       expect(call[0]).toBe('map_preset_import_upload');
       expect(call[1].name).toBe('p1');
-      expect(call[1].tmp_path.includes('fcc-map-preset-')).toBe(true);
+      expect(call[1].tmp_path).toBe(presetUpload.tmp);
       expect(call[2]).toBe('inst-1');
     });
 
