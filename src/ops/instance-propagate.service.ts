@@ -33,27 +33,82 @@ export class InstancePropagateService {
     newList: string[],
   ): Promise<void> {
     if (!this.config.webPanel.sync_admins_across_instances) return;
+    const cleanNew = Array.from(
+      new Set(newList.map((x) => String(x || '').trim()).filter(Boolean)),
+    );
+    const newLowerSet = new Set(cleanNew.map((x) => x.toLowerCase()));
     for (const item of this.otherInstances(fromInstanceId)) {
       const pm = new PathManager(item.serverPath);
       const rt = this.runtime.get(item.id);
       const running = !!(rt?.proc && rt.proc.exitCode === null);
-      const oldList = existsSync(pm.adminList)
+      const rawOld = existsSync(pm.adminList)
         ? readJsonFile<string[]>(pm.adminList, [])
         : [];
-      const oldSet = new Set(oldList);
-      const newSet = new Set(newList);
+      const oldList = Array.isArray(rawOld)
+        ? rawOld.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const oldLowerSet = new Set(oldList.map((x) => x.toLowerCase()));
       if (running) {
-        for (const name of newList) {
-          if (!oldSet.has(name))
+        for (const name of cleanNew) {
+          if (!oldLowerSet.has(name.toLowerCase()))
             await this.runtime.rconExec(item.id, `/promote ${name}`);
         }
         for (const name of oldList) {
-          if (!newSet.has(name))
+          if (!newLowerSet.has(name.toLowerCase()))
             await this.runtime.rconExec(item.id, `/demote ${name}`);
         }
-      } else {
-        writeJsonFile(pm.adminList, newList);
       }
+      writeJsonFile(pm.adminList, cleanNew);
+    }
+  }
+
+  async propagateAdminDelta(
+    fromInstanceId: string,
+    toPromote: string[],
+    toDemote: string[],
+  ): Promise<void> {
+    if (!this.config.webPanel.sync_admins_across_instances) return;
+    const promoteClean = toPromote
+      .map((x) => String(x || '').trim())
+      .filter(Boolean);
+    const demoteClean = toDemote
+      .map((x) => String(x || '').trim())
+      .filter(Boolean);
+    if (!promoteClean.length && !demoteClean.length) return;
+    const demoteLowerSet = new Set(demoteClean.map((x) => x.toLowerCase()));
+
+    for (const item of this.otherInstances(fromInstanceId)) {
+      const pm = new PathManager(item.serverPath);
+      const rt = this.runtime.get(item.id);
+      const running = !!(rt?.proc && rt.proc.exitCode === null);
+      const rawOld = existsSync(pm.adminList)
+        ? readJsonFile<string[]>(pm.adminList, [])
+        : [];
+      const oldList = Array.isArray(rawOld)
+        ? rawOld.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const oldLowerSet = new Set(oldList.map((x) => x.toLowerCase()));
+
+      const nextList = oldList.filter(
+        (x) => !demoteLowerSet.has(x.toLowerCase()),
+      );
+      for (const name of promoteClean) {
+        if (!nextList.some((x) => x.toLowerCase() === name.toLowerCase())) {
+          nextList.push(name);
+        }
+      }
+
+      if (running) {
+        for (const name of promoteClean) {
+          if (!oldLowerSet.has(name.toLowerCase()))
+            await this.runtime.rconExec(item.id, `/promote ${name}`);
+        }
+        for (const name of demoteClean) {
+          if (oldLowerSet.has(name.toLowerCase()))
+            await this.runtime.rconExec(item.id, `/demote ${name}`);
+        }
+      }
+      writeJsonFile(pm.adminList, nextList);
     }
   }
 

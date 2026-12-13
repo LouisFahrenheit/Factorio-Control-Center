@@ -70,6 +70,7 @@ describe('FilesOpsService', () => {
 
     mockPropagate = {
       propagateAdminList: jest.fn().mockResolvedValue(undefined),
+      propagateAdminDelta: jest.fn().mockResolvedValue(undefined),
     };
 
     mockSchema = {
@@ -254,6 +255,56 @@ describe('FilesOpsService', () => {
       expect(mockRuntime.rconExec).toHaveBeenCalledWith(
         'inst-1',
         '/demote Charlie',
+      );
+    });
+
+    it('writeAdminList supports atomic add and remove without demoting existing admins', async () => {
+      (mockRuntime.isRunning as jest.Mock).mockReturnValue(true);
+      const p = path.join(serverDir, 'server-adminlist.json');
+      fs.writeFileSync(p, JSON.stringify(['engineer']));
+
+      const addRes = await service.writeAdminList({ add: 'Andy' });
+      expect(addRes).toEqual({
+        ok: true,
+        runtime: true,
+        promoted: ['Andy'],
+        demoted: [],
+      });
+      expect(JSON.parse(fs.readFileSync(p, 'utf8')) as string[]).toEqual([
+        'engineer',
+        'Andy',
+      ]);
+      expect(mockRuntime.rconExec).toHaveBeenCalledTimes(1);
+      expect(mockRuntime.rconExec).toHaveBeenCalledWith(
+        'inst-1',
+        '/promote Andy',
+      );
+      expect(mockPropagate.propagateAdminDelta).toHaveBeenCalledWith(
+        'inst-1',
+        ['Andy'],
+        [],
+      );
+
+      (mockRuntime.rconExec as jest.Mock).mockClear();
+      const rmRes = await service.writeAdminList({ remove: 'Engineer' });
+      expect(rmRes).toEqual({
+        ok: true,
+        runtime: true,
+        promoted: [],
+        demoted: ['engineer'],
+      });
+      expect(JSON.parse(fs.readFileSync(p, 'utf8')) as string[]).toEqual([
+        'Andy',
+      ]);
+      expect(mockRuntime.rconExec).toHaveBeenCalledTimes(1);
+      expect(mockRuntime.rconExec).toHaveBeenCalledWith(
+        'inst-1',
+        '/demote engineer',
+      );
+      expect(mockPropagate.propagateAdminDelta).toHaveBeenCalledWith(
+        'inst-1',
+        [],
+        ['engineer'],
       );
     });
   });

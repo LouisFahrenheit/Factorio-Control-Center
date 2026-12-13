@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { randomBytes } from 'crypto';
 import { PathManager } from './path-manager';
+import { readJsonFile, writeJsonFile } from '../common/json-store';
 import { RconService } from './rcon.service';
 import type { GlobalChatHooks } from './global-chat/global-chat.types';
 import { InstanceItem } from '../common/types';
@@ -108,8 +109,10 @@ const UNBAN_DETAIL_RE =
   /(?:\[UNBAN\]\s+([^\s]+)\s+was unbanned by\s+([^\s.]+)|([^\s]+)\s+was unbanned by\s+([^\s.]+))/i;
 const MUTE_MSG_RE = /([^\s]+)\s+was muted by\s+([^\s.]+)/i;
 const UNMUTE_MSG_RE = /([^\s]+)\s+was unmuted by\s+([^\s.]+)/i;
-const PROMOTE_MSG_RE = /([^\s]+)\s+was promoted to admin by\s+([^\s.]+)/i;
-const DEMOTE_MSG_RE = /([^\s]+)\s+was demoted from admin by\s+([^\s.]+)/i;
+const PROMOTE_MSG_RE =
+  /([^\s]+)\s+(?:was promoted to admin|was added to the admin list)\s+by\s+([^\s.]+)/i;
+const DEMOTE_MSG_RE =
+  /([^\s]+)\s+(?:was demoted from admin|was removed from the admin list)\s+by\s+([^\s.]+)/i;
 const WHITELIST_ADD_MSG_RE =
   /([^\s]+)\s+was added to the whitelist by\s+([^\s.]+)/i;
 const WHITELIST_REMOVE_MSG_RE =
@@ -1114,6 +1117,7 @@ export class RuntimeService implements OnModuleDestroy {
 
     const promoteMsg = PROMOTE_MSG_RE.exec(line);
     if (promoteMsg?.[1] && promoteMsg?.[2]) {
+      this.syncAdminOnDisk(rt, promoteMsg[1], true);
       void this.notifications.onModeration(
         rt.instanceId,
         'promote',
@@ -1124,6 +1128,7 @@ export class RuntimeService implements OnModuleDestroy {
 
     const demoteMsg = DEMOTE_MSG_RE.exec(line);
     if (demoteMsg?.[1] && demoteMsg?.[2]) {
+      this.syncAdminOnDisk(rt, demoteMsg[1], false);
       void this.notifications.onModeration(
         rt.instanceId,
         'demote',
@@ -1258,6 +1263,42 @@ export class RuntimeService implements OnModuleDestroy {
       this.scheduleShutdownKill(rt);
     }
     return false;
+  }
+
+  private syncAdminOnDisk(
+    rt: InstanceRuntime,
+    player: string,
+    isPromote: boolean,
+  ): void {
+    const clean = String(player || '').trim();
+    if (!clean || !rt.serverPath || !existsSync(rt.serverPath)) return;
+    try {
+      const pm = new PathManager(rt.serverPath);
+      const raw = existsSync(pm.adminList)
+        ? readJsonFile<string[]>(pm.adminList, [])
+        : [];
+      const list = Array.isArray(raw)
+        ? raw.map((x) => String(x || '').trim()).filter(Boolean)
+        : [];
+      const lower = clean.toLowerCase();
+      const exists = list.some((x) => x.toLowerCase() === lower);
+      let next: string[] | null = null;
+      if (isPromote && !exists) {
+        next = [...list, clean];
+      } else if (!isPromote && exists) {
+        next = list.filter((x) => x.toLowerCase() !== lower);
+      }
+      if (next !== null) {
+        writeJsonFile(pm.adminList, next);
+        try {
+          this.eventsGateway.emitPlayersUpdate(rt.instanceId, rt.onlinePlayers);
+        } catch {
+          /* ignore WS errors */
+        }
+      }
+    } catch {
+      /* ignore disk sync errors */
+    }
   }
 
   private appendPlayerHistory(

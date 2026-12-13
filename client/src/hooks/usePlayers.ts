@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { openFccConfirmModal } from '../lib/fccConfirmModal';
@@ -20,10 +20,25 @@ export function usePlayers(
   enabled: boolean,
   user: AuthUser | null | undefined,
   t: (key: string, ...args: (string | number)[]) => string,
-  options?: { historyOnly?: boolean },
+  options?: { historyOnly?: boolean; instanceId?: string },
 ) {
   const qc = useQueryClient();
   const historyOnly = options?.historyOnly === true;
+  const iid = String(options?.instanceId || '').trim();
+  const summaryKey = useMemo(
+    () =>
+      iid
+        ? (['players', 'summary', iid] as const)
+        : (['players', 'summary'] as const),
+    [iid],
+  );
+  const chatKey = useMemo(
+    () =>
+      iid
+        ? (['players', 'chat', iid] as const)
+        : (['players', 'chat'] as const),
+    [iid],
+  );
   const [moderationPlayer, setModerationPlayer] = useState('');
   const [moderationPlayerBlink, setModerationPlayerBlink] = useState(false);
   const [moderationReason, setModerationReason] = useState('');
@@ -39,7 +54,7 @@ export function usePlayers(
     enabled && !historyOnly ? (wsActive ? 15_000 : 2000) : false;
 
   const summaryQuery = useQuery({
-    queryKey: ['players', 'summary'],
+    queryKey: summaryKey,
     queryFn: () => api<PlayersSummary>('/api/players/summary'),
     enabled,
     refetchInterval: accessPollMs ?? (enabled ? 3000 : false),
@@ -47,7 +62,7 @@ export function usePlayers(
   });
 
   const chatQuery = useQuery({
-    queryKey: ['players', 'chat'],
+    queryKey: chatKey,
     queryFn: () => api<{ lines?: string[] }>('/api/chat-log?tail=500'),
     enabled: enabled && !historyOnly,
     refetchInterval: accessPollMs,
@@ -316,54 +331,63 @@ export function usePlayers(
     });
   }, [handleModError, reload, t]);
 
-  const commitAdmins = useCallback(
-    async (next: string[], previous: string[], isClear = false) => {
-      qc.setQueryData(
-        ['players', 'summary'],
-        (old: PlayersSummary | undefined) =>
-          old ? { ...old, admins: next } : old,
+  const commitAdminMutation = useCallback(
+    async (
+      optimisticNext: string[],
+      previous: string[],
+      payload: Record<string, unknown>,
+    ) => {
+      qc.setQueryData(summaryKey, (old: PlayersSummary | undefined) =>
+        old ? { ...old, admins: optimisticNext } : old,
       );
       try {
         await api('/api/files/admin-list', {
           method: 'PUT',
-          body: JSON.stringify({ admins: next, clear: isClear }),
+          body: JSON.stringify(payload),
         });
         await qc.invalidateQueries({ queryKey: ['players', 'summary'] });
       } catch (e) {
-        qc.setQueryData(
-          ['players', 'summary'],
-          (old: PlayersSummary | undefined) =>
-            old ? { ...old, admins: previous } : old,
+        qc.setQueryData(summaryKey, (old: PlayersSummary | undefined) =>
+          old ? { ...old, admins: previous } : old,
         );
         handleModError(e);
       }
     },
-    [handleModError, qc],
+    [handleModError, qc, summaryKey],
   );
 
   const addAdmin = useCallback(
     (targetPlayer?: string) => {
       if (!canEditAdmins) return;
       const v = (targetPlayer !== undefined ? targetPlayer : adminNew).trim();
-      if (!v || admins.includes(v)) return;
+      if (
+        !v ||
+        admins.some((existing) => existing.toLowerCase() === v.toLowerCase())
+      ) {
+        return;
+      }
       if (targetPlayer === undefined) {
         setAdminNew('');
       }
       const previous = admins.slice();
       const next = [...admins, v];
-      void commitAdmins(next, previous);
+      void commitAdminMutation(next, previous, { add: v });
     },
-    [adminNew, admins, canEditAdmins, commitAdmins],
+    [adminNew, admins, canEditAdmins, commitAdminMutation],
   );
 
   const removeAdmin = useCallback(
     (name: string) => {
       if (!canEditAdmins) return;
+      const clean = name.trim();
+      if (!clean) return;
       const previous = admins.slice();
-      const next = admins.filter((n) => n !== name);
-      void commitAdmins(next, previous);
+      const next = admins.filter(
+        (n) => n.toLowerCase() !== clean.toLowerCase(),
+      );
+      void commitAdminMutation(next, previous, { remove: clean });
     },
-    [admins, canEditAdmins, commitAdmins],
+    [admins, canEditAdmins, commitAdminMutation],
   );
 
   const adminsClear = useCallback(async () => {
@@ -376,10 +400,10 @@ export function usePlayers(
       variant: 'danger',
       onConfirm: async () => {
         const previous = admins.slice();
-        await commitAdmins([], previous, true);
+        await commitAdminMutation([], previous, { admins: [], clear: true });
       },
     });
-  }, [admins, canEditAdmins, commitAdmins, t]);
+  }, [admins, canEditAdmins, commitAdminMutation, t]);
 
   return {
     summary,

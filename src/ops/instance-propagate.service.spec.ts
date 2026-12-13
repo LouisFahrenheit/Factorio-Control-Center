@@ -171,6 +171,11 @@ describe('InstancePropagateService', () => {
         readFileSync(join(srvStopped, 'server-adminlist.json'), 'utf-8'),
       ) as unknown,
     ).toEqual(['kept_admin', 'new_admin']);
+    expect(
+      JSON.parse(
+        readFileSync(join(srvRunning, 'server-adminlist.json'), 'utf-8'),
+      ) as unknown,
+    ).toEqual(['kept_admin', 'new_admin']);
 
     expect(runtimeMock.rconExec).toHaveBeenCalledTimes(2);
     expect(runtimeMock.rconExec).toHaveBeenCalledWith(
@@ -182,5 +187,50 @@ describe('InstancePropagateService', () => {
       '/demote old_admin',
     );
     expect(existsSync(join(srvInvalid, 'server-adminlist.json'))).toBe(false);
+  });
+
+  it('propagates additive promote delta without demoting existing admins on sibling servers', async () => {
+    writeFileSync(
+      join(srvRunning, 'server-adminlist.json'),
+      JSON.stringify(['engineer']),
+      'utf-8',
+    );
+    writeFileSync(
+      join(srvStopped, 'server-adminlist.json'),
+      JSON.stringify(['engineer']),
+      'utf-8',
+    );
+
+    configState.sync_admins_across_instances = true;
+    await service.propagateAdminDelta('source', ['Andy'], []);
+
+    expect(runtimeMock.rconExec).toHaveBeenCalledTimes(1);
+    expect(runtimeMock.rconExec).toHaveBeenCalledWith(
+      'running',
+      '/promote Andy',
+    );
+    expect(
+      JSON.parse(
+        readFileSync(join(srvRunning, 'server-adminlist.json'), 'utf-8'),
+      ) as unknown,
+    ).toEqual(['engineer', 'Andy']);
+    expect(
+      JSON.parse(
+        readFileSync(join(srvStopped, 'server-adminlist.json'), 'utf-8'),
+      ) as unknown,
+    ).toEqual(['engineer', 'Andy']);
+
+    runtimeMock.rconExec.mockClear();
+    await service.propagateAdminDelta('source', [], ['engineer']);
+    expect(runtimeMock.rconExec).toHaveBeenCalledTimes(1);
+    expect(runtimeMock.rconExec).toHaveBeenCalledWith(
+      'running',
+      '/demote engineer',
+    );
+    expect(
+      JSON.parse(
+        readFileSync(join(srvRunning, 'server-adminlist.json'), 'utf-8'),
+      ) as unknown,
+    ).toEqual(['Andy']);
   });
 });

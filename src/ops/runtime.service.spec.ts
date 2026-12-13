@@ -335,6 +335,41 @@ describe('RuntimeService', () => {
         line,
       );
     });
+
+    it('syncs server-adminlist.json on disk when promote or demote log lines appear', () => {
+      privateService.parseRuntimeLine(
+        rt,
+        '2026-12-13 20:42:30.000  [PROMOTE] engineer was added to the admin list by Louis and will be promoted upon joining the game.',
+      );
+      const adminListPath = path.join(rt.serverPath, 'server-adminlist.json');
+      expect(
+        JSON.parse(fs.readFileSync(adminListPath, 'utf-8')) as string[],
+      ).toEqual(['engineer']);
+      expect(mockNotifications.onModeration).toHaveBeenCalledWith(
+        'inst-1',
+        'promote',
+        'engineer',
+        'Louis',
+      );
+      expect(mockEventsGateway.emitPlayersUpdate).toHaveBeenCalledWith(
+        'inst-1',
+        rt.onlinePlayers,
+      );
+
+      privateService.parseRuntimeLine(
+        rt,
+        '2026-12-13 20:42:31.000  [DEMOTE] engineer was removed from the admin list by <server> and will no longer be promoted upon joining the game.',
+      );
+      expect(
+        JSON.parse(fs.readFileSync(adminListPath, 'utf-8')) as string[],
+      ).toEqual([]);
+      expect(mockNotifications.onModeration).toHaveBeenCalledWith(
+        'inst-1',
+        'demote',
+        'engineer',
+        '<server>',
+      );
+    });
   });
 
   describe('flushOnlinePlayersStats', () => {

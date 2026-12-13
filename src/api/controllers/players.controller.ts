@@ -60,6 +60,8 @@ export class PlayersController {
       if ('admins' in b) {
         data = b.admins;
         isClear = Boolean(b.clear);
+      } else if ('add' in b || 'remove' in b) {
+        data = b;
       }
     }
     return this.bridge.submit('write_admin_list', {

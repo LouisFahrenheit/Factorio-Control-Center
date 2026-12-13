@@ -6,7 +6,14 @@ import type { AuthUser } from '../../types/instance';
 import { notifyApiError } from '../../lib/networkErrors';
 import { notifyErr } from '../../lib/notify';
 
-const MOD_ACTIONS = ['Kick', 'Ban', 'Unban', 'Mute', 'Unmute', 'Purge'] as const;
+const MOD_ACTIONS = [
+  'Kick',
+  'Ban',
+  'Unban',
+  'Mute',
+  'Unmute',
+  'Purge',
+] as const;
 
 type ModAction = (typeof MOD_ACTIONS)[number];
 
@@ -31,7 +38,9 @@ export function MobileModerationPanel({
   instances,
   t,
 }: MobileModerationPanelProps) {
-  const players = usePlayers(enabled, user, t);
+  const players = usePlayers(enabled, user, t, {
+    instanceId: banServerId || instances.selectedId,
+  });
   const [busy, setBusy] = useState(false);
   const summary = players.summary;
 
@@ -108,7 +117,9 @@ export function MobileModerationPanel({
     <>
       <section className="mobile-section mobile-section--moderation">
         <div className="mobile-section__head">
-          <h2 className="mobile-section__title">{t('mobile_moderation_title')}</h2>
+          <h2 className="mobile-section__title">
+            {t('mobile_moderation_title')}
+          </h2>
           <span className="mobile-section__icon" aria-hidden="true">
             <AppIcon name="person_shield" size={18} />
           </span>
@@ -116,10 +127,14 @@ export function MobileModerationPanel({
         <div className="mobile-section__body mobile-section__body--moderation">
           <div className="players-mod-panel mobile-mod-panel">
             {globalBans ? (
-              <p className="hint mobile-mod-panel__hint">{t('program_sync_bans_tip')}</p>
+              <p className="hint mobile-mod-panel__hint">
+                {t('program_sync_bans_tip')}
+              </p>
             ) : (
               <div className="mobile-field mobile-mod-panel__field">
-                <label htmlFor="mobileBanServer">{t('mobile_moderation_server')}</label>
+                <label htmlFor="mobileBanServer">
+                  {t('mobile_moderation_server')}
+                </label>
                 <select
                   id="mobileBanServer"
                   className="input"
@@ -185,7 +200,9 @@ export function MobileModerationPanel({
           <p className="hint mobile-whitelist-status">
             <span>{t('whitelist_status_label')}</span>{' '}
             <strong>
-              {summary?.whitelist_enabled ? t('whitelist_status_enabled') : t('whitelist_status_disabled')}
+              {summary?.whitelist_enabled
+                ? t('whitelist_status_enabled')
+                : t('whitelist_status_disabled')}
             </strong>
           </p>
           <div className="mobile-whitelist-form">
@@ -223,7 +240,9 @@ export function MobileModerationPanel({
           </div>
           <ul className="mobile-whitelist-list">
             {!whitelist.length ? (
-              <li className="mobile-whitelist-list__empty">{t('mobile_whitelist_empty')}</li>
+              <li className="mobile-whitelist-list__empty">
+                {t('mobile_whitelist_empty')}
+              </li>
             ) : (
               whitelist.map((name) => (
                 <li key={name} className="mobile-whitelist-list__item">

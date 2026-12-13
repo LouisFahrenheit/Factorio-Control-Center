@@ -175,7 +175,7 @@ export default function PanelPage() {
     (activeTab === 'stats' || activeTab === 'history') && !!selectedId,
     user,
     t,
-    { historyOnly: activeTab === 'history' },
+    { historyOnly: activeTab === 'history', instanceId: selectedId },
   );
 
   useMissingStartupDeps(

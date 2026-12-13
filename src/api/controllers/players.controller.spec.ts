@@ -61,6 +61,14 @@ describe('PlayersController', () => {
         actor: 'admin',
         actor_is_admin: true,
       });
+
+      await controller.adminListPut({ add: 'Andy' }, req);
+      expect(mockBridge.submit).toHaveBeenCalledWith('write_admin_list', {
+        data: { add: 'Andy' },
+        clear: false,
+        actor: 'admin',
+        actor_is_admin: true,
+      });
     });
 
     it('adminListPut marks non-admin callers', async () => {

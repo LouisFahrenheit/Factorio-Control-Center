@@ -139,19 +139,22 @@ export class FilesOpsService {
   ): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
-    if (!Array.isArray(data)) return { ok: false, error: 'invalid_data' };
+
+    const deltaObj =
+      data &&
+      typeof data === 'object' &&
+      !Array.isArray(data) &&
+      ('add' in data || 'remove' in data)
+        ? (data as { add?: unknown; remove?: unknown })
+        : null;
+    if (!Array.isArray(data) && !deltaObj) {
+      return { ok: false, error: 'invalid_data' };
+    }
+
     // With admin sync on, a change here is promoted on every other server too,
     // so it must not be allowed for users scoped to a subset of servers.
     if (!actorIsAdmin && this.config.webPanel.sync_admins_across_instances) {
       return { ok: false, error: 'admin_required_for_synced_admins' };
-    }
-    const names = Array.from(
-      new Set(data.map((x) => String(x || '').trim()).filter(Boolean)),
-    );
-    for (const name of names) {
-      if (validateBanPlayer(name).error) {
-        return { ok: false, error: 'invalid_ban_player' };
-      }
     }
 
     const oldList = existsSync(sel.pm.adminList)
@@ -160,10 +163,67 @@ export class FilesOpsService {
     const safeOld = Array.isArray(oldList)
       ? oldList.map((x) => String(x || '').trim()).filter(Boolean)
       : [];
-    const oldSet = new Set(safeOld);
-    const newSet = new Set(names);
-    const toPromote = names.filter((n) => !oldSet.has(n));
-    const toDemote = safeOld.filter((n) => !newSet.has(n));
+
+    let names: string[];
+    let toPromote: string[];
+    let toDemote: string[];
+    let propagatePromote: string[] = [];
+    let propagateDemote: string[] = [];
+    const isDelta = deltaObj !== null;
+
+    if (deltaObj) {
+      if ('add' in deltaObj && deltaObj.add !== undefined) {
+        const target =
+          typeof deltaObj.add === 'string' ? deltaObj.add.trim() : '';
+        if (!target || validateBanPlayer(target).error) {
+          return { ok: false, error: 'invalid_ban_player' };
+        }
+        const exists = safeOld.some(
+          (x) => x.toLowerCase() === target.toLowerCase(),
+        );
+        names = exists ? safeOld : [...safeOld, target];
+        toPromote = exists ? [] : [target];
+        toDemote = [];
+        propagatePromote = [target];
+      } else {
+        const target =
+          typeof deltaObj.remove === 'string' ? deltaObj.remove.trim() : '';
+        if (!target || validateBanPlayer(target).error) {
+          return { ok: false, error: 'invalid_ban_player' };
+        }
+        const matched = safeOld.filter(
+          (x) => x.toLowerCase() === target.toLowerCase(),
+        );
+        names = safeOld.filter((x) => x.toLowerCase() !== target.toLowerCase());
+        toPromote = [];
+        toDemote = matched.length > 0 ? matched : [target];
+        propagateDemote = toDemote;
+      }
+    } else {
+      const rawArr = data as unknown[];
+      const deduped: string[] = [];
+      const seenLower = new Set<string>();
+      for (const item of rawArr) {
+        const clean =
+          typeof item === 'string' || typeof item === 'number'
+            ? String(item).trim()
+            : '';
+        if (!clean) continue;
+        if (validateBanPlayer(clean).error) {
+          return { ok: false, error: 'invalid_ban_player' };
+        }
+        const lower = clean.toLowerCase();
+        if (!seenLower.has(lower)) {
+          seenLower.add(lower);
+          deduped.push(clean);
+        }
+      }
+      names = deduped;
+      const oldLowerSet = new Set(safeOld.map((x) => x.toLowerCase()));
+      const newLowerSet = new Set(names.map((x) => x.toLowerCase()));
+      toPromote = names.filter((n) => !oldLowerSet.has(n.toLowerCase()));
+      toDemote = safeOld.filter((n) => !newLowerSet.has(n.toLowerCase()));
+    }
 
     const running = this.runtime.isRunning(sel.item.id);
     if (running) {
@@ -189,7 +249,15 @@ export class FilesOpsService {
         clear,
         actor,
       );
-      await this.propagate.propagateAdminList(sel.item.id, names);
+      if (isDelta) {
+        await this.propagate.propagateAdminDelta(
+          sel.item.id,
+          propagatePromote,
+          propagateDemote,
+        );
+      } else {
+        await this.propagate.propagateAdminList(sel.item.id, names);
+      }
       return {
         ok: true,
         runtime: true,
@@ -207,7 +275,15 @@ export class FilesOpsService {
       clear,
       actor,
     );
-    await this.propagate.propagateAdminList(sel.item.id, names);
+    if (isDelta) {
+      await this.propagate.propagateAdminDelta(
+        sel.item.id,
+        propagatePromote,
+        propagateDemote,
+      );
+    } else {
+      await this.propagate.propagateAdminList(sel.item.id, names);
+    }
     return { ok: true };
   }
 
