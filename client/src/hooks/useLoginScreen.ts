@@ -1,5 +1,7 @@
 import { useEffect, useRef } from 'react';
+import { getToken } from '../api/client';
 import { getLocalLanguageOverride } from '../i18n/locale';
+import type { AppHealthDiagnostics } from '../lib/systemReport';
 import { playAccessGrantedAnimation } from '../theme/loginGranted';
 
 export { playAccessGrantedAnimation };
@@ -47,11 +49,15 @@ export interface AppHealthPayload {
   host_ips?: string[];
   uptime?: number;
   node_version?: string;
+  diagnostics?: AppHealthDiagnostics;
 }
 
 export async function fetchAppHealth(): Promise<AppHealthPayload | null> {
   try {
-    const r = await fetch('/api/health');
+    const token = getToken();
+    const headers: Record<string, string> = {};
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const r = await fetch('/api/health', { headers });
     if (!r.ok) return null;
     const j = (await r.json()) as AppHealthPayload;
     return j && j.ok ? j : null;

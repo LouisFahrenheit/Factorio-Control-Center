@@ -12,6 +12,7 @@ import { InstancesService } from '../instances/instances.service';
 
 const SKIP_PREFIXES = [
   '/api/health',
+  '/api/host-ips',
   '/api/locale-bootstrap',
   '/api/auth/',
   '/api/instances',

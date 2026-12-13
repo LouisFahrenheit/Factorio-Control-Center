@@ -6,6 +6,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { IconChevronDown, IconCheck } from '@tabler/icons-react';
+import { api } from '../api/client';
 import { useHostIps } from '../hooks/useHostIps';
 
 export interface ServerIpComboboxProps {
@@ -63,32 +64,13 @@ export function ServerIpCombobox({
     let active = true;
     const loadIps = async () => {
       try {
-        const res = await fetch('/api/host-ips');
-        if (res.ok) {
-          const json = (await res.json()) as { host_ips?: string[] };
-          if (
-            active &&
-            Array.isArray(json.host_ips) &&
-            json.host_ips.length > 0
-          ) {
-            setDirectIps(json.host_ips);
-            return;
-          }
-        }
-      } catch {
-        /* try fallback */
-      }
-      try {
-        const res = await fetch('/api/health');
-        if (res.ok) {
-          const json = (await res.json()) as { host_ips?: string[] };
-          if (
-            active &&
-            Array.isArray(json.host_ips) &&
-            json.host_ips.length > 0
-          ) {
-            setDirectIps(json.host_ips);
-          }
+        const json = await api<{ host_ips?: string[] }>('/api/host-ips');
+        if (
+          active &&
+          Array.isArray(json.host_ips) &&
+          json.host_ips.length > 0
+        ) {
+          setDirectIps(json.host_ips);
         }
       } catch {
         /* ignore */

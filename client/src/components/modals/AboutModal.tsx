@@ -6,10 +6,15 @@ import {
   IconExternalLink,
   IconSparkles,
 } from '@tabler/icons-react';
+import { getSocketDiagnostics } from '../../api/socket';
 import { fetchAppHealth } from '../../hooks/useLoginScreen';
 import { toggleDemoMode } from '../../lib/demoMode';
 import { notifyOk } from '../../lib/notify';
 import { formatUptimeDuration } from '../../lib/datetimeUtils';
+import {
+  buildSystemReport,
+  type AppHealthDiagnostics,
+} from '../../lib/systemReport';
 import {
   FACTORIO_ABOUT_URL,
   FCC_GITHUB_URL,
@@ -59,6 +64,9 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
   const [nodeVersion, setNodeVersion] = useState<string | null>(null);
   const [hostOs, setHostOs] = useState<string | null>(null);
   const [isDocker, setIsDocker] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<AppHealthDiagnostics | null>(
+    null,
+  );
   const [copied, setCopied] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const closeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -108,16 +116,45 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
   }, [effectsDisabled, isClosing, onClose]);
 
   const handleCopyDiagnostics = useCallback(async () => {
-    const lines = [
-      '### Factorio Control Center System Report',
-      `- **Version:** ${version}${build && build !== '—' ? ` (build ${build})` : ''}`,
-      `- **Status:** ${latestVersion ? t('about_status_update_ready') : t('about_status_nominal')}`,
-      `- **Runtime:** ${nodeVersion || 'Node.js'}`,
-      `- **Host OS:** ${hostOs || 'Unknown'}${isDocker ? ' (Docker)' : ''}`,
-      `- **Uptime:** ${uptime != null ? formatUptimeDuration(uptime) : '—'}`,
-      `- **Client:** ${typeof navigator !== 'undefined' ? navigator.userAgent : 'Unknown'}`,
-    ];
-    const text = lines.join('\n');
+    const docEl =
+      typeof document !== 'undefined' ? document.documentElement : null;
+    const lang = (docEl?.getAttribute('lang') || 'en').trim() || 'en';
+    const theme = (docEl?.dataset.theme || 'fcc_classic').trim();
+    const scalePref = (docEl?.dataset.uiScale || 'auto').trim();
+    const rawScaleVar = docEl
+      ? parseFloat(docEl.style.getPropertyValue('--ui-scale') || '1')
+      : 1;
+    const scalePercent = Math.round(
+      (Number.isFinite(rawScaleVar) && rawScaleVar > 0 ? rawScaleVar : 1) * 100,
+    );
+
+    const text = buildSystemReport({
+      version,
+      build,
+      latestVersion,
+      statusText: latestVersion
+        ? t('about_status_update_ready')
+        : t('about_status_nominal'),
+      nodeVersion,
+      hostOs,
+      isDocker,
+      uptimeSeconds: uptime,
+      diagnostics,
+      socket: getSocketDiagnostics(),
+      ui: {
+        lang,
+        theme,
+        scalePref,
+        scalePercent,
+        effectsDisabled,
+        viewportWidth: typeof window !== 'undefined' ? window.innerWidth : 0,
+        viewportHeight: typeof window !== 'undefined' ? window.innerHeight : 0,
+        devicePixelRatio:
+          typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1,
+      },
+      userAgent:
+        typeof navigator !== 'undefined' ? navigator.userAgent : 'Unknown',
+    });
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
@@ -140,7 +177,18 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
     } catch {
       // Ignore clipboard write failures
     }
-  }, [build, hostOs, isDocker, latestVersion, nodeVersion, t, uptime, version]);
+  }, [
+    build,
+    diagnostics,
+    effectsDisabled,
+    hostOs,
+    isDocker,
+    latestVersion,
+    nodeVersion,
+    t,
+    uptime,
+    version,
+  ]);
 
   useEffect(() => {
     if (!open) {
@@ -180,6 +228,7 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
       setNodeVersion(null);
       setHostOs(null);
       setIsDocker(false);
+      setDiagnostics(null);
       setCopied(false);
       if (copyTimeoutRef.current) {
         clearTimeout(copyTimeoutRef.current);
@@ -208,6 +257,7 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
       if (typeof h?.is_docker === 'boolean') {
         setIsDocker(h.is_docker);
       }
+      setDiagnostics(h?.diagnostics ?? null);
 
       if (currentVer !== '—' && currentVer !== '0.0.0') {
         fetch(

@@ -66,3 +66,23 @@ export function unsubscribeInstance(instanceId: string): void {
 export function isSocketConnected(): boolean {
   return socket?.connected === true;
 }
+
+/** Read-only connection and transport state without initializing the socket. */
+export function getSocketDiagnostics(): {
+  connected: boolean;
+  transport: string | null;
+} {
+  if (!socket || !socket.connected) {
+    return { connected: false, transport: null };
+  }
+  const engine = (
+    socket.io as unknown as { engine?: { transport?: { name?: string } } }
+  ).engine;
+  return {
+    connected: true,
+    transport:
+      typeof engine?.transport?.name === 'string'
+        ? engine.transport.name
+        : null,
+  };
+}

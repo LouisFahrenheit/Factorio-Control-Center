@@ -9,6 +9,7 @@ import { ApiBridgeService } from '../api-bridge.service';
 import { LocaleService } from '../../locale/locale.service';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { UsersService } from '../../auth/users.service';
+import { SessionService } from '../../auth/session.service';
 import { InstancesService } from '../../instances/instances.service';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
 import { SessionUser } from '../../common/types';
@@ -43,6 +44,7 @@ describe('SystemController', () => {
       public_page_show_players?: boolean;
       public_page_contact_link?: string;
       public_host?: string;
+      api_token?: string;
     };
   };
   let mockUsers: {
@@ -51,6 +53,10 @@ describe('SystemController', () => {
   let mockInstances: {
     getById: jest.Mock;
     withInstance: jest.Mock;
+    load: jest.Mock;
+  };
+  let mockSessions: {
+    resolve: jest.Mock;
   };
 
   const createMockReq = (
@@ -106,6 +112,7 @@ describe('SystemController', () => {
         public_page_show_players: true,
         public_page_contact_link: 'https://example.com',
         public_host: '1.2.3.4',
+        api_token: 'secret-api-token',
       },
     };
 
@@ -118,6 +125,29 @@ describe('SystemController', () => {
       withInstance: jest
         .fn()
         .mockImplementation((_id, fn: () => unknown) => fn()),
+      load: jest.fn().mockReturnValue({
+        version: 2,
+        selectedId: 'srv-1',
+        items: [
+          {
+            id: 'srv-1',
+            name: 'Secret Server Name',
+            serverPath: '/secret/path',
+            autostartServer: true,
+            collectGameMetrics: true,
+          },
+          {
+            id: 'srv-2',
+            name: 'Other Server',
+            serverPath: '/other/path',
+            experimentalUpdates: true,
+          },
+        ],
+      }),
+    };
+
+    mockSessions = {
+      resolve: jest.fn().mockResolvedValue(null),
     };
 
     controller = new SystemController(
@@ -126,18 +156,93 @@ describe('SystemController', () => {
       mockConfig as unknown as FccConfigService,
       mockUsers as unknown as UsersService,
       mockInstances as unknown as InstancesService,
+      mockSessions as unknown as SessionService,
     );
   });
 
   describe('health and bootstrap', () => {
-    it('health returns platform and version payload', () => {
-      const res = controller.health();
-      expect(res.ok).toBe(true);
-      expect(typeof res.version).toBe('string');
-      expect(typeof res.host_os).toBe('string');
-      expect(Array.isArray(res.host_ips)).toBe(true);
-      expect(typeof res.uptime).toBe('number');
-      expect(typeof res.node_version).toBe('string');
+    it('health returns only ok and version for unauthenticated requests', async () => {
+      const res = await controller.health();
+      expect(res).toEqual({
+        ok: true,
+        version: expect.any(String) as string,
+      });
+      expect('host_os' in res).toBe(false);
+      expect('host_ips' in res).toBe(false);
+      expect('docker_volumes' in res).toBe(false);
+      expect('node_version' in res).toBe(false);
+    });
+
+    it('health hides runtime details when bearer token is invalid or user is disabled', async () => {
+      const invalidRes = await controller.health(
+        createMockReq('alice', { authorization: 'Bearer bad-token' }),
+      );
+      expect('host_ips' in invalidRes).toBe(false);
+
+      mockSessions.resolve.mockResolvedValueOnce({
+        username: 'disabled-user',
+        role: 'administrator',
+        tabs: ['control'],
+        instance_ids: ['*'],
+        enabled: false,
+      } satisfies SessionUser);
+
+      const disabledRes = await controller.health(
+        createMockReq('disabled-user', { authorization: 'Bearer sess-tok' }),
+      );
+      expect('host_ips' in disabledRes).toBe(false);
+    });
+
+    it('health returns full platform and runtime payload for active session or api_token', async () => {
+      mockSessions.resolve.mockResolvedValueOnce({
+        username: 'alice',
+        role: 'administrator',
+        tabs: ['control'],
+        instance_ids: ['*'],
+        enabled: true,
+      } satisfies SessionUser);
+
+      const sessionRes = (await controller.health(
+        createMockReq('alice', { authorization: 'Bearer valid-session' }),
+      )) as Record<string, unknown>;
+      expect(sessionRes.ok).toBe(true);
+      expect(typeof sessionRes.version).toBe('string');
+      expect(typeof sessionRes.host_os).toBe('string');
+      expect(Array.isArray(sessionRes.host_ips)).toBe(true);
+      expect(typeof sessionRes.uptime).toBe('number');
+      expect(typeof sessionRes.node_version).toBe('string');
+      const diag = sessionRes.diagnostics as {
+        role: string;
+        servers: { index: number; flags: string[] }[];
+      };
+      expect(diag.role).toBe('administrator');
+      expect(diag.servers).toHaveLength(2);
+      expect(JSON.stringify(diag)).not.toContain('Secret Server Name');
+      expect(JSON.stringify(diag)).not.toContain('/secret/path');
+
+      mockSessions.resolve.mockResolvedValueOnce({
+        username: 'scoped-mod',
+        role: 'moderator',
+        tabs: ['control'],
+        instance_ids: ['srv-2'],
+        enabled: true,
+      } satisfies SessionUser);
+
+      const scopedRes = (await controller.health(
+        createMockReq('scoped-mod', { authorization: 'Bearer mod-session' }),
+      )) as {
+        diagnostics: { role: string; servers: { flags: string[] }[] };
+      };
+      expect(scopedRes.diagnostics.role).toBe('moderator');
+      expect(scopedRes.diagnostics.servers).toHaveLength(1);
+      expect(scopedRes.diagnostics.servers[0].flags).toContain('experimental');
+
+      const tokenRes = (await controller.health(
+        createMockReq('api', { authorization: 'Bearer secret-api-token' }),
+      )) as Record<string, unknown>;
+      expect(tokenRes.ok).toBe(true);
+      expect(Array.isArray(tokenRes.host_ips)).toBe(true);
+      expect(typeof tokenRes.node_version).toBe('string');
     });
 
     it('hostIps returns host_ips list', () => {

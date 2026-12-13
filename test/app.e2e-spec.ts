@@ -55,17 +55,16 @@ describe('Factorio Control Center (e2e)', () => {
   });
 
   describe('Public API Endpoints', () => {
-    it('GET /api/health returns system runtime health and version', async () => {
+    it('GET /api/health returns only status and version without credentials', async () => {
       const res = await request(app.getHttpServer())
         .get('/api/health')
         .expect(200);
 
       const body = res.body as Record<string, unknown>;
-      expect(body.ok).toBe(true);
-      expect(body.version).toBe(APP_VERSION);
-      expect(typeof body.host_os).toBe('string');
-      expect(typeof body.is_docker).toBe('boolean');
-      expect(Array.isArray(body.docker_volumes)).toBe(true);
+      expect(body).toEqual({
+        ok: true,
+        version: APP_VERSION,
+      });
     });
 
     it('GET /api/locale-bootstrap returns localization strings and theme config', async () => {
@@ -181,6 +180,18 @@ describe('Factorio Control Center (e2e)', () => {
       expect(
         (meAdmin.body as { user: { username: string } }).user.username,
       ).toBe('rootadmin');
+
+      const healthAuth = await request(app.getHttpServer())
+        .get('/api/health')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .expect(200);
+      const healthBody = healthAuth.body as Record<string, unknown>;
+      expect(healthBody.ok).toBe(true);
+      expect(healthBody.version).toBe(APP_VERSION);
+      expect(typeof healthBody.host_os).toBe('string');
+      expect(typeof healthBody.is_docker).toBe('boolean');
+      expect(Array.isArray(healthBody.docker_volumes)).toBe(true);
+      expect(Array.isArray(healthBody.host_ips)).toBe(true);
 
       const instancesRes = await request(app.getHttpServer())
         .get('/api/instances')

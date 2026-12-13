@@ -1,4 +1,6 @@
+import { timingSafeEqual } from 'crypto';
 import * as fs from 'fs';
+import * as os from 'os';
 import { join } from 'path';
 import {
   BadRequestException,
@@ -8,6 +10,7 @@ import {
   Get,
   Headers,
   NotFoundException,
+  Optional,
   Param,
   Post,
   Put,
@@ -28,7 +31,8 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
-import { extractClientIp } from '../../auth/auth.util';
+import { extractBearerToken, extractClientIp } from '../../auth/auth.util';
+import { SessionService } from '../../auth/session.service';
 import { UsersService } from '../../auth/users.service';
 import { resolveAppBuild } from '../../common/app-build.util';
 import { getDockerVolumes, isDockerContainer } from '../../common/docker.util';
@@ -37,14 +41,18 @@ import { safeStr } from '../../common/trim.util';
 import { sanitizeContactLinkUrl } from '../../common/url-guard';
 import { SessionUser } from '../../common/types';
 import { FccConfigService } from '../../config/fcc-config.service';
-import { APP_VERSION } from '../../constants/fcc.constants';
+import { ALL_TABS, APP_VERSION } from '../../constants/fcc.constants';
+import { InstanceSummaryService } from '../../instances/instance-summary.service';
 import { InstancesService } from '../../instances/instances.service';
 import { LocaleService } from '../../locale/locale.service';
+import { MaintenanceService } from '../../maintenance/maintenance.service';
+import { GlobalChatService } from '../../ops/global-chat/global-chat.service';
 import {
   getModDetailsCached,
   modPackagePathsForInternalName,
 } from '../../ops/mod-display-titles.util';
 import { listHostIPv4 } from '../../http/lan-address.util';
+import { ServerBackupSchedulerService } from '../../server-backup/server-backup-scheduler.service';
 import { ApiBridgeService } from '../api-bridge.service';
 
 const DOWNLOAD_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -61,19 +69,207 @@ export class SystemController {
     private readonly config: FccConfigService,
     private readonly users: UsersService,
     private readonly instances: InstancesService,
+    @Optional() private readonly sessions?: SessionService,
+    @Optional() private readonly instanceSummary?: InstanceSummaryService,
+    @Optional() private readonly maintenance?: MaintenanceService,
+    @Optional()
+    private readonly serverBackupScheduler?: ServerBackupSchedulerService,
+    @Optional() private readonly globalChat?: GlobalChatService,
   ) {}
 
   private user(req: Request): SessionUser {
     return (req as Request & { [AUTH_USER_KEY]: SessionUser })[AUTH_USER_KEY];
   }
 
+  private async resolveAuthenticatedUser(
+    req?: Request,
+  ): Promise<SessionUser | null> {
+    const incoming = extractBearerToken(req?.headers?.authorization);
+    if (!incoming) return null;
+    if (this.sessions) {
+      const user = await this.sessions.resolve(incoming);
+      if (user?.enabled) return user;
+    }
+    const expected = (this.config.webPanel.api_token || '').trim();
+    if (expected) {
+      const a = Buffer.from(incoming);
+      const b = Buffer.from(expected);
+      if (a.length === b.length && timingSafeEqual(a, b)) {
+        return {
+          username: 'api-token',
+          role: 'administrator',
+          tabs: [...ALL_TABS],
+          instance_ids: ['*'],
+          enabled: true,
+        };
+      }
+    }
+    return null;
+  }
+
+  private resolveTrustProxyMode(): 'auto' | 'true' | 'false' {
+    const raw = (process.env.TRUST_PROXY || '').trim().toLowerCase();
+    if (!raw) return 'auto';
+    return ['1', 'true', 'yes', 'on'].includes(raw) ? 'true' : 'false';
+  }
+
+  private async buildDiagnostics(
+    user: SessionUser,
+    dockerVolumesCount: number,
+  ) {
+    const isAdmin = user.role === 'administrator';
+    const hasWildcard = user.instance_ids.includes('*');
+    const summary = this.instanceSummary ? this.instanceSummary.list() : null;
+    const mem = process.memoryUsage();
+
+    let schedulesActive: number | null = null;
+    let schedulesTotal: number | null = null;
+    if (this.maintenance) {
+      try {
+        const schedRes = await this.maintenance.get(
+          isAdmin ? {} : { allowed_instance_ids: user.instance_ids },
+        );
+        if (Array.isArray(schedRes.tasks)) {
+          const tasks = schedRes.tasks as { active?: boolean }[];
+          schedulesTotal = tasks.length;
+          schedulesActive = tasks.filter((t) => Boolean(t.active)).length;
+        }
+      } catch {
+        /* ignore diagnostics lookup failure */
+      }
+    }
+
+    let backupPoliciesActive: number | null = null;
+    let backupPoliciesTotal: number | null = null;
+    if (this.serverBackupScheduler) {
+      try {
+        const policies = await this.serverBackupScheduler.listPolicies({
+          username: user.username,
+          isAdmin,
+          allowedInstanceIds: user.instance_ids,
+          actor: user.username,
+        });
+        backupPoliciesTotal = policies.length;
+        backupPoliciesActive = policies.filter((p) => p.enabled).length;
+      } catch {
+        /* ignore diagnostics lookup failure */
+      }
+    }
+
+    const servers = summary
+      ? summary.items
+          .filter((row) => hasWildcard || user.instance_ids.includes(row.id))
+          .map((row, idx) => {
+            const flags: string[] = [];
+            if (row.autostartServer) flags.push('autostart');
+            if (row.experimentalUpdates) flags.push('experimental');
+            if (row.blockUpdates) flags.push('updates-blocked');
+            if (row.collectGameMetrics) flags.push('metrics');
+            if (row.visibilityLan) flags.push('lan');
+            if (row.visibilityPublic) flags.push('factorio-public');
+            if (row.isPublic) flags.push('panel-public');
+            if (row.requireUserVerification) flags.push('user-verify');
+            if (row.serverSettingsAutoPause === false) {
+              flags.push('no-auto-pause');
+            }
+            if (row.maintenanceLock) flags.push('maintenance-lock');
+            if (row.modJobRunning) flags.push('mod-job-running');
+
+            return {
+              index: idx + 1,
+              status: row.status,
+              gameVersion: row.gameVersion || '',
+              hasSpaceAge: row.hasSpaceAge,
+              modsCount: row.modsCount,
+              modBadges: [...row.modBadges],
+              onlinePlayers: row.onlineCount,
+              maxPlayers: row.serverSettingsMaxPlayers ?? 0,
+              uptimeSeconds: row.uptimeSeconds,
+              flags,
+            };
+          })
+      : (this.instances.load()?.items ?? [])
+          .filter((item) => hasWildcard || user.instance_ids.includes(item.id))
+          .map((item, idx) => {
+            const flags: string[] = [];
+            if (item.autostartServer) flags.push('autostart');
+            if (item.experimentalUpdates) flags.push('experimental');
+            if (item.blockUpdates) flags.push('updates-blocked');
+            if (item.collectGameMetrics) flags.push('metrics');
+            if (item.isPublic) flags.push('panel-public');
+            if (item.maintenanceLock) flags.push('maintenance-lock');
+            return {
+              index: idx + 1,
+              status: 'unknown',
+              gameVersion: '',
+              hasSpaceAge: false,
+              modsCount: 0,
+              modBadges: [] as string[],
+              onlinePlayers: 0,
+              maxPlayers: 0,
+              uptimeSeconds: null,
+              flags,
+            };
+          });
+
+    let safeHostUptime = 0;
+    try {
+      safeHostUptime = Math.max(0, Math.floor(os.uptime()));
+    } catch {
+      safeHostUptime = 0;
+    }
+
+    return {
+      role: user.role,
+      deployment: {
+        tlsEnabled: Boolean(this.config.webPanel.tls_enabled),
+        trustProxy: this.resolveTrustProxyMode(),
+        dockerVolumesCount,
+      },
+      host: {
+        arch: os.arch(),
+        osRelease: os.release(),
+        cpuCores: summary ? summary.hostCpu.cores : os.cpus().length,
+        cpuPercent: summary ? summary.hostCpu.percent : null,
+        ramTotalBytes: summary ? summary.hostMemory.total : os.totalmem(),
+        ramFreeBytes: summary ? summary.hostMemory.free : os.freemem(),
+        diskTotalBytes: summary ? summary.hostDisk.total : 0,
+        diskFreeBytes: summary ? summary.hostDisk.free : 0,
+        uptimeSeconds: summary ? summary.hostUptime : safeHostUptime,
+      },
+      process: {
+        rssBytes: mem.rss,
+        heapUsedBytes: mem.heapUsed,
+        heapTotalBytes: mem.heapTotal,
+      },
+      features: {
+        publicPageEnabled: Boolean(this.config.webPanel.public_page_enabled),
+        globalChatEnabled: Boolean(this.globalChat?.getConfig().enabled),
+        schedulesActive,
+        schedulesTotal,
+        backupPoliciesActive,
+        backupPoliciesTotal,
+      },
+      servers,
+    };
+  }
+
   @Get('health')
   @ApiOperation({
     summary: 'Check API and panel health',
-    description: 'Returns status, version, platform and runtime info',
+    description:
+      'Returns basic status and version publicly, plus platform and runtime info when authenticated',
   })
   @ApiResponse({ status: 200, description: 'Panel is healthy' })
-  health() {
+  async health(@Req() req?: Request) {
+    const authUser = await this.resolveAuthenticatedUser(req);
+    if (!authUser) {
+      return {
+        ok: true,
+        version: APP_VERSION,
+      };
+    }
+
     const plat = process.platform;
     const is_docker = isDockerContainer();
     const docker_volumes = is_docker ? getDockerVolumes() : [];
@@ -92,6 +288,7 @@ export class SystemController {
       host_ips: listHostIPv4(),
       uptime: Math.floor(process.uptime()),
       node_version: process.version,
+      diagnostics: await this.buildDiagnostics(authUser, docker_volumes.length),
     };
   }
 
