@@ -1,4 +1,5 @@
 import { TwoFactorService } from './two-factor.service';
+import { hashPassword } from './password.util';
 import { UsersService } from './users.service';
 import * as OTPAuth from 'otpauth';
 
@@ -215,6 +216,76 @@ describe('TwoFactorService', () => {
         username: 'admin',
         isRecoveryCode: true,
       });
+    });
+  });
+
+  describe('disable and resetForUser', () => {
+    it('returns not_found or not_enabled when disabling 2FA on ineligible accounts', async () => {
+      await expect(service.disable('ghost', 'pass')).resolves.toEqual({
+        ok: false,
+        error: 'not_found',
+      });
+
+      mockUser.twoFactorEnabled = false;
+      await expect(service.disable('admin', 'pass')).resolves.toEqual({
+        ok: false,
+        error: 'not_enabled',
+      });
+    });
+
+    it('disables 2FA via password confirmation or valid TOTP code and rejects bad confirmation', async () => {
+      const secret = new OTPAuth.Secret({ size: 20 }).base32;
+      mockUser.twoFactorEnabled = true;
+      mockUser.twoFactorSecret = secret;
+      mockUser.passwordHash = await hashPassword('CorrectHorse123!');
+
+      await expect(
+        service.disable('admin', 'WrongPass', '000000'),
+      ).resolves.toEqual({
+        ok: false,
+        error: 'confirmation_failed',
+      });
+
+      await expect(
+        service.disable('admin', 'CorrectHorse123!'),
+      ).resolves.toEqual({ ok: true });
+      expect(mockUser.twoFactorEnabled).toBe(false);
+
+      // Re-enable and confirm disable via TOTP code when password fails
+      mockUser.twoFactorEnabled = true;
+      mockUser.twoFactorSecret = secret;
+      const totp = new OTPAuth.TOTP({
+        issuer: 'Factorio Control Center',
+        label: 'admin',
+        algorithm: 'SHA1',
+        digits: 6,
+        period: 30,
+        secret: OTPAuth.Secret.fromBase32(secret),
+      });
+      await expect(
+        service.disable('admin', 'WrongPass', totp.generate()),
+      ).resolves.toEqual({ ok: true });
+      expect(mockUsersService.setTwoFactor).toHaveBeenLastCalledWith(
+        'admin',
+        false,
+        null,
+        null,
+      );
+    });
+
+    it('resets 2FA directly for existing users and returns not_found for unknown users', async () => {
+      await expect(service.resetForUser('ghost')).resolves.toEqual({
+        ok: false,
+        error: 'not_found',
+      });
+
+      mockUser.twoFactorEnabled = true;
+      mockUser.twoFactorSecret = 'SECRET';
+      await expect(service.resetForUser('admin')).resolves.toEqual({
+        ok: true,
+      });
+      expect(mockUser.twoFactorEnabled).toBe(false);
+      expect(mockUser.twoFactorSecret).toBeNull();
     });
   });
 });
