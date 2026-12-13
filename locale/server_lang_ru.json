@@ -396,6 +396,7 @@
   "global_chat_allow_pm_label": "Межсерверные личные сообщения",
   "global_chat_broadcast_banner_toggle": "Баннер",
   "global_chat_broadcast_chat_toggle": "Сообщение в чат",
+  "global_chat_broadcast_color_label": "Цвет текста объявления",
   "global_chat_broadcast_composer_title": "Новое объявление",
   "global_chat_broadcast_delete_btn": "Удалить объявление",
   "global_chat_broadcast_delivery_label": "Формат",

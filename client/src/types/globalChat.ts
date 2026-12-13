@@ -11,6 +11,8 @@ export interface GlobalChatServerMeta {
   color: string;
 }
 
+export const DEFAULT_BROADCAST_COLOR = '#6EC8C8';
+
 export type GlobalChatBroadcastLevel = 'info' | 'warn' | 'critical';
 
 export interface GlobalChatBroadcastPreset {
@@ -18,6 +20,7 @@ export interface GlobalChatBroadcastPreset {
   title: string;
   message: string;
   level: GlobalChatBroadcastLevel;
+  textColor?: string;
   ttlSec: number;
   target: string;
   showBanner: boolean;

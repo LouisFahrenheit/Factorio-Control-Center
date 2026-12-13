@@ -18,6 +18,7 @@ export interface GlobalChatBroadcastPreset {
   title: string;
   message: string;
   level: GlobalChatBroadcastLevel;
+  textColor: string;
   ttlSec: number;
   target: string;
   showBanner: boolean;

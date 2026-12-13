@@ -245,8 +245,14 @@ describe('GlobalChatController', () => {
       title: '   ',
       message: 'Server reboot in 5m',
       level: 'warning',
+      textColor: '#FFD166',
     });
     expect(okRes).toEqual({ ok: true, deliveredCount: 2 });
+    expect(globalChatMock.sendBroadcast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        textColor: '#FFD166',
+      }),
+    );
     expect(auditMock.record).toHaveBeenCalledWith(
       expect.objectContaining({
         event_kind: 'global_chat_broadcast',

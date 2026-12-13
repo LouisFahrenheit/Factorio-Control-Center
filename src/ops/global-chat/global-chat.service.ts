@@ -32,6 +32,7 @@ import type {
 } from './global-chat.types';
 
 const DEFAULT_CHAT_COLOR = '#FF9F43';
+export const DEFAULT_BROADCAST_COLOR = '#6EC8C8';
 const DEFAULT_TAG_PALETTE = [
   '#38BDF8',
   '#34D399',
@@ -748,6 +749,7 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
     title?: unknown;
     message?: unknown;
     level?: unknown;
+    textColor?: unknown;
     ttlSec?: unknown;
     target?: unknown;
     showBanner?: unknown;
@@ -772,6 +774,10 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
       input.level === 'critical'
         ? input.level
         : 'warn';
+    const textColor = sanitizeHexColor(
+      input.textColor,
+      DEFAULT_BROADCAST_COLOR,
+    );
     const ttl = this.clampInt(input.ttlSec, 0, 300, 20);
     const target = typeof input.target === 'string' ? input.target.trim() : '';
 
@@ -797,6 +803,7 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
       ttl,
       banner: showBanner,
       chat: sendChat,
+      cc: textColor,
     };
 
     await Promise.allSettled(
@@ -828,6 +835,7 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
         title: preset.title,
         message: preset.message,
         level: preset.level,
+        textColor: preset.textColor,
         ttlSec: preset.ttlSec,
         target: preset.target,
         showBanner: preset.showBanner,
@@ -1417,6 +1425,7 @@ export class GlobalChatService implements OnModuleInit, OnModuleDestroy {
         title: sanitizePlainText(rec.title, 80),
         message: sanitizeMultilineText(rec.message, 500),
         level,
+        textColor: sanitizeHexColor(rec.textColor, DEFAULT_BROADCAST_COLOR),
         ttlSec: this.clampInt(rec.ttlSec, 0, 300, 20),
         target,
         showBanner,

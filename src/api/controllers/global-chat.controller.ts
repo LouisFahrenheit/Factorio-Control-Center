@@ -202,6 +202,7 @@ export class GlobalChatController {
       title: payload.title,
       message: payload.message,
       level: payload.level,
+      textColor: payload.textColor,
       ttlSec: payload.ttlSec,
       target: payload.target,
       showBanner: payload.showBanner,

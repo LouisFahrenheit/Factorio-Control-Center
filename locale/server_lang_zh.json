@@ -396,6 +396,7 @@
   "global_chat_allow_pm_label": "Cross-server private messages",
   "global_chat_broadcast_banner_toggle": "Banner",
   "global_chat_broadcast_chat_toggle": "Chat message",
+  "global_chat_broadcast_color_label": "公告文字颜色",
   "global_chat_broadcast_composer_title": "新建公告",
   "global_chat_broadcast_delete_btn": "删除公告",
   "global_chat_broadcast_delivery_label": "Delivery",

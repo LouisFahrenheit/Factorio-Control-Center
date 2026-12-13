@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   IconListCheck,
@@ -18,6 +18,7 @@ import { GlobalChatInstallModal } from './GlobalChatInstallModal';
 import { GlobalChatModPromoBanner } from './GlobalChatModPromoBanner';
 import type { InstanceItem } from '../../types/instance';
 import {
+  DEFAULT_BROADCAST_COLOR,
   defaultGlobalChatDraft,
   type GlobalChatBroadcastLevel,
   type GlobalChatBroadcastPreset,
@@ -39,7 +40,9 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [level, setLevel] = useState<GlobalChatBroadcastLevel>('warn');
+  const [textColor, setTextColor] = useState(DEFAULT_BROADCAST_COLOR);
   const [ttlSec, setTtlSec] = useState(20);
+  const colorSaveTimerRef = useRef<number | null>(null);
   const [target, setTarget] = useState('all');
   const [showBanner, setShowBanner] = useState(true);
   const [sendChat, setSendChat] = useState(true);
@@ -56,6 +59,14 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
   });
 
   useEffect(() => {
+    return () => {
+      if (colorSaveTimerRef.current !== null) {
+        window.clearTimeout(colorSaveTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     if (data?.config) {
       setPresets(data.config.broadcasts ?? []);
     }
@@ -66,6 +77,7 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
       title: string;
       message: string;
       level: GlobalChatBroadcastLevel;
+      textColor: string;
       ttlSec: number;
       target: string;
       showBanner: boolean;
@@ -132,6 +144,7 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
       title: title.trim(),
       message: cleanMsg,
       level,
+      textColor,
       ttlSec,
       target,
       showBanner,
@@ -144,6 +157,7 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
     setTitle('');
     setMessage('');
     setLevel('warn');
+    setTextColor(DEFAULT_BROADCAST_COLOR);
     setTtlSec(20);
     setTarget('all');
     setShowBanner(true);
@@ -155,6 +169,7 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
     setTitle(preset.title);
     setMessage(preset.message);
     setLevel(preset.level);
+    setTextColor(preset.textColor || DEFAULT_BROADCAST_COLOR);
     setTtlSec(preset.ttlSec);
     setTarget(preset.target || 'all');
     setShowBanner(preset.showBanner ?? true);
@@ -180,6 +195,7 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
                 title: title.trim(),
                 message: cleanMsg,
                 level,
+                textColor,
                 ttlSec,
                 target,
                 showBanner,
@@ -194,6 +210,7 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
             title: title.trim(),
             message: cleanMsg,
             level,
+            textColor,
             ttlSec,
             target,
             showBanner,
@@ -404,6 +421,20 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
                       {t('global_chat_broadcast_ttl_sticky')}
                     </option>
                   </select>
+                  <label
+                    className="global-chat-color-picker global-chat-bc-color-picker"
+                    title={t('global_chat_broadcast_color_label')}
+                  >
+                    <input
+                      type="color"
+                      id="inpGcBcTextColor"
+                      value={textColor}
+                      onChange={(e) =>
+                        setTextColor(e.target.value.toUpperCase())
+                      }
+                    />
+                    <span>{textColor}</span>
+                  </label>
                 </div>
 
                 <div className="global-chat-bc-targets">
@@ -641,6 +672,8 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
                               title: preset.title,
                               message: preset.message,
                               level: preset.level,
+                              textColor:
+                                preset.textColor || DEFAULT_BROADCAST_COLOR,
                               ttlSec: preset.ttlSec,
                               target: preset.target,
                               showBanner: preset.showBanner ?? true,
@@ -662,7 +695,12 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
                       </div>
 
                       {preset.title ? (
-                        <div className="global-chat-bc-preset__msg">
+                        <div
+                          className="global-chat-bc-preset__msg"
+                          style={{
+                            color: preset.textColor || DEFAULT_BROADCAST_COLOR,
+                          }}
+                        >
                           {preset.message}
                         </div>
                       ) : null}
@@ -731,6 +769,44 @@ export function AnnouncementsTab({ instances, t }: AnnouncementsTabProps) {
                               {t('global_chat_broadcast_chat_toggle')}
                             </span>
                           </button>
+                          <label
+                            className="global-chat-color-picker global-chat-color-picker--sm"
+                            title={t('global_chat_broadcast_color_label')}
+                          >
+                            <input
+                              type="color"
+                              id={`inpGcBcColor_${preset.id}`}
+                              value={
+                                preset.textColor || DEFAULT_BROADCAST_COLOR
+                              }
+                              onChange={(e) => {
+                                const nextHex = e.target.value.toUpperCase();
+                                const nextList = (presets ?? []).map((b) =>
+                                  b.id === preset.id
+                                    ? { ...b, textColor: nextHex }
+                                    : b,
+                                );
+                                setPresets(nextList);
+                                if (colorSaveTimerRef.current !== null) {
+                                  window.clearTimeout(
+                                    colorSaveTimerRef.current,
+                                  );
+                                }
+                                colorSaveTimerRef.current = window.setTimeout(
+                                  () => {
+                                    colorSaveTimerRef.current = null;
+                                    savePresetsMutation.mutate({
+                                      broadcasts: nextList,
+                                    });
+                                  },
+                                  350,
+                                );
+                              }}
+                            />
+                            <span>
+                              {preset.textColor || DEFAULT_BROADCAST_COLOR}
+                            </span>
+                          </label>
                         </div>
 
                         <div className="global-chat-bc-preset__sched">

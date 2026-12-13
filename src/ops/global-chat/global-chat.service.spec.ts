@@ -496,6 +496,7 @@ describe('GlobalChatService', () => {
         ttl: 30,
         banner: true,
         chat: true,
+        cc: '#6EC8C8',
       });
 
       // Scheduled auto-repeat test
@@ -507,6 +508,7 @@ describe('GlobalChatService', () => {
             title: 'Auto',
             message: 'Reminder',
             level: 'info',
+            textColor: '#ff55aa',
             ttlSec: 15,
             target: 'channel:ch_main',
             showBanner: false,
@@ -531,6 +533,7 @@ describe('GlobalChatService', () => {
         ttl: 15,
         banner: false,
         chat: true,
+        cc: '#FF55AA',
       });
 
       const noModeRes = await service.sendBroadcast({

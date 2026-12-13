@@ -1522,6 +1522,24 @@
   min-width: 90px;
 }
 
+.global-chat-bc-color-picker {
+  height: 30px;
+  padding: 2px 8px;
+  flex: 0 0 auto;
+}
+
+.global-chat-color-picker--sm {
+  height: 25px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+
+.global-chat-color-picker--sm input[type='color'] {
+  width: 15px;
+  height: 15px;
+}
+
 .global-chat-bc-targets {
   display: flex;
   flex-direction: column;
