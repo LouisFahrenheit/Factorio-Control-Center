@@ -294,6 +294,7 @@ export class DispatchService {
           kwargs.data,
           Boolean(kwargs.clear),
           s(kwargs.actor, 'Web'),
+          kwargs.actor_is_admin !== false,
         );
       case 'read_ban_list':
         return this.files.readBanList();

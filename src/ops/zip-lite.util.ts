@@ -19,6 +19,9 @@ interface LiteEntry {
   localHeaderOffset: number;
 }
 
+/** Entries read through this helper are small text files (info.json, locale, settings). */
+const MAX_ENTRY_BYTES = 16 * 1024 * 1024;
+
 const EOCD_SIG = 0x06054b50;
 const CEN_SIG = 0x02014b50;
 const LOC_SIG = 0x04034b50;
@@ -90,7 +93,8 @@ function readEntry(zipPath: string, entry: LiteEntry): Buffer {
       loc.readUInt16LE(28);
     const raw = readAt(fd, dataStart, entry.compressedSize);
     if (entry.method === 0) return raw;
-    if (entry.method === 8) return inflateRawSync(raw);
+    if (entry.method === 8)
+      return inflateRawSync(raw, { maxOutputLength: MAX_ENTRY_BYTES });
     throw new Error(`zip: unsupported compression method ${entry.method}`);
   } finally {
     closeSync(fd);

@@ -58,6 +58,7 @@ export const ENDPOINT_TAB_MAP: Record<string, FccTab> = {
   '/api/maintenance': 'maintenance',
   '/api/logs': 'control',
   '/api/logs/history': 'control',
+  '/api/map-presets': 'control',
   '/api/files/server-settings': 'serverSettings',
   '/api/saves': 'control',
   '/api/files/mod-list': 'mods',

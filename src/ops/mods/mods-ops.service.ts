@@ -9,7 +9,6 @@ import {
   statSync,
 } from 'fs';
 import { basename, join } from 'path';
-import { tmpdir } from 'os';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { InstancesService } from '../../instances/instances.service';
 import {
@@ -58,6 +57,7 @@ import {
   type ModInstallConflictInfo,
 } from '../mod-deps';
 import { ModsJobService } from './mods-job.service';
+import { ModsArchiveCache, type ModsArchiveFile } from './mods-archive-cache';
 import { ModPlanService } from './mod-plan.service';
 import {
   normalizeModUiLang,
@@ -91,6 +91,7 @@ interface ModCheckState {
 @Injectable()
 export class ModsOpsService {
   private checkState: ModCheckState = ModsOpsService.emptyCheckState();
+  private modsArchiveCache?: ModsArchiveCache;
   private portalVersionCache = new Map<
     string,
     { ts: number; data: ModPortalCheckResult }
@@ -559,10 +560,10 @@ export class ModsOpsService {
     return { ok: false, error: 'not_found' };
   }
 
-  buildArchive(options?: {
+  async buildArchive(options?: {
     includeDisabled?: boolean;
     includeSettings?: boolean;
-  }): OpResult {
+  }): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
     const includeDisabled = options?.includeDisabled !== false;
@@ -579,22 +580,29 @@ export class ModsOpsService {
       );
     }
 
-    const out = join(tmpdir(), `fcc_mods_${Date.now()}.zip`);
-    const zip = new AdmZip();
+    const files: ModsArchiveFile[] = [];
     for (const f of readdirSync(sel.pm.modsDir)) {
       if (!f.toLowerCase().endsWith('.zip')) continue;
       if (enabledNames) {
         const modName = safeTrim(modNameFromZip(f)).toLowerCase();
         if (!modName || !enabledNames.has(modName)) continue;
       }
-      zip.addLocalFile(join(sel.pm.modsDir, f));
+      files.push({ abs: join(sel.pm.modsDir, f), name: f });
     }
     if (includeSettings && existsSync(sel.pm.modSettingsDat)) {
-      zip.addLocalFile(sel.pm.modSettingsDat);
+      files.push({
+        abs: sel.pm.modSettingsDat,
+        name: basename(sel.pm.modSettingsDat),
+      });
     }
-    zip.writeZip(out);
+
+    this.modsArchiveCache ??= new ModsArchiveCache();
+    const path = await this.modsArchiveCache.get(
+      `${sel.item.id}|${includeDisabled}|${includeSettings}`,
+      files,
+    );
     const archiveName = `${safeName(sel.item.name, 'server')}-mods.zip`;
-    return { ok: true, path: out, name: archiveName };
+    return { ok: true, path, name: archiveName };
   }
 
   async installPlan(mod: string, version?: string): Promise<OpResult> {

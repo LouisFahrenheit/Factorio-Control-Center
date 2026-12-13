@@ -31,6 +31,7 @@ import {
 } from '../ops-utils';
 import { diffJsonObjects } from '../../common/json-diff.util';
 import { ensureBanlistFile } from '../../common/banlist.util';
+import { validateBanPlayer } from '../../common/ban-sanitize';
 import { safeStr, safeTrim } from '../../common/trim.util';
 import { panelTimestamp } from '../../common/datetime.util';
 import { ModSettingsSchemaService } from './mod-settings-schema.service';
@@ -134,13 +135,24 @@ export class FilesOpsService {
     data: unknown,
     clear = false,
     actor = 'Web',
+    actorIsAdmin = true,
   ): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
     if (!Array.isArray(data)) return { ok: false, error: 'invalid_data' };
+    // With admin sync on, a change here is promoted on every other server too,
+    // so it must not be allowed for users scoped to a subset of servers.
+    if (!actorIsAdmin && this.config.webPanel.sync_admins_across_instances) {
+      return { ok: false, error: 'admin_required_for_synced_admins' };
+    }
     const names = Array.from(
       new Set(data.map((x) => String(x || '').trim()).filter(Boolean)),
     );
+    for (const name of names) {
+      if (validateBanPlayer(name).error) {
+        return { ok: false, error: 'invalid_ban_player' };
+      }
+    }
 
     const oldList = existsSync(sel.pm.adminList)
       ? (readJsonPath(sel.pm.adminList).data as string[])

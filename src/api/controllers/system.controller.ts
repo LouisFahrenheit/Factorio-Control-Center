@@ -28,6 +28,7 @@ import {
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
+import { extractClientIp } from '../../auth/auth.util';
 import { UsersService } from '../../auth/users.service';
 import { resolveAppBuild } from '../../common/app-build.util';
 import { getDockerVolumes, isDockerContainer } from '../../common/docker.util';
@@ -297,7 +298,7 @@ export class SystemController {
       throw new ForbiddenException('Public mod downloads are disabled');
     }
 
-    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const ip = extractClientIp(req) || 'unknown';
     const now = Date.now();
     const windowMs = DOWNLOAD_RATE_LIMIT_WINDOW_MS;
     const maxRequests = DOWNLOAD_RATE_LIMIT_MAX_REQUESTS;

@@ -59,7 +59,19 @@ describe('PlayersController', () => {
         data: ['alice', 'bob'],
         clear: false,
         actor: 'admin',
+        actor_is_admin: true,
       });
+    });
+
+    it('adminListPut marks non-admin callers', async () => {
+      const req = createMockReq('mod');
+      (req as unknown as Record<string, SessionUser>)[AUTH_USER_KEY].role =
+        'moderator';
+      await controller.adminListPut(['alice'], req);
+      expect(mockBridge.submit).toHaveBeenCalledWith(
+        'write_admin_list',
+        expect.objectContaining({ actor_is_admin: false }),
+      );
     });
 
     it('banList dispatches read_ban_list', async () => {

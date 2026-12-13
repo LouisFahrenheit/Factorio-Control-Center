@@ -1,5 +1,11 @@
 import { Logger } from '@nestjs/common';
 
+// archiver v8 is ESM-only and cannot be parsed by Jest in CJS mode; specs that
+// need different behaviour can still override this with their own jest.mock.
+jest.mock('archiver', () =>
+  jest.requireActual<unknown>('./mocks/archiver.mock'),
+);
+
 interface CapturedLog {
   level: string;
   message: unknown;

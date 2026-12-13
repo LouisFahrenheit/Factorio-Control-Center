@@ -67,4 +67,14 @@ describe('openLiteZip', () => {
     writeFileSync(p, Buffer.from('not a zip archive at all'));
     expect(openLiteZip(p)).toBeNull();
   });
+
+  it('refuses to inflate an entry that expands past the output cap', () => {
+    const zip = new AdmZip();
+    zip.addFile('bomb_1.0.0/info.json', Buffer.alloc(20 * 1024 * 1024, 0x20));
+    const p = join(dir, 'bomb_1.0.0.zip');
+    zip.writeZip(p);
+    const z = openLiteZip(p);
+    expect(z).not.toBeNull();
+    expect(() => z?.readText('bomb_1.0.0/info.json')).toThrow();
+  });
 });

@@ -246,6 +246,24 @@ describe('AuthGuard', () => {
       await expect(guard.canActivate(ctx)).rejects.toThrow('forbidden_tab');
     });
 
+    it('requires the control tab for map preset endpoints', async () => {
+      (mockSessions.resolve as jest.Mock).mockResolvedValue({
+        username: 'bob',
+        role: 'moderator',
+        tabs: ['players'],
+        instance_ids: ['*'],
+        enabled: true,
+      });
+      (mockUsers.cleanTabs as jest.Mock).mockReturnValue(['players']);
+
+      const ctx = createMockContext({
+        path: '/api/map-presets/abc',
+        headers: { authorization: 'Bearer bob-token' },
+      });
+
+      await expect(guard.canActivate(ctx)).rejects.toThrow('forbidden_tab');
+    });
+
     it('throws ForbiddenException when user has restricted instance access and target instance is not allowed', async () => {
       (mockSessions.resolve as jest.Mock).mockResolvedValue({
         username: 'engineer',

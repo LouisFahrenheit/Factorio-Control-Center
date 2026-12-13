@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import StreamZip from 'node-stream-zip';
-import { inflateSync } from 'zlib';
+import { constants, inflateSync } from 'zlib';
+
+const LEVEL_DAT_PREFIX_BYTES = 4 * 1024 * 1024;
+const LEVEL_DAT_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 type ZipEntryLite = {
   name: string;
@@ -349,7 +352,12 @@ function tryHeaderFromZlibLevelDat0(raw: Buffer): {
     return { header: null, error: 'level.dat0_not_zlib' };
   }
   try {
-    const decompressed = inflateSync(raw);
+    // Only the header at the start of level.dat is needed; decompress a bounded
+    // prefix so a crafted or huge save cannot exhaust memory.
+    const decompressed = inflateSync(raw.subarray(0, LEVEL_DAT_PREFIX_BYTES), {
+      finishFlush: constants.Z_SYNC_FLUSH,
+      maxOutputLength: LEVEL_DAT_MAX_OUTPUT_BYTES,
+    });
     try {
       return { header: readSaveHeaderFromBuffer(decompressed), error: null };
     } catch (e) {

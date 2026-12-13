@@ -1,4 +1,5 @@
 import { LogsController } from './logs.controller';
+import { AdminGuard } from '../../auth/admin.guard';
 import { ApiBridgeService } from '../api-bridge.service';
 import { LOG_HISTORY_DEFAULT_TAIL } from '../../ops/ops-utils';
 
@@ -64,5 +65,16 @@ describe('LogsController', () => {
       tail: 100,
       full: true,
     });
+  });
+
+  it('restricts program logs to administrators', () => {
+    const handler: unknown = Object.getOwnPropertyDescriptor(
+      LogsController.prototype,
+      'logsProgram',
+    )?.value;
+    const guards = Reflect.getMetadata('__guards__', handler as object) as
+      | unknown[]
+      | undefined;
+    expect(guards).toContain(AdminGuard);
   });
 });

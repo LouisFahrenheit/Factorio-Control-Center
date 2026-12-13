@@ -19,6 +19,7 @@ interface SessionRecord extends SessionUser {
 export class SessionService implements OnModuleInit, OnModuleDestroy {
   private readonly sessions = new Map<string, SessionRecord>();
   private cleanupTimer?: NodeJS.Timeout;
+  private readonly revokeListeners = new Set<(token: string) => void>();
 
   constructor(
     @Inject(forwardRef(() => UsersService))
@@ -34,10 +35,27 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     if (this.cleanupTimer) clearInterval(this.cleanupTimer);
   }
 
+  /** Subscribe to session removals (logout, revoke, expiry). Returns an unsubscribe fn. */
+  onTokenRevoked(listener: (token: string) => void): () => void {
+    this.revokeListeners.add(listener);
+    return () => this.revokeListeners.delete(listener);
+  }
+
+  private dropSession(token: string): void {
+    if (!this.sessions.delete(token)) return;
+    for (const listener of this.revokeListeners) {
+      try {
+        listener(token);
+      } catch {
+        /* listeners must not break session handling */
+      }
+    }
+  }
+
   purgeExpired(): void {
     const now = Date.now() / 1000;
     for (const [token, s] of this.sessions) {
-      if (s.exp < now) this.sessions.delete(token);
+      if (s.exp < now) this.dropSession(token);
     }
   }
 
@@ -76,13 +94,13 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     const s = this.sessions.get(token);
     if (!s) return null;
     if (s.exp < Date.now() / 1000) {
-      this.sessions.delete(token);
+      this.dropSession(token);
       return null;
     }
 
     const record = await this.users.findUser(s.username);
     if (!record || record.enabled === false) {
-      this.sessions.delete(token);
+      this.dropSession(token);
       return null;
     }
 
@@ -92,7 +110,7 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
       record.passwordHash &&
       s.passwordHash !== record.passwordHash
     ) {
-      this.sessions.delete(token);
+      this.dropSession(token);
       return null;
     }
 
@@ -120,7 +138,7 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
   }
 
   logout(token: string): void {
-    this.sessions.delete(token);
+    this.dropSession(token);
   }
 
   /**
@@ -134,7 +152,7 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     for (const [token, s] of this.sessions) {
       if (s.username.trim().toLowerCase() === needle) {
         if (exceptToken && token === exceptToken) continue;
-        this.sessions.delete(token);
+        this.dropSession(token);
         count++;
       }
     }

@@ -306,6 +306,7 @@ describe('ModsController', () => {
         'inst-1',
       );
       expect(download).toHaveBeenCalledWith(testFile, 'my-mods.zip');
+      expect(fs.existsSync(testFile)).toBe(true);
     });
 
     it('modDownload downloads single mod zip', async () => {

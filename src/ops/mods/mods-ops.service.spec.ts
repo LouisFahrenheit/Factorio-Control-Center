@@ -1,5 +1,4 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import AdmZip from 'adm-zip';
 import * as fs from 'fs';
 import { join } from 'path';
 import { ModsOpsService } from './mods-ops.service';
@@ -16,6 +15,17 @@ import * as opsUtils from '../ops-utils';
 import * as serverData from '../instance-server-data';
 import type { InstanceItem } from '../../common/types';
 import { PathManager } from '../path-manager';
+
+const mockArchiveGet = jest.fn<
+  Promise<string>,
+  [string, { abs: string; name: string }[]]
+>();
+jest.mock('./mods-archive-cache', () => ({
+  ModsArchiveCache: jest.fn().mockImplementation(() => ({
+    get: (key: string, files: { abs: string; name: string }[]) =>
+      mockArchiveGet(key, files),
+  })),
+}));
 
 jest.mock('adm-zip', () => {
   return jest.fn().mockImplementation(() => ({
@@ -743,16 +753,28 @@ describe('ModsOpsService', () => {
       });
     });
 
-    it('buildArchive creates a zip with local mods', () => {
-      mockReaddirSync.mockReturnValue(['flib_1.0.0.zip']);
+    it('buildArchive asks the cache for an archive of the local mods', async () => {
+      mockReaddirSync.mockReturnValue(['flib_1.0.0.zip', 'readme.txt']);
+      mockArchiveGet.mockResolvedValue('/cache/a.zip');
 
-      const res = service.buildArchive();
-      expect(res.ok).toBe(true);
-      expect(res.name).toBe('Main Server-mods.zip');
-      expect(res.path).toContain('fcc_mods_');
+      const res = await service.buildArchive();
+      expect(res).toEqual({
+        ok: true,
+        path: '/cache/a.zip',
+        name: 'Main Server-mods.zip',
+      });
+      expect(mockArchiveGet).toHaveBeenCalledWith(
+        expect.stringContaining('inst-1'),
+        [
+          {
+            abs: join(fakePm.modsDir, 'flib_1.0.0.zip'),
+            name: 'flib_1.0.0.zip',
+          },
+        ],
+      );
     });
 
-    it('buildArchive excludes disabled mods and includes mod-settings.dat when configured', () => {
+    it('buildArchive excludes disabled mods and includes mod-settings.dat when configured', async () => {
       mockReaddirSync.mockReturnValue([
         'flib_1.0.0.zip',
         'disabled-mod_1.0.0.zip',
@@ -764,25 +786,19 @@ describe('ModsOpsService', () => {
         ],
       });
       mockExistsSync.mockReturnValue(true);
+      mockArchiveGet.mockResolvedValue('/cache/b.zip');
 
-      const res = service.buildArchive({
+      const res = await service.buildArchive({
         includeDisabled: false,
         includeSettings: true,
       });
       expect(res.ok).toBe(true);
 
-      const mockCtor = AdmZip as unknown as jest.Mock;
-      const lastResult = mockCtor.mock.results[mockCtor.mock.results.length - 1]
-        ?.value as { addLocalFile: jest.Mock };
-      expect(lastResult.addLocalFile).toHaveBeenCalledWith(
+      const files = mockArchiveGet.mock.calls[0][1];
+      expect(files.map((f) => f.abs)).toEqual([
         join(fakePm.modsDir, 'flib_1.0.0.zip'),
-      );
-      expect(lastResult.addLocalFile).not.toHaveBeenCalledWith(
-        join(fakePm.modsDir, 'disabled-mod_1.0.0.zip'),
-      );
-      expect(lastResult.addLocalFile).toHaveBeenCalledWith(
         fakePm.modSettingsDat,
-      );
+      ]);
     });
   });
 

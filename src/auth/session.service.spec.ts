@@ -195,6 +195,24 @@ describe('SessionService', () => {
     });
   });
 
+  describe('revocation listeners', () => {
+    it('notifies on logout, revokeAllForUser and purge, and can unsubscribe', async () => {
+      const seen: string[] = [];
+      const unsubscribe = sessionService.onTokenRevoked((t) => seen.push(t));
+
+      const t1 = await sessionService.createSession('testadmin');
+      sessionService.logout(t1);
+      const t2 = await sessionService.createSession('testadmin');
+      sessionService.revokeAllForUser('testadmin');
+      expect(seen).toEqual([t1, t2]);
+
+      unsubscribe();
+      const t3 = await sessionService.createSession('testadmin');
+      sessionService.logout(t3);
+      expect(seen).toEqual([t1, t2]);
+    });
+  });
+
   describe('instance selection', () => {
     it('gets and sets selected instance ID', async () => {
       const token = await sessionService.createSession('testadmin');

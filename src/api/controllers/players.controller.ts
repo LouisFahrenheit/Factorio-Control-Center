@@ -66,6 +66,7 @@ export class PlayersController {
       data,
       clear: isClear,
       actor: this.bridge.webActor(this.user(req)),
+      actor_is_admin: this.user(req)?.role === 'administrator',
     });
   }
 

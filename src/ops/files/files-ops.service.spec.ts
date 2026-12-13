@@ -206,6 +206,35 @@ describe('FilesOpsService', () => {
       ]);
     });
 
+    it('writeAdminList rejects names that could inject extra commands', async () => {
+      const res = await service.writeAdminList(['Alice\nBob']);
+      expect(res).toEqual({ ok: false, error: 'invalid_ban_player' });
+      expect(mockRuntime.rconExec).not.toHaveBeenCalled();
+    });
+
+    it('writeAdminList requires an administrator when admins are synced across servers', async () => {
+      (
+        mockConfig.webPanel as unknown as Record<string, boolean>
+      ).sync_admins_across_instances = true;
+      const denied = await service.writeAdminList(
+        ['Alice'],
+        false,
+        'bob',
+        false,
+      );
+      expect(denied).toEqual({
+        ok: false,
+        error: 'admin_required_for_synced_admins',
+      });
+      const allowed = await service.writeAdminList(
+        ['Alice'],
+        false,
+        'root',
+        true,
+      );
+      expect(allowed.ok).toBe(true);
+    });
+
     it('writeAdminList executes promote and demote via RCON when server is running', async () => {
       (mockRuntime.isRunning as jest.Mock).mockReturnValue(true);
       const p = path.join(serverDir, 'server-adminlist.json');

@@ -6,6 +6,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { AdminGuard } from '../../auth/admin.guard';
 import { AuthGuard } from '../../auth/auth.guard';
 import { LOG_HISTORY_DEFAULT_TAIL } from '../../ops/ops-utils';
 import { ApiBridgeService } from '../api-bridge.service';
@@ -67,6 +68,7 @@ export class LogsController {
   }
 
   @Get('program')
+  @UseGuards(AdminGuard)
   @ApiOperation({
     summary: 'Get FCC panel program log (web, audit, maintenance)',
   })

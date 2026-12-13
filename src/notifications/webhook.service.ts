@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { assertSafeOutboundUrl } from '../common/url-guard';
 import type { WebhookTarget, NotifEvent } from './notifications-config';
 
 export interface WebhookPayload {
@@ -76,10 +77,12 @@ export class WebhookService {
     if (target.secret) headers['Authorization'] = target.secret;
 
     try {
+      await assertSafeOutboundUrl(target.url);
       const res = await fetch(target.url, {
         method: 'POST',
         headers,
         body,
+        redirect: 'error',
         signal: AbortSignal.timeout(10_000),
       });
       if (res.ok || (res.status >= 200 && res.status < 300)) {
@@ -351,10 +354,12 @@ export class WebhookService {
 
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
+        await assertSafeOutboundUrl(target.url);
         const res = await fetch(target.url, {
           method: 'POST',
           headers,
           body,
+          redirect: 'error',
           signal: AbortSignal.timeout(10_000),
         });
         if (res.ok || res.status < 500) return; // 4xx = our fault, don't retry

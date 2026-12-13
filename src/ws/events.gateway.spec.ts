@@ -181,27 +181,28 @@ describe('EventsGateway', () => {
         username: 'subscriber',
         enabled: true,
         role: 'user',
+        tabs: ['control'],
         instance_ids: ['inst-1'],
       } as SessionUser);
       await gateway.handleConnection(client as unknown as Socket);
     });
 
-    it('ignores subscription if instanceId is empty', () => {
-      gateway.handleSubscribe(client as unknown as Socket, {
+    it('ignores subscription if instanceId is empty', async () => {
+      await gateway.handleSubscribe(client as unknown as Socket, {
         instanceId: '   ',
       });
       expect(client.join).not.toHaveBeenCalled();
     });
 
-    it('does not allow subscribe if client does not have access', () => {
-      gateway.handleSubscribe(client as unknown as Socket, {
+    it('does not allow subscribe if client does not have access', async () => {
+      await gateway.handleSubscribe(client as unknown as Socket, {
         instanceId: 'forbidden-inst',
       });
       expect(client.join).not.toHaveBeenCalled();
     });
 
-    it('leaves previous instance room and joins new one on allowed subscribe', () => {
-      gateway.handleSubscribe(client as unknown as Socket, {
+    it('leaves previous instance room and joins new one on allowed subscribe', async () => {
+      await gateway.handleSubscribe(client as unknown as Socket, {
         instanceId: 'inst-1',
       });
 
@@ -215,15 +216,56 @@ describe('EventsGateway', () => {
         username: 'superadmin',
         enabled: true,
         role: 'admin',
+        tabs: ['control'],
         instance_ids: ['*'],
       } as SessionUser);
       await gateway.handleConnection(adminClient as unknown as Socket);
 
-      gateway.handleSubscribe(adminClient as unknown as Socket, {
+      await gateway.handleSubscribe(adminClient as unknown as Socket, {
         instanceId: 'any-instance',
       });
 
       expect(adminClient.join).toHaveBeenCalledWith('instance:any-instance');
+    });
+
+    it('refuses live data to users without the control or players tab', async () => {
+      const noTab = createMockSocket('no-tab', 'token-no-tab');
+      sessionsMock.resolve.mockResolvedValue({
+        username: 'viewer',
+        enabled: true,
+        role: 'user',
+        tabs: ['mods'],
+        instance_ids: ['*'],
+      } as SessionUser);
+      await gateway.handleConnection(noTab as unknown as Socket);
+
+      await gateway.handleSubscribe(noTab as unknown as Socket, {
+        instanceId: 'inst-1',
+      });
+      expect(noTab.join).not.toHaveBeenCalled();
+    });
+
+    it('disconnects on subscribe when the session was revoked meanwhile', async () => {
+      sessionsMock.resolve.mockResolvedValue(null);
+      await gateway.handleSubscribe(client as unknown as Socket, {
+        instanceId: 'inst-1',
+      });
+      expect(client.disconnect).toHaveBeenCalledWith(true);
+      expect(client.join).not.toHaveBeenCalled();
+    });
+
+    it('leaves rooms the user lost access to after a re-check', async () => {
+      sessionsMock.resolve.mockResolvedValue({
+        username: 'subscriber',
+        enabled: true,
+        role: 'user',
+        tabs: ['control'],
+        instance_ids: ['inst-2'],
+      } as SessionUser);
+      await gateway.handleSubscribe(client as unknown as Socket, {
+        instanceId: 'inst-2',
+      });
+      expect(client.leave).toHaveBeenCalledWith('instance:inst-prev');
     });
 
     it('handles unsubscribe cleanly', () => {
@@ -298,7 +340,73 @@ describe('EventsGateway', () => {
     });
   });
 
+  describe('session revocation', () => {
+    it('disconnects sockets of a token when the session is revoked', async () => {
+      let revoke: (token: string) => void = () => undefined;
+      const sessions = {
+        resolve: jest.fn().mockResolvedValue({
+          username: 'alice',
+          enabled: true,
+          role: 'user',
+          tabs: ['control'],
+          instance_ids: ['inst-1'],
+        }),
+        onTokenRevoked: jest.fn((cb: (token: string) => void) => {
+          revoke = cb;
+          return () => undefined;
+        }),
+      };
+      const gw = new EventsGateway(
+        sessions as unknown as SessionService,
+        {} as unknown as UsersService,
+      );
+      gw.server = mockServer as unknown as Server;
+      const mine = createMockSocket('s-mine', 'tok-a');
+      const other = createMockSocket('s-other', 'tok-b');
+      mockServer.sockets.sockets.set('s-mine', mine);
+      mockServer.sockets.sockets.set('s-other', other);
+      await gw.handleConnection(mine as unknown as Socket);
+      await gw.handleConnection(other as unknown as Socket);
+
+      revoke('tok-a');
+
+      expect(mine.disconnect).toHaveBeenCalledWith(true);
+      expect(other.disconnect).not.toHaveBeenCalled();
+      gw.onModuleDestroy();
+    });
+  });
+
   describe('broadcastInstancesList', () => {
+    it('filters the instance list per socket by allowed instances', async () => {
+      const limited = createMockSocket('s-limited', 't-limited');
+      const full = createMockSocket('s-full', 't-full');
+      mockServer.sockets.sockets.set('s-limited', limited);
+      mockServer.sockets.sockets.set('s-full', full);
+
+      sessionsMock.resolve.mockImplementation((token: string) =>
+        Promise.resolve({
+          username: token,
+          enabled: true,
+          role: 'user',
+          tabs: ['control'],
+          instance_ids: token === 't-full' ? ['*'] : ['inst-1'],
+        } as SessionUser),
+      );
+      await gateway.handleConnection(limited as unknown as Socket);
+      await gateway.handleConnection(full as unknown as Socket);
+
+      gateway.broadcastInstancesList({
+        items: [{ id: 'inst-1' }, { id: 'inst-2' }],
+      });
+
+      expect(limited.emit).toHaveBeenCalledWith('instances_update', {
+        items: [{ id: 'inst-1' }],
+      });
+      expect(full.emit).toHaveBeenCalledWith('instances_update', {
+        items: [{ id: 'inst-1' }, { id: 'inst-2' }],
+      });
+    });
+
     it('broadcasts instances_update to authenticated sockets', async () => {
       const socket1 = createMockSocket('s1', 't1');
       const socket2 = createMockSocket('s2', 't2');

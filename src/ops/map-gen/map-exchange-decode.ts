@@ -402,12 +402,17 @@ function normalizeMapExchangeString(raw: string): string {
   return s;
 }
 
+/** Real exchange strings decode to a few KB; cap guards against zlib bombs. */
+const MAP_EXCHANGE_MAX_BYTES = 4 * 1024 * 1024;
+
 /** Decode Factorio map exchange string to map_gen_settings and map_settings. */
 export function decodeMapExchangeString(raw: string): MapExchangeDecoded {
   const s = normalizeMapExchangeString(raw);
   let buf: Buffer;
   try {
-    buf = inflateSync(Buffer.from(s.slice(3, -3), 'base64'));
+    buf = inflateSync(Buffer.from(s.slice(3, -3), 'base64'), {
+      maxOutputLength: MAP_EXCHANGE_MAX_BYTES,
+    });
   } catch {
     throw new Error('map_exchange_decode_failed');
   }

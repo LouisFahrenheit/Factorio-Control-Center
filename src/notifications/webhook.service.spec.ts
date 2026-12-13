@@ -1,5 +1,10 @@
 import { WebhookService } from './webhook.service';
 import type { WebhookTarget } from './notifications-config';
+import { assertSafeOutboundUrl } from '../common/url-guard';
+
+jest.mock('../common/url-guard', () => ({
+  assertSafeOutboundUrl: jest.fn(),
+}));
 
 describe('WebhookService', () => {
   let service: WebhookService;
@@ -19,6 +24,31 @@ describe('WebhookService', () => {
 
   afterEach(() => {
     jest.resetAllMocks();
+  });
+
+  describe('outbound URL guard', () => {
+    it('testTarget does not call fetch when the target is rejected', async () => {
+      (assertSafeOutboundUrl as jest.Mock).mockRejectedValueOnce(
+        new Error('url_target_not_allowed'),
+      );
+      const res = await service.testTarget({
+        url: 'http://169.254.169.254/latest/meta-data',
+        enabled: true,
+      });
+      expect(res).toEqual({ ok: false, error: 'url_target_not_allowed' });
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('disables redirects on outgoing requests', async () => {
+      fetchMock.mockResolvedValue({ ok: true, status: 200 });
+      await service.testTarget({
+        url: 'https://example.com/hook',
+        enabled: true,
+      });
+      expect(fetchMock.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ redirect: 'error' }),
+      );
+    });
   });
 
   describe('dispatch', () => {
