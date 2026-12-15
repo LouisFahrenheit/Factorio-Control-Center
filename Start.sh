@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 set -u
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE_PATH="${BASH_SOURCE[0]}"
+if command -v readlink >/dev/null 2>&1; then
+  RESOLVED_PATH="$(readlink -f "$SOURCE_PATH" 2>/dev/null || true)"
+  if [[ -n "$RESOLVED_PATH" ]]; then
+    SOURCE_PATH="$RESOLVED_PATH"
+  fi
+fi
+SCRIPT_DIR="$(cd "$(dirname "$SOURCE_PATH")" && pwd)"
 FCC_DIR="$SCRIPT_DIR"
 FCC_ROOT_DIR="$FCC_DIR"
 # shellcheck source=scripts/linux-systemd.sh
@@ -16,7 +23,13 @@ load_bind_port() {
   if command -v node >/dev/null 2>&1; then
     NEST_PORT="$(node "$FCC_DIR/scripts/read-bind-port.mjs" 2>/dev/null || echo 8080)"
   fi
-  if [[ "$NEST_PORT" == "80" ]]; then
+  local caddy_domain=""
+  if [[ -f "$FCC_DIR/scripts/manage-caddy.sh" ]]; then
+    caddy_domain="$(bash "$FCC_DIR/scripts/manage-caddy.sh" current-domain 2>/dev/null || true)"
+  fi
+  if [[ -n "$caddy_domain" ]]; then
+    PANEL_URL="https://${caddy_domain}/ (local 127.0.0.1:${NEST_PORT})"
+  elif [[ "$NEST_PORT" == "80" ]]; then
     PANEL_URL="http://127.0.0.1/"
   elif [[ "$NEST_PORT" == "443" ]]; then
     PANEL_URL="https://127.0.0.1/"
@@ -119,6 +132,7 @@ if [ -z "$NODE_VERSION" ] || [ "$NODE_VERSION" -lt 24 ]; then
 fi
 
 ensure_linux_executables "$FCC_DIR"
+ensure_fcc_cli_command "$FCC_DIR" 0
 
 cd "$FCC_DIR"
 detect_release
@@ -135,6 +149,7 @@ while true; do
   echo " Factorio Control Center${UPDATE_MSG}"
   echo " -----------------------"
   echo " Panel: ${PANEL_URL}"
+  echo " Menu:  fcc"
   echo
   echo "  1. Start panel"
   echo "  2. Stop panel"
@@ -145,9 +160,10 @@ while true; do
   echo "  7. Update panel"
   echo "  8. Show panel log"
   echo "  9. Status"
-  echo " 10. Exit"
+  echo " 10. HTTPS / Domain (Caddy)"
+  echo " 11. Exit"
   echo
-  read -r -p "Choose [1-10]: " ACTION
+  read -r -p "Choose [1-11]: " ACTION
 
   case "$ACTION" in
     1) start_panel ;;
@@ -186,7 +202,8 @@ while true; do
       bash "$FCC_DIR/scripts/panel-status.sh"
       read -r -p "Press Enter..."
       ;;
-    10) exit 0 ;;
+    10) bash "$FCC_DIR/scripts/manage-caddy.sh" menu ;;
+    11) exit 0 ;;
     *) ;;
   esac
 done

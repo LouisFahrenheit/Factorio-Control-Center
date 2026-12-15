@@ -143,6 +143,7 @@ done
 shopt -u dotglob
 
 ensure_linux_executables "$FCC_DIR"
+ensure_fcc_cli_command "$FCC_DIR" 1
 ensure_build_tools
 
 echo "Installing dependencies..."
@@ -156,15 +157,15 @@ echo "Update complete: $CURRENT_VER -> $NEW_VER"
 if [[ -f "$USER_UNIT" ]] && ! is_root; then
   echo "Starting user service..."
   systemctl_user start "$SERVICE_NAME" || {
-    echo "Service start failed. Try ./Start.sh -> 5. Start service or 1. Start panel."
+    echo "Service start failed. Try 'fcc' (or ./Start.sh) -> 5. Start service or 1. Start panel."
     exit 0
   }
 elif [[ -f "$SYSTEM_UNIT" ]]; then
   echo "Starting system service..."
   systemctl_system start "$SERVICE_NAME" || {
-    echo "Service start failed. Try ./Start.sh -> 5. Start service or 1. Start panel."
+    echo "Service start failed. Try 'fcc' (or ./Start.sh) -> 5. Start service or 1. Start panel."
     exit 0
   }
 else
-  echo "You can start the panel with ./Start.sh -> 1. Start panel."
+  echo "You can start the panel with 'fcc' (or ./Start.sh) -> 1. Start panel."
 fi

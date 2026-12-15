@@ -100,6 +100,7 @@ install_user() {
     echo "Install again with: ./scripts/install-service.sh install --system"
     exit 1
   fi
+  ensure_fcc_cli_command "$FCC_DIR" 0
   write_unit "$USER_UNIT" "$RUN_SCRIPT" "default.target"
   systemctl_user daemon-reload
   systemctl_user enable --now "$SERVICE_NAME"
@@ -113,6 +114,7 @@ install_user() {
 }
 
 install_system() {
+  ensure_fcc_cli_command "$FCC_DIR" 1
   write_unit "$SYSTEM_UNIT" "$RUN_SCRIPT" "multi-user.target"
   systemctl_system daemon-reload
   systemctl_system enable --now "$SERVICE_NAME"

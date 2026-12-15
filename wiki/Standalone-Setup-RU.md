@@ -50,7 +50,13 @@
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/install.sh)"
 ```
 
-Скрипт проверяет зависимости, скачивает актуальный релиз, распаковывает файлы в `/opt/factorio-control-center` и открывает стартовое меню.
+Если `raw.githubusercontent.com` недоступен или блокируется провайдером, используйте зеркало jsDelivr:
+
+```bash
+bash -c "$(curl -fsSL https://cdn.jsdelivr.net/gh/LouisFahrenheit/Factorio-Control-Center@main/install.sh)"
+```
+
+Скрипт проверяет зависимости, скачивает актуальный релиз, распаковывает файлы в `/opt/factorio-control-center`, при указании домена автоматически настраивает **HTTPS через Caddy** (сертификат Let's Encrypt и привязка панели к `127.0.0.1`), регистрирует глобальную команду **`fcc`** и открывает стартовое меню. В дальнейшем открыть это меню из любого каталога в консоли Linux или по SSH можно короткой командой `fcc` (а включить, сменить или отключить домен — через пункт **`10. HTTPS / Domain (Caddy)`**).
 
 ### Вариант 2: Ручная установка
 

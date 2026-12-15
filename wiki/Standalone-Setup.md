@@ -50,7 +50,13 @@ Run the following command in your terminal:
 bash -c "$(curl -fsSL https://raw.githubusercontent.com/LouisFahrenheit/Factorio-Control-Center/main/install.sh)"
 ```
 
-The script verifies system dependencies, downloads the latest archive, extracts it to `/opt/factorio-control-center`, and launches the interactive menu.
+If `raw.githubusercontent.com` is unreachable, use the jsDelivr mirror:
+
+```bash
+bash -c "$(curl -fsSL https://cdn.jsdelivr.net/gh/LouisFahrenheit/Factorio-Control-Center@main/install.sh)"
+```
+
+The script verifies system dependencies, downloads the latest archive, extracts it to `/opt/factorio-control-center`, optionally sets up automatic **HTTPS via Caddy** if you specify a domain name, registers the global **`fcc`** command, and launches the interactive menu. Afterward, you can open the management menu from any directory in the Linux console or over SSH simply by running `fcc` (and configure or change your HTTPS domain anytime via **`10. HTTPS / Domain (Caddy)`**).
 
 ### Option 2: Manual Installation
 

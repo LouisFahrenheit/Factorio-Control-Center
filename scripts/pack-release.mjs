@@ -6,7 +6,15 @@
  *   release/factorio-control-center-win.zip
  *   release/factorio-control-center-linux.tar.gz
  */
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs';
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'fs';
 import { createHash } from 'crypto';
 import { basename, dirname, join, resolve } from 'path';
 import { fileURLToPath } from 'url';
@@ -31,7 +39,11 @@ function formatReleaseBuildId(date = new Date()) {
   return `local · ${y}.${m}.${d} ${hh}:${mm}`;
 }
 
-function stampCompiledReleaseConstants(distConstantsPath, buildNumber, buildId) {
+function stampCompiledReleaseConstants(
+  distConstantsPath,
+  buildNumber,
+  buildId,
+) {
   if (!existsSync(distConstantsPath)) {
     throw new Error(`Compiled constants file not found: ${distConstantsPath}`);
   }
@@ -45,7 +57,9 @@ function stampCompiledReleaseConstants(distConstantsPath, buildNumber, buildId) 
     `exports.APP_BUILD = '${buildId}';`,
   );
   if (next === src) {
-    throw new Error('Could not stamp release constants in compiled dist/constants/fcc.constants.js');
+    throw new Error(
+      'Could not stamp release constants in compiled dist/constants/fcc.constants.js',
+    );
   }
   writeFileSync(distConstantsPath, next, 'utf8');
 }
@@ -77,7 +91,12 @@ function tryClearNodeModules(cwd) {
   const nodeModules = join(cwd, 'node_modules');
   if (!existsSync(nodeModules)) return;
   try {
-    rmSync(nodeModules, { recursive: true, force: true, maxRetries: 8, retryDelay: 500 });
+    rmSync(nodeModules, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 500,
+    });
   } catch {
     // Best effort — npm ci will surface any remaining lock.
   }
@@ -173,7 +192,9 @@ function tarGzDir(sourceDir, tarPath) {
 }
 
 function writeSha256File(archivePath) {
-  const digest = createHash('sha256').update(readFileSync(archivePath)).digest('hex');
+  const digest = createHash('sha256')
+    .update(readFileSync(archivePath))
+    .digest('hex');
   const shaPath = `${archivePath}.sha256`;
   writeFileSync(shaPath, `${digest}  ${basename(archivePath)}\n`, 'utf8');
   return shaPath;
@@ -184,9 +205,13 @@ function assertReleaseArtifacts() {
     [join(nestRoot, 'dist/main.js'), 'dist/main.js'],
     [join(clientRoot, 'dist/index.html'), 'client/dist/index.html'],
   ];
-  const missing = required.filter(([path]) => !existsSync(path)).map(([, label]) => label);
+  const missing = required
+    .filter(([path]) => !existsSync(path))
+    .map(([, label]) => label);
   if (missing.length) {
-    throw new Error(`Release build incomplete after build:all: ${missing.join(', ')} missing`);
+    throw new Error(
+      `Release build incomplete after build:all: ${missing.join(', ')} missing`,
+    );
   }
 }
 
@@ -194,7 +219,9 @@ function copyNssmForWindows(destNest) {
   const src = join(nestRoot, 'scripts', 'nssm', 'nssm.exe');
   const dest = join(destNest, 'scripts', 'nssm', 'nssm.exe');
   if (!existsSync(src)) {
-    throw new Error('scripts/nssm/nssm.exe missing (required for Windows release)');
+    throw new Error(
+      'scripts/nssm/nssm.exe missing (required for Windows release)',
+    );
   }
   mkdirSync(join(destNest, 'scripts', 'nssm'), { recursive: true });
   cpSync(src, dest);
@@ -220,6 +247,7 @@ function stageAppTree(destNest) {
     'install-service.bat',
     'install-service.sh',
     'linux-systemd.sh',
+    'manage-caddy.sh',
     'stop-panel.bat',
     'stop-panel.sh',
     'update-panel.bat',
@@ -229,9 +257,20 @@ function stageAppTree(destNest) {
     'panel-status.bat',
     'panel-status.sh',
   ]) {
-    copyIfExists(join(nestRoot, 'scripts', file), join(destNest, 'scripts', file));
+    copyIfExists(
+      join(nestRoot, 'scripts', file),
+      join(destNest, 'scripts', file),
+    );
   }
-  for (const file of ['package.json', 'package-lock.json', 'LICENSE', 'THIRD_PARTY_NOTICES.txt', 'README.md', 'README.ru.md', '.env.example']) {
+  for (const file of [
+    'package.json',
+    'package-lock.json',
+    'LICENSE',
+    'THIRD_PARTY_NOTICES.txt',
+    'README.md',
+    'README.ru.md',
+    '.env.example',
+  ]) {
     copyIfExists(join(nestRoot, file), join(destNest, file));
   }
 }
@@ -246,8 +285,11 @@ const sharedNest = join(stagingRoot, '_shared', 'factorio-control-center');
 const winBundleDir = join(stagingRoot, 'win', bundleName);
 const linuxBundleDir = join(stagingRoot, 'linux', bundleName);
 
-const buildLabel = buildNumber > 0 ? `#${buildNumber} · ${releaseBuildId}` : releaseBuildId;
-console.log(`\nFactorio Control Center release pack v${version} (${buildLabel})\n`);
+const buildLabel =
+  buildNumber > 0 ? `#${buildNumber} · ${releaseBuildId}` : releaseBuildId;
+console.log(
+  `\nFactorio Control Center release pack v${version} (${buildLabel})\n`,
+);
 
 if (
   !existsSync(join(nestRoot, 'node_modules')) ||
@@ -267,7 +309,10 @@ const distConstantsPath = join(nestRoot, 'dist/constants/fcc.constants.js');
 stampCompiledReleaseConstants(distConstantsPath, buildNumber, releaseBuildId);
 
 rmSync(stagingRoot, { recursive: true, force: true });
-if (!existsSync(join(nestRoot, 'THIRD_PARTY_NOTICES.txt')) || process.env.FCC_GENERATE_NOTICES === '1') {
+if (
+  !existsSync(join(nestRoot, 'THIRD_PARTY_NOTICES.txt')) ||
+  process.env.FCC_GENERATE_NOTICES === '1'
+) {
   run('npm run notices', nestRoot);
 }
 stageAppTree(sharedNest);
@@ -308,6 +353,7 @@ if (buildLinux) {
     'Start.sh',
     'scripts/run-prod-service.sh',
     'scripts/install-service.sh',
+    'scripts/manage-caddy.sh',
     'scripts/stop-panel.sh',
     'scripts/update-panel.sh',
     'scripts/show-logs.sh',
@@ -341,6 +387,9 @@ if (buildLinux) {
 
 rmSync(stagingRoot, { recursive: true, force: true });
 
-console.log('\nEach archive: factorio-control-center/ with Start.bat / Start.sh, dist, client/dist, public, locale');
-console.log('Not included: data/, fcc-settings.ini, src/, dev node_modules — created on first run.\n');
-
+console.log(
+  '\nEach archive: factorio-control-center/ with Start.bat / Start.sh, dist, client/dist, public, locale',
+);
+console.log(
+  'Not included: data/, fcc-settings.ini, src/, dev node_modules — created on first run.\n',
+);

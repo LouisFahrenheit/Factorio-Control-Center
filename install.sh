@@ -71,14 +71,16 @@ echo
 
 REPO_SLUG="LouisFahrenheit/Factorio-Control-Center"
 ARCHIVE_NAME="factorio-control-center-linux.tar.gz"
-LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO_SLUG}/releases/latest" 2>/dev/null || true)"
+LATEST_URL="$(curl -fsSLI --connect-timeout 8 --max-time 15 -o /dev/null -w '%{url_effective}' "https://github.com/${REPO_SLUG}/releases/latest" 2>/dev/null || curl -4 -fsSLI --connect-timeout 8 --max-time 15 -o /dev/null -w '%{url_effective}' "https://github.com/${REPO_SLUG}/releases/latest" 2>/dev/null || true)"
 RELEASE_TAG="${LATEST_URL##*/}"
 if [[ "$LATEST_URL" == *"/releases/tag/"* && -n "$RELEASE_TAG" ]]; then
   RELEASE_BASE="https://github.com/${REPO_SLUG}/releases/download/${RELEASE_TAG}"
   RELEASE_API="https://api.github.com/repos/${REPO_SLUG}/releases/tags/${RELEASE_TAG}"
+  RELEASE_LABEL=" (${RELEASE_TAG})"
 else
   RELEASE_BASE="https://github.com/${REPO_SLUG}/releases/latest/download"
   RELEASE_API="https://api.github.com/repos/${REPO_SLUG}/releases/latest"
+  RELEASE_LABEL=""
 fi
 TMP_ARCHIVE="$(mktemp /tmp/fcc.XXXXXX.tar.gz)"
 cleanup() {
@@ -86,13 +88,50 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "1. Downloading latest release..."
-curl -fsSL -o "$TMP_ARCHIVE" "${RELEASE_BASE}/${ARCHIVE_NAME}"
+echo "1. Downloading latest release${RELEASE_LABEL}..."
+MAX_ATTEMPTS=4
+DOWNLOAD_OK=0
+for ATTEMPT in $(seq 1 "$MAX_ATTEMPTS"); do
+  if [ "$ATTEMPT" -gt 1 ]; then
+    echo "   Retrying download (${ATTEMPT}/${MAX_ATTEMPTS}) in 3s..."
+    sleep 3
+  fi
+  IP_FLAG=()
+  # Fall back to IPv4 from attempt 2 in case VPS IPv6 routing to GitHub CDN is stalled
+  if [ "$ATTEMPT" -ge 2 ]; then
+    IP_FLAG=(-4)
+  fi
+  RESUME_ARGS=()
+  if [ -s "$TMP_ARCHIVE" ]; then
+    RESUME_ARGS=(-C -)
+  fi
+  if curl -fL "${IP_FLAG[@]}" \
+    --connect-timeout 15 \
+    --speed-limit 10240 \
+    --speed-time 20 \
+    --max-time 600 \
+    "${RESUME_ARGS[@]}" \
+    -o "$TMP_ARCHIVE" \
+    "${RELEASE_BASE}/${ARCHIVE_NAME}"; then
+    DOWNLOAD_OK=1
+    break
+  fi
+  echo "WARNING: Download attempt ${ATTEMPT}/${MAX_ATTEMPTS} timed out or failed."
+  # Reset partial file before the final attempt in case range resume was rejected
+  if [ "$ATTEMPT" -eq 3 ]; then
+    rm -f "$TMP_ARCHIVE"
+  fi
+done
+
+if [ "$DOWNLOAD_OK" -ne 1 ]; then
+  echo "ERROR: Failed to download ${ARCHIVE_NAME} after ${MAX_ATTEMPTS} attempts."
+  exit 1
+fi
 
 echo "2. Verifying SHA-256 checksum..."
-EXPECTED_SHA256="$(curl -fsSL "${RELEASE_BASE}/${ARCHIVE_NAME}.sha256" 2>/dev/null | awk '{print $1}' | tr '[:upper:]' '[:lower:]' || true)"
+EXPECTED_SHA256="$(curl -fsSL --connect-timeout 10 --max-time 20 --retry 3 --retry-delay 2 "${RELEASE_BASE}/${ARCHIVE_NAME}.sha256" 2>/dev/null | awk '{print $1}' | tr '[:upper:]' '[:lower:]' || true)"
 if ! [[ "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
-  EXPECTED_SHA256="$(curl -fsSL "$RELEASE_API" 2>/dev/null | node -e '
+  EXPECTED_SHA256="$(curl -fsSL --connect-timeout 10 --max-time 20 --retry 3 --retry-delay 2 "$RELEASE_API" 2>/dev/null | node -e '
     try {
       const rel = JSON.parse(require("fs").readFileSync(0, "utf8"));
       const asset = (rel.assets || []).find((a) => a && a.name === process.argv[1]);
@@ -147,6 +186,41 @@ if ! grep -q "^PORT=" /opt/factorio-control-center/.env; then
   fi
 fi
 
+# Register global 'fcc' command for Linux console and SSH sessions
+mkdir -p /usr/local/bin
+cat >/usr/local/bin/fcc <<'EOF'
+#!/usr/bin/env bash
+# Managed by Factorio Control Center
+FCC_DIR=/opt/factorio-control-center
+if [[ ! -f "$FCC_DIR/Start.sh" ]]; then
+  echo "ERROR: Factorio Control Center not found at $FCC_DIR" >&2
+  exit 1
+fi
+if [[ "$(id -u)" -ne 0 && ! -w "$FCC_DIR" ]] && command -v sudo >/dev/null 2>&1; then
+  exec sudo bash "$FCC_DIR/Start.sh" "$@"
+fi
+exec bash "$FCC_DIR/Start.sh" "$@"
+EOF
+chmod 0755 /usr/local/bin/fcc
+if [ ! -e /usr/bin/fcc ] && [ ! -L /usr/bin/fcc ] || [ "$(readlink /usr/bin/fcc 2>/dev/null || true)" = "/usr/local/bin/fcc" ]; then
+  ln -sf /usr/local/bin/fcc /usr/bin/fcc 2>/dev/null || true
+fi
+
+echo
+echo "================================================="
+echo " Optional: Automatic HTTPS (Caddy + Let's Encrypt)"
+echo "================================================="
+echo "If you have a domain pointing to this server, Caddy can be installed"
+echo "automatically to serve the panel over HTTPS (ports 80/443)."
+read -r -p "Enter domain (or press Enter to skip and use HTTP on port ${PANEL_PORT}): " PANEL_DOMAIN
+PANEL_DOMAIN="$(printf '%s' "${PANEL_DOMAIN:-}" | tr -d '[:space:]')"
+if [ -n "$PANEL_DOMAIN" ] && [ -f /opt/factorio-control-center/scripts/manage-caddy.sh ]; then
+  chmod +x /opt/factorio-control-center/scripts/*.sh 2>/dev/null || true
+  if ! bash /opt/factorio-control-center/scripts/manage-caddy.sh setup "$PANEL_DOMAIN"; then
+    echo "Continuing without automatic HTTPS (you can configure it anytime via 'fcc' -> 10. HTTPS / Domain)."
+  fi
+fi
+
 echo
 echo "Who will manage the firewall (opening ports for game servers)?"
 echo "  1) Factorio Control Center. Panel will run as root."
@@ -155,6 +229,7 @@ read -r -p "Select option [1-2] (default 1): " FIREWALL_CHOICE
 
 echo
 echo "4. Ready! Starting Factorio Control Center..."
+echo "   Tip: Run 'fcc' anytime in the terminal or over SSH to open this menu."
 cd /opt/factorio-control-center
 
 if [ "$FIREWALL_CHOICE" = "2" ]; then
