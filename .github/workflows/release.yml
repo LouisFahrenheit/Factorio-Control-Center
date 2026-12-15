@@ -109,7 +109,7 @@ jobs:
         with:
           name: ${{ steps.version.outputs.tag }}
           prerelease: ${{ steps.version.outputs.is_prerelease == 'true' }}
-          generate_release_notes: true
+          generate_release_notes: false
           files: |
             release/factorio-control-center-linux.tar.gz
             release/factorio-control-center-linux.tar.gz.sha256
