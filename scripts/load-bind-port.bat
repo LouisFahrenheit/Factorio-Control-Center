@@ -16,3 +16,10 @@ if "%NEST_PORT%"=="80" (
   set "PANEL_URL=http://127.0.0.1:%NEST_PORT%/"
   set "NEST_URL=http://127.0.0.1:%NEST_PORT%/"
 )
+set "CADDY_DOMAIN="
+if exist "%FCC_ROOT_DIR%\caddy\Caddyfile" (
+  for /f "usebackq tokens=2* delims=:" %%A in (`findstr /b /c:"# Domain:" "%FCC_ROOT_DIR%\caddy\Caddyfile" 2^>nul`) do (
+    for /f "tokens=* delims= " %%D in ("%%A") do set "CADDY_DOMAIN=%%D"
+  )
+)
+if defined CADDY_DOMAIN set "PANEL_URL=https://%CADDY_DOMAIN%/ (local 127.0.0.1:%NEST_PORT%)"
