@@ -83,6 +83,8 @@ const ERROR_ALIASES: Record<string, string> = {
   instance_executable_missing: 'instances_error_executable_missing',
   invalid_server_path: 'instances_error_path_invalid',
   about_factorio_update_no_credentials: 'instances_error_no_credentials',
+  factorio_update_hybrid_unsupported:
+    'about_factorio_update_hybrid_unsupported',
   instance_template_extract_failed: 'instances_error_template_extract_failed',
   instance_template_invalid: 'instances_error_template_invalid',
   instance_template_download_failed: 'instances_error_template_download_failed',

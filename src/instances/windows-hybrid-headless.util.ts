@@ -294,6 +294,17 @@ export async function extractWindowsBinaryFromSource(
   };
 }
 
+/** Windows hybrid builds omit Factorio.pdb, which --apply-update requires. */
+export function isWindowsHybridHeadlessInstall(
+  serverPath: string,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (platform !== 'win32' || !serverPath) return false;
+  const exe = join(serverPath, 'bin', 'x64', 'factorio.exe');
+  const pdb = join(serverPath, 'bin', 'x64', 'Factorio.pdb');
+  return existsSync(exe) && !existsSync(pdb);
+}
+
 async function extractFactorioExeFromZip(
   zipPath: string,
   destBinDir: string,

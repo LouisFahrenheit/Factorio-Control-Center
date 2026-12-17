@@ -20,6 +20,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { InstancesService } from '../../instances/instances.service';
+import { isWindowsHybridHeadlessInstall } from '../../instances/windows-hybrid-headless.util';
 import { AuditLogService } from '../../maintenance/audit-log.service';
 import { InstanceHistoryService } from '../instance-history.service';
 import { markFactorioUpdated } from '../instance-server-data';
@@ -79,7 +80,10 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
   async check(options?: { notify?: boolean }): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
-    if (sel.item.blockUpdates) {
+    if (
+      sel.item.blockUpdates ||
+      isWindowsHybridHeadlessInstall(sel.item.serverPath)
+    ) {
       const prep = await this.prepareLocalVersionOnly(
         sel.item.serverPath,
         sel.pm.findFactorioExe() || '',
@@ -90,7 +94,9 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
         current: prep.ver,
         latest_stable: prep.ver,
         updates: [],
-        check_skipped: 'updates_blocked_by_instance_setting',
+        check_skipped: sel.item.blockUpdates
+          ? 'updates_blocked_by_instance_setting'
+          : 'updates_blocked_hybrid_windows',
       };
     }
     const prep = await this.prepare();
@@ -136,7 +142,10 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
       const iid = String(item.id || '').trim();
       if (!iid) continue;
       const nm = String(item.name || iid).trim() || iid;
-      if (item.blockUpdates) {
+      if (
+        item.blockUpdates ||
+        isWindowsHybridHeadlessInstall(String(item.serverPath || ''))
+      ) {
         out.push({
           id: iid,
           name: nm,
@@ -144,7 +153,9 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
           has_updates: false,
           latest_stable: '',
           updates_count: 0,
-          check_skipped: 'updates_blocked_by_instance_setting',
+          check_skipped: item.blockUpdates
+            ? 'updates_blocked_by_instance_setting'
+            : 'updates_blocked_hybrid_windows',
         });
         continue;
       }
@@ -328,6 +339,8 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
     if (isErrorResult(sel)) return sel;
     if (sel.item.blockUpdates)
       return { ok: false, error: 'updates_blocked_by_instance_setting' };
+    if (isWindowsHybridHeadlessInstall(sel.item.serverPath))
+      return { ok: false, error: 'factorio_update_hybrid_unsupported' };
     if (this.runtime.isRunning(sel.item.id))
       return { ok: false, error: 'server_running' };
     const prep = await this.prepare();

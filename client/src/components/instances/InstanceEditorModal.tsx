@@ -575,6 +575,11 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                                     </span>
                                   </label>
                                 ) : null}
+                                <p className="instance-editor-download-note instance-editor-download-note--info">
+                                  {t(
+                                    'instances_download_hybrid_update_warning',
+                                  )}
+                                </p>
                               </>
                             ) : (
                               <>

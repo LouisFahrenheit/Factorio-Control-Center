@@ -48,7 +48,9 @@ export function useFactorioUpdate(
   experimentalUpdates: boolean,
   instanceId: string,
   t: (key: string, ...args: (string | number)[]) => string,
+  isHybridHeadless = false,
 ) {
+  const updatesBlocked = blockUpdates || isHybridHeadless;
   const qc = useQueryClient();
   const [mode, setMode] = useState<FuMode>('closed');
   const [checking, setChecking] = useState(false);
@@ -79,7 +81,7 @@ export function useFactorioUpdate(
   }, [clearPoll]);
 
   const refreshAvailability = useCallback(async () => {
-    if (!enabled || !instanceId || blockUpdates) {
+    if (!enabled || !instanceId || updatesBlocked) {
       setUpdateAvailable(false);
       return;
     }
@@ -90,15 +92,15 @@ export function useFactorioUpdate(
     } catch {
       setUpdateAvailable(false);
     }
-  }, [blockUpdates, enabled, instanceId]);
+  }, [enabled, instanceId, updatesBlocked]);
 
   useEffect(() => {
     if (!enabled) return;
     void refreshAvailability();
-  }, [enabled, instanceId, blockUpdates, refreshAvailability]);
+  }, [enabled, instanceId, updatesBlocked, refreshAvailability]);
 
   useEffect(() => {
-    if (!enabled || !instanceId || blockUpdates) return;
+    if (!enabled || !instanceId || updatesBlocked) return;
     if (dailyCheckRunningRef.current || !gameUpdateDailyCheckDue()) return;
     dailyCheckRunningRef.current = true;
     void (async () => {
@@ -122,7 +124,7 @@ export function useFactorioUpdate(
         dailyCheckRunningRef.current = false;
       }
     })();
-  }, [blockUpdates, enabled, instanceId]);
+  }, [enabled, instanceId, updatesBlocked]);
 
   const poll = useCallback(async () => {
     try {

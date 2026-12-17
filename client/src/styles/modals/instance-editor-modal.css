@@ -746,6 +746,12 @@
   border: 1px solid color-mix(in srgb, var(--error) 24%, transparent);
 }
 
+.instance-editor-download-note--info {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg-main) 92%);
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
 .instance-editor-download-row {
   display: grid;
   grid-template-columns: minmax(110px, auto) minmax(0, 1fr);

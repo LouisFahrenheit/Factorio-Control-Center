@@ -89,6 +89,7 @@ interface ControlTabProps {
   reformatLogTimestamps?: boolean;
   colorizeLog?: boolean;
   blockUpdates: boolean;
+  isHybridHeadless?: boolean;
   canCommands: boolean;
   canMods?: boolean;
   incompatibleStartupMods?: IncompatibleStartupMod[];
@@ -106,6 +107,7 @@ export function ControlTab({
   reformatLogTimestamps = true,
   colorizeLog = true,
   blockUpdates,
+  isHybridHeadless = false,
   canCommands,
   canMods = false,
   incompatibleStartupMods = [],
@@ -611,7 +613,15 @@ export function ControlTab({
                 id="btnFactorioUpdate"
                 data-i18n="about_check_factorio_updates"
                 disabled={
-                  control.busy || blockUpdates || factorioUpdate.checking
+                  control.busy ||
+                  blockUpdates ||
+                  isHybridHeadless ||
+                  factorioUpdate.checking
+                }
+                title={
+                  isHybridHeadless
+                    ? t('about_factorio_update_hybrid_disabled_tip')
+                    : undefined
                 }
                 onClick={() => void factorioUpdate.openUpdateFlow()}
               >

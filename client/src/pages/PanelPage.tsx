@@ -66,6 +66,7 @@ export default function PanelPage() {
 
   useSocket(!!user, selectedId);
   const blockUpdates = !!selectedInstance?.blockUpdates;
+  const isHybridHeadless = !!selectedInstance?.isHybridHeadless;
   const experimentalUpdates = !!selectedInstance?.experimentalUpdates;
   const canMods = userHasTab(user, 'mods');
   const canModpacks = userHasTab(user, 'modpacks');
@@ -117,6 +118,7 @@ export default function PanelPage() {
     experimentalUpdates,
     selectedId,
     t,
+    isHybridHeadless,
   );
   const logHistory = useServerLogHistory(selectedId, t, {
     colorize: colorizeLog,
@@ -256,6 +258,7 @@ export default function PanelPage() {
                   reformatLogTimestamps={reformatLogTimestamps}
                   colorizeLog={colorizeLog}
                   blockUpdates={blockUpdates}
+                  isHybridHeadless={isHybridHeadless}
                   canCommands={userHasTab(user, 'commands')}
                   canMods={userHasTab(user, 'mods')}
                   incompatibleStartupMods={status?.incompatible_startup_mods}

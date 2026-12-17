@@ -2,6 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import {
+  isWindowsHybridHeadlessInstall,
   parseFactorioExeVersionOutput,
   parseSteamLibraryFoldersVdf,
   readBaseDataVersion,
@@ -66,6 +67,34 @@ describe('windows-hybrid-headless.util', () => {
 
     it('returns empty string when info.json is missing', () => {
       expect(readBaseDataVersion(tempDir)).toBe('');
+    });
+  });
+
+  describe('isWindowsHybridHeadlessInstall', () => {
+    let tempDir: string;
+
+    beforeEach(() => {
+      tempDir = mkdtempSync(join(tmpdir(), 'fcc-hybrid-detect-'));
+    });
+
+    afterEach(() => {
+      rmSync(tempDir, { recursive: true, force: true });
+    });
+
+    it('returns true on win32 when factorio.exe exists without Factorio.pdb', () => {
+      const binDir = join(tempDir, 'bin', 'x64');
+      mkdirSync(binDir, { recursive: true });
+      writeFileSync(join(binDir, 'factorio.exe'), '');
+      expect(isWindowsHybridHeadlessInstall(tempDir, 'win32')).toBe(true);
+      expect(isWindowsHybridHeadlessInstall(tempDir, 'linux')).toBe(false);
+    });
+
+    it('returns false on win32 when Factorio.pdb is present', () => {
+      const binDir = join(tempDir, 'bin', 'x64');
+      mkdirSync(binDir, { recursive: true });
+      writeFileSync(join(binDir, 'factorio.exe'), '');
+      writeFileSync(join(binDir, 'Factorio.pdb'), '');
+      expect(isWindowsHybridHeadlessInstall(tempDir, 'win32')).toBe(false);
     });
   });
 });

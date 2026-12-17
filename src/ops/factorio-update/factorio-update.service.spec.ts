@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { Test, TestingModule } from '@nestjs/testing';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { InstancesService } from '../../instances/instances.service';
@@ -552,6 +554,33 @@ describe('FactorioUpdateService', () => {
         ok: false,
         error: 'updates_blocked_by_instance_setting',
       });
+    });
+
+    it('should reject start for Windows hybrid headless installs', async () => {
+      const hybridDir = fs.mkdtempSync(
+        path.join(os.tmpdir(), 'fcc-upd-hybrid-'),
+      );
+      try {
+        fs.mkdirSync(path.join(hybridDir, 'bin', 'x64'), { recursive: true });
+        fs.writeFileSync(
+          path.join(hybridDir, 'bin', 'x64', 'factorio.exe'),
+          '',
+        );
+        mockInstances.getSelected.mockReturnValue({
+          ...sampleInstance,
+          serverPath: hybridDir,
+        });
+
+        const res = await service.start();
+        if (process.platform === 'win32') {
+          expect(res).toEqual({
+            ok: false,
+            error: 'factorio_update_hybrid_unsupported',
+          });
+        }
+      } finally {
+        fs.rmSync(hybridDir, { recursive: true, force: true });
+      }
     });
 
     it('should reject start if already running', async () => {

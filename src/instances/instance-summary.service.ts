@@ -26,6 +26,7 @@ import { safeTrim } from '../common/trim.util';
 import { PathManager } from '../ops/path-manager';
 import { ServerBackupService } from '../server-backup/server-backup.service';
 import { InstancesService } from './instances.service';
+import { isWindowsHybridHeadlessInstall } from './windows-hybrid-headless.util';
 
 export interface HostMemoryInfo {
   total: number;
@@ -67,6 +68,7 @@ export interface InstanceSummaryRow {
   maintenanceLock: boolean;
   maintenanceManualPending: boolean;
   blockUpdates: boolean;
+  isHybridHeadless: boolean;
   experimentalUpdates: boolean;
   collectGameMetrics: boolean;
   launchSave: string;
@@ -432,6 +434,7 @@ export class InstanceSummaryService implements OnModuleDestroy {
       maintenanceLock: !!item.maintenanceLock,
       maintenanceManualPending: pending.has(iid),
       blockUpdates: !!item.blockUpdates,
+      isHybridHeadless: isWindowsHybridHeadlessInstall(sp),
       experimentalUpdates: !!item.experimentalUpdates,
       collectGameMetrics: !!item.collectGameMetrics,
       launchSave: String(item.launchSave || 'latest').trim() || 'latest',

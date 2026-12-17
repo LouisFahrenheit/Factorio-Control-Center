@@ -17,6 +17,7 @@ export interface InstanceItem {
   requireUserVerification?: boolean;
   autostartServer?: boolean;
   blockUpdates?: boolean;
+  isHybridHeadless?: boolean;
   experimentalUpdates?: boolean;
   isPublic?: boolean;
   publicDescription?: string;
