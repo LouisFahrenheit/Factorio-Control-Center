@@ -26,16 +26,24 @@ export function useMaintenanceTaskEditor(
 ) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<MaintenanceEditorMode>('add');
-  const [form, setFormState] = useState<MaintenanceEditorForm>(() => emptyEditorForm(defaultInstanceId));
+  const [form, setFormState] = useState<MaintenanceEditorForm>(() =>
+    emptyEditorForm(defaultInstanceId),
+  );
   const [saving, setSaving] = useState(false);
 
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerTemp, setPickerTemp] = useState<InstancePickState>({ all: false, ids: [] });
+  const [pickerTemp, setPickerTemp] = useState<InstancePickState>({
+    all: false,
+    ids: [],
+  });
   const [nextPreviewTick, setNextPreviewTick] = useState(0);
 
   useEffect(() => {
     if (!open || form.manualOnly) return;
-    const id = window.setInterval(() => setNextPreviewTick((n) => n + 1), 30000);
+    const id = window.setInterval(
+      () => setNextPreviewTick((n) => n + 1),
+      30000,
+    );
     return () => window.clearInterval(id);
   }, [open, form.manualOnly]);
 
@@ -43,13 +51,20 @@ export function useMaintenanceTaskEditor(
     (patch: Partial<MaintenanceEditorForm>) => {
       setFormState((prev) => {
         let next = syncScheduleDerived(prev, patch);
-        const wantUpd = !next.optMaintenance && (next.optMods || next.optFactorio);
-        if (wantUpd && next.instancePick.ids.length) {
+        const wantUpd =
+          !next.optMaintenance && (next.optMods || next.optFactorio);
+        const wantFact = !next.optMaintenance && next.optFactorio;
+        if ((wantUpd || wantFact) && next.instancePick.ids.length) {
           next = {
             ...next,
             instancePick: {
               ...next.instancePick,
-              ids: filterPickerIdsForUpdates(next.instancePick.ids, instances, true),
+              ids: filterPickerIdsForUpdates(
+                next.instancePick.ids,
+                instances,
+                wantUpd,
+                wantFact,
+              ),
             },
           };
         }
@@ -72,7 +87,9 @@ export function useMaintenanceTaskEditor(
   const scheduleDisabled = form.manualOnly;
   const repeatDisabled = form.manualOnly || form.weekdays.length === 0;
   const optsDisabled = form.optMaintenance;
-  const wantUpdates = !form.optMaintenance && (form.optMods || form.optFactorio);
+  const wantUpdates =
+    !form.optMaintenance && (form.optMods || form.optFactorio);
+  const wantFactorio = !form.optMaintenance && form.optFactorio;
 
   const openAdd = useCallback(() => {
     setMode('add');
@@ -93,7 +110,9 @@ export function useMaintenanceTaskEditor(
   const openPicker = useCallback(() => {
     setPickerTemp({
       all: !!form.instancePick.all,
-      ids: Array.isArray(form.instancePick.ids) ? form.instancePick.ids.slice() : [],
+      ids: Array.isArray(form.instancePick.ids)
+        ? form.instancePick.ids.slice()
+        : [],
     });
     setPickerOpen(true);
   }, [form.instancePick]);
@@ -102,7 +121,14 @@ export function useMaintenanceTaskEditor(
 
   const confirmPicker = useCallback(() => {
     let ids = pickerTemp.ids.slice();
-    if (wantUpdates) ids = filterPickerIdsForUpdates(ids, instances, true);
+    if (wantUpdates || wantFactorio) {
+      ids = filterPickerIdsForUpdates(
+        ids,
+        instances,
+        wantUpdates,
+        wantFactorio,
+      );
+    }
     updateForm({
       instancePick: {
         all: !!pickerTemp.all,
@@ -110,20 +136,21 @@ export function useMaintenanceTaskEditor(
       },
     });
     setPickerOpen(false);
-  }, [instances, pickerTemp, updateForm, wantUpdates]);
+  }, [instances, pickerTemp, updateForm, wantFactorio, wantUpdates]);
 
-  const togglePickerInstance = useCallback(
-    (id: string, checked: boolean) => {
-      setPickerTemp((prev) => {
-        if (checked) {
-          const ids = prev.all ? [id] : prev.ids.includes(id) ? prev.ids : [...prev.ids, id];
-          return { all: false, ids };
-        }
-        return { all: false, ids: prev.ids.filter((x) => x !== id) };
-      });
-    },
-    [],
-  );
+  const togglePickerInstance = useCallback((id: string, checked: boolean) => {
+    setPickerTemp((prev) => {
+      if (checked) {
+        const ids = prev.all
+          ? [id]
+          : prev.ids.includes(id)
+            ? prev.ids
+            : [...prev.ids, id];
+        return { all: false, ids };
+      }
+      return { all: false, ids: prev.ids.filter((x) => x !== id) };
+    });
+  }, []);
 
   const setPickerAll = useCallback((all: boolean) => {
     setPickerTemp({ all, ids: [] });
@@ -137,14 +164,20 @@ export function useMaintenanceTaskEditor(
       notifyOk(t('instances_tab_maintenance'), t('maintenance_tasks_saved'));
       setOpen(false);
     } catch (e) {
-      const err = e as Error & { fccMaintenanceInstanceToast?: boolean; fccMaintenanceUpdatesForbiddenToast?: boolean };
+      const err = e as Error & {
+        fccMaintenanceInstanceToast?: boolean;
+        fccMaintenanceUpdatesForbiddenToast?: boolean;
+      };
       const raw = err instanceof Error ? err.message : String(e);
       if (err.fccMaintenanceInstanceToast) {
         notifyWarn(t('instances_tab_maintenance'), t(raw));
       } else if (err.fccMaintenanceUpdatesForbiddenToast) {
         maintenance.handleMaintError(e);
       } else {
-        feedbackErr(t('instances_tab_maintenance'), t(raw) !== raw ? t(raw) : raw);
+        feedbackErr(
+          t('instances_tab_maintenance'),
+          t(raw) !== raw ? t(raw) : raw,
+        );
       }
     } finally {
       setSaving(false);
@@ -156,7 +189,9 @@ export function useMaintenanceTaskEditor(
       const set = new Set(prev.weekdays);
       if (checked) set.add(wd);
       else set.delete(wd);
-      return syncScheduleDerived(prev, { weekdays: Array.from(set).sort((a, b) => a - b) });
+      return syncScheduleDerived(prev, {
+        weekdays: Array.from(set).sort((a, b) => a - b),
+      });
     });
   }, []);
 
@@ -171,6 +206,7 @@ export function useMaintenanceTaskEditor(
     repeatDisabled,
     optsDisabled,
     wantUpdates,
+    wantFactorio,
     pickerOpen,
     pickerTemp,
     openAdd,
@@ -187,4 +223,6 @@ export function useMaintenanceTaskEditor(
   };
 }
 
-export type MaintenanceTaskEditorApi = ReturnType<typeof useMaintenanceTaskEditor>;
+export type MaintenanceTaskEditorApi = ReturnType<
+  typeof useMaintenanceTaskEditor
+>;

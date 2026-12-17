@@ -14,6 +14,7 @@ import { PathsService } from '../config/paths.service';
 import { FccConfigService } from '../config/fcc-config.service';
 import { LogRotationService } from '../logging/log-rotation.service';
 import { InstancesService } from '../instances/instances.service';
+import { isWindowsHybridHeadlessInstall } from '../instances/windows-hybrid-headless.util';
 import { LocaleService } from '../locale/locale.service';
 import { DispatchService } from '../ops/dispatch.service';
 import { AuditLogService } from './audit-log.service';
@@ -515,9 +516,18 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
         const um = !!opts.update_mods && !opts.maintenance;
         const uf = !!opts.update_factorio && !opts.maintenance;
         if (subs.length && (um || uf)) {
-          subs = subs.filter(
-            (sid) => !this.instances.getById(sid)?.blockUpdates,
-          );
+          subs = subs.filter((sid) => {
+            const inst = this.instances.getById(sid);
+            if (inst?.blockUpdates) return false;
+            if (
+              uf &&
+              inst?.serverPath &&
+              isWindowsHybridHeadlessInstall(inst.serverPath)
+            ) {
+              return false;
+            }
+            return true;
+          });
         }
         if (!subs.length) {
           const now = new Date().toISOString();
@@ -650,6 +660,16 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       if ((updateMods || updateFactorio) && iid && item?.blockUpdates) {
         step('updates_blocked_skip', { instance_id: iid });
         report.error = 'updates_blocked_by_instance_setting';
+        return false;
+      }
+      if (
+        updateFactorio &&
+        iid &&
+        item?.serverPath &&
+        isWindowsHybridHeadlessInstall(item.serverPath)
+      ) {
+        step('updates_blocked_skip', { instance_id: iid });
+        report.error = 'factorio_update_hybrid_unsupported';
         return false;
       }
 
@@ -970,7 +990,15 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     const targets = taskTargetInstanceIds(task);
     if (!targets.length || targets[0] === INSTANCE_ALL) return '';
     for (const tid of targets) {
-      if (this.instances.getById(tid)?.blockUpdates) return tid;
+      const inst = this.instances.getById(tid);
+      if (inst?.blockUpdates) return tid;
+      if (
+        opts.update_factorio &&
+        inst?.serverPath &&
+        isWindowsHybridHeadlessInstall(inst.serverPath)
+      ) {
+        return tid;
+      }
     }
     return '';
   }

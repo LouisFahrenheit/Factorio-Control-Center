@@ -1,8 +1,16 @@
 import type { InstanceItem } from '../types/instance';
-import type { MaintenanceModsGameVersionPolicy, MaintenanceTask } from '../types/maintenance';
+import type {
+  MaintenanceModsGameVersionPolicy,
+  MaintenanceTask,
+} from '../types/maintenance';
 import { INSTANCE_ALL } from '@fcc/shared/maintenance-time';
 import { formatNextFireAbsolute, relativeToNextFire } from './maintenanceUtils';
-import { getBrowserTimezone, hhmmForBrowserInput, nextFireUtcMsFromForm, taskTimezone } from './maintenanceSchedule';
+import {
+  getBrowserTimezone,
+  hhmmForBrowserInput,
+  nextFireUtcMsFromForm,
+  taskTimezone,
+} from './maintenanceSchedule';
 
 export interface InstancePickState {
   all: boolean;
@@ -31,7 +39,9 @@ function readModsGameVersionPolicy(
 }
 
 function toTimeInputValue(hhmm: string): string {
-  const parts = String(hhmm || '04:00').trim().split(':');
+  const parts = String(hhmm || '04:00')
+    .trim()
+    .split(':');
   if (parts.length !== 2) return '04:00';
   const h = Math.min(23, Math.max(0, parseInt(parts[0], 10) || 0));
   const m = Math.min(59, Math.max(0, parseInt(parts[1], 10) || 0));
@@ -54,27 +64,39 @@ export function emptyEditorForm(defaultInstanceId = ''): MaintenanceEditorForm {
   };
 }
 
-export function editorFormFromTask(task: MaintenanceTask): MaintenanceEditorForm {
-  const opts = task.options && typeof task.options === 'object' ? task.options : {};
+export function editorFormFromTask(
+  task: MaintenanceTask,
+): MaintenanceEditorForm {
+  const opts =
+    task.options && typeof task.options === 'object' ? task.options : {};
   const ids = Array.isArray(task.instance_ids)
     ? task.instance_ids.map((x) => String(x || '').trim()).filter(Boolean)
     : [];
   let instancePick: InstancePickState = { all: false, ids: [] };
-  if (ids.length === 1 && ids[0] === INSTANCE_ALL) instancePick = { all: true, ids: [] };
+  if (ids.length === 1 && ids[0] === INSTANCE_ALL)
+    instancePick = { all: true, ids: [] };
   else if (ids.length) instancePick = { all: false, ids };
   const timeHhmm = toTimeInputValue(
-    hhmmForBrowserInput(String(task.time_hhmm || '04:00'), taskTimezone(task), getBrowserTimezone()),
+    hhmmForBrowserInput(
+      String(task.time_hhmm || '04:00'),
+      taskTimezone(task),
+      getBrowserTimezone(),
+    ),
   );
   return {
     taskId: String(task.id || ''),
     manualOnly: !!task.manual_only,
     timeHhmm,
-    weekdays: Array.isArray(task.weekdays) ? task.weekdays.slice().sort((a, b) => a - b) : [],
+    weekdays: Array.isArray(task.weekdays)
+      ? task.weekdays.slice().sort((a, b) => a - b)
+      : [],
     repeatWeekly: task.repeat_weekly !== false,
     optMods: !!opts.update_mods,
     optFactorio: !!opts.update_factorio,
     optMaintenance: !!opts.maintenance,
-    optModsGameVersionPolicy: readModsGameVersionPolicy(opts as Record<string, unknown>),
+    optModsGameVersionPolicy: readModsGameVersionPolicy(
+      opts as Record<string, unknown>,
+    ),
     instancePick,
   };
 }
@@ -98,7 +120,8 @@ export function instancePickSummary(
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
   const ids = resolvedInstanceIds(pick);
-  if (pick.all || (ids.length === 1 && ids[0] === INSTANCE_ALL)) return t('maintenance_instance_all');
+  if (pick.all || (ids.length === 1 && ids[0] === INSTANCE_ALL))
+    return t('maintenance_instance_all');
   if (!ids.length) return t('maintenance_editor_instance_none');
   if (ids.length === 1) {
     const row = instances.find((x) => String(x.id || '') === ids[0]);
@@ -134,7 +157,10 @@ export function nextFirePreviewLabel(
   return abs;
 }
 
-export function syncScheduleDerived(form: MaintenanceEditorForm, patch: Partial<MaintenanceEditorForm>): MaintenanceEditorForm {
+export function syncScheduleDerived(
+  form: MaintenanceEditorForm,
+  patch: Partial<MaintenanceEditorForm>,
+): MaintenanceEditorForm {
   const next = { ...form, ...patch };
   if (next.manualOnly) {
     next.weekdays = [];
@@ -166,13 +192,19 @@ export function collectTaskFromForm(
   const ids = resolvedInstanceIds(form.instancePick);
   if (!ids.length) {
     const err = new Error('maintenance_editor_instance_required');
-    (err as Error & { fccMaintenanceInstanceToast?: boolean }).fccMaintenanceInstanceToast = true;
+    (
+      err as Error & { fccMaintenanceInstanceToast?: boolean }
+    ).fccMaintenanceInstanceToast = true;
     throw err;
   }
   const existing = existingTasks.find((x) => String(x.id) === id);
   const active = existing ? !!existing.active : true;
   const task: MaintenanceTask = {
-    id: id || (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : String(Date.now())),
+    id:
+      id ||
+      (typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : String(Date.now())),
     active,
     manual_only: form.manualOnly,
     time_hhmm: String(form.timeHhmm || '04:00').trim() || '04:00',
@@ -196,10 +228,14 @@ export function filterPickerIdsForUpdates(
   ids: string[],
   instances: InstanceItem[],
   wantUpdates: boolean,
+  wantFactorio = false,
 ): string[] {
-  if (!wantUpdates) return ids;
+  if (!wantUpdates && !wantFactorio) return ids;
   return ids.filter((xid) => {
     const row = instances.find((r) => String(r.id || '') === String(xid));
-    return row && !row.blockUpdates;
+    if (!row) return false;
+    if (wantUpdates && row.blockUpdates) return false;
+    if (wantFactorio && row.isHybridHeadless) return false;
+    return true;
   });
 }

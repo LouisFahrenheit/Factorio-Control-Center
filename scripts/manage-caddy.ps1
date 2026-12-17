@@ -352,6 +352,9 @@ function Disable-Https {
 
   Remove-Item -Path $CaddyfilePath -Force -ErrorAction SilentlyContinue
   Set-EnvVar 'HOST' ''
+  if ((Read-FccPort) -eq '8080') {
+    Set-EnvVar 'PORT' ''
+  }
   Restart-FccServiceIfRunning
 
   $backendPort = Read-FccPort

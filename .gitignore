@@ -16,6 +16,7 @@ release/
 # Runtime data & logs (created on first run)
 data/
 logs/
+caddy/
 *.log
 
 # Local settings (API tokens, credentials)

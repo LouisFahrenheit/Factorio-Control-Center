@@ -377,6 +377,9 @@ disable_https() {
 
   run_priv rm -f "$CADDY_FCC_CONF"
   set_env_var "HOST" ""
+  if [[ "$(read_fcc_port)" == "8080" ]]; then
+    set_env_var "PORT" ""
+  fi
 
   if command -v systemctl >/dev/null 2>&1 && run_priv systemctl is-active caddy >/dev/null 2>&1; then
     local remaining=""
