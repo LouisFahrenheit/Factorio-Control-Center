@@ -1,0 +1,434 @@
+param(
+  [ValidateSet('menu', 'setup', 'disable', 'status', 'current-domain')]
+  [string]$Action = 'menu',
+  [string]$DomainArg = ''
+)
+
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$FccDir = if ($env:FCC_ROOT_DIR) { $env:FCC_ROOT_DIR } else { Split-Path -Parent $ScriptDir }
+$CaddyDir = Join-Path $FccDir 'caddy'
+$CaddyExeLocal = Join-Path $CaddyDir 'caddy.exe'
+$CaddyfilePath = Join-Path $CaddyDir 'Caddyfile'
+$NssmExe = Join-Path $ScriptDir 'nssm\nssm.exe'
+$CaddyServiceName = 'FactorioControlCenterCaddy'
+$FccServiceName = 'FactorioControlCenter'
+$EnvFile = Join-Path $FccDir '.env'
+$LogsDir = Join-Path $FccDir 'logs'
+
+function Test-IsAdmin {
+  $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+  $principal = New-Object Security.Principal.WindowsPrincipal($identity)
+  return $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+function Assert-Admin {
+  if (-not (Test-IsAdmin)) {
+    Write-Host 'ERROR: Administrator privileges are required. Right-click Start.bat -> Run as administrator.' -ForegroundColor Red
+    return $false
+  }
+  return $true
+}
+
+function Read-FccPort {
+  $env:FCC_ROOT_DIR = $FccDir
+  $env:FCC_SETTINGS_PATH = Join-Path $FccDir 'fcc-settings.ini'
+  $port = '8080'
+  try {
+    $out = & node (Join-Path $ScriptDir 'read-bind-port.mjs') 2>$null
+    if ($out -match '^\d+$') {
+      $n = [int]$out
+      if ($n -ge 1 -and $n -le 65535) { $port = [string]$n }
+    }
+  } catch {}
+  return $port
+}
+
+function Get-CurrentDomain {
+  if (-not (Test-Path $CaddyfilePath)) { return '' }
+  $line = Get-Content -Path $CaddyfilePath -ErrorAction SilentlyContinue | Where-Object { $_ -match '^# Domain:\s*(.+)$' } | Select-Object -First 1
+  if ($line -and $line -match '^# Domain:\s*(.+)$') {
+    return $Matches[1].Trim()
+  }
+  return ''
+}
+
+function Format-Domain([string]$Raw) {
+  if (-not $Raw) { return '' }
+  $d = $Raw.Trim().ToLowerInvariant()
+  $d = $d -replace '^https?://', ''
+  $d = $d -replace '/.*$', ''
+  $d = $d -replace ':.*$', ''
+  return $d.Trim()
+}
+
+function Test-ValidDomain([string]$Domain) {
+  return $Domain -match '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$'
+}
+
+function Set-EnvVar([string]$Key, [string]$Value) {
+  $lines = @()
+  if (Test-Path $EnvFile) {
+    $lines = @(Get-Content -Path $EnvFile -Encoding UTF8 | Where-Object { $_ -notmatch "^$([Regex]::Escape($Key))=" })
+  }
+  if ($Value) {
+    $lines += "${Key}=${Value}"
+  }
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($EnvFile, (($lines -join "`r`n") + "`r`n"), $utf8NoBom)
+}
+
+function Find-CaddyExe {
+  $cmd = Get-Command caddy -ErrorAction SilentlyContinue
+  if ($cmd -and $cmd.Source -and (Test-Path $cmd.Source)) {
+    return $cmd.Source
+  }
+  if (Test-Path $CaddyExeLocal) {
+    return $CaddyExeLocal
+  }
+  return ''
+}
+
+function Install-CaddyIfNeeded {
+  $existing = Find-CaddyExe
+  if ($existing) {
+    return $existing
+  }
+
+  Write-Host 'Caddy not found. Downloading latest Windows release...'
+  New-Item -ItemType Directory -Path $CaddyDir -Force | Out-Null
+
+  $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/caddyserver/caddy/releases/latest' -Headers @{ 'User-Agent' = 'Factorio-Control-Center' } -TimeoutSec 20
+  $asset = $release.assets | Where-Object { $_.name -match 'windows_amd64\.zip$' } | Select-Object -First 1
+  if (-not $asset -or -not $asset.browser_download_url) {
+    throw 'Could not locate Windows amd64 Caddy release asset on GitHub.'
+  }
+
+  $tmpZip = Join-Path $env:TEMP ("fcc-caddy-$([guid]::NewGuid().ToString('N')).zip")
+  $tmpExtract = Join-Path $env:TEMP ("fcc-caddy-$([guid]::NewGuid().ToString('N'))")
+  try {
+    Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 120
+    Expand-Archive -Path $tmpZip -DestinationPath $tmpExtract -Force
+    $exe = Get-ChildItem -Path $tmpExtract -Filter 'caddy.exe' -Recurse | Select-Object -First 1
+    if (-not $exe) {
+      throw 'caddy.exe not found inside downloaded archive.'
+    }
+    Copy-Item -Path $exe.FullName -Destination $CaddyExeLocal -Force
+  } finally {
+    Remove-Item -Path $tmpZip -Force -ErrorAction SilentlyContinue
+    Remove-Item -Path $tmpExtract -Recurse -Force -ErrorAction SilentlyContinue
+  }
+
+  Write-Host "Installed Caddy to $CaddyExeLocal"
+  return $CaddyExeLocal
+}
+
+function Test-Ports80And443([string]$BackendPort) {
+  foreach ($port in @(80, 443)) {
+    $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
+    foreach ($conn in $listeners) {
+      if ($conn.OwningProcess -eq 0) { continue }
+      $procName = ''
+      try { $procName = (Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue).ProcessName } catch {}
+      if ($procName -ieq 'caddy') { continue }
+      if ($procName -ieq 'node' -and $BackendPort -eq [string]$port) { continue }
+      Write-Host "ERROR: Port $port is already in use by '$procName' (PID $($conn.OwningProcess))." -ForegroundColor Red
+      Write-Host "Stop the conflicting service first so Caddy can bind ports 80 and 443."
+      return $false
+    }
+  }
+  return $true
+}
+
+function Test-IpInCidr([string]$IpStr, [string]$Cidr) {
+  $parts = $Cidr.Split('/')
+  if ($parts.Count -ne 2) { return $false }
+  $ip = [System.Net.IPAddress]::Parse($IpStr).GetAddressBytes()
+  $net = [System.Net.IPAddress]::Parse($parts[0]).GetAddressBytes()
+  [Array]::Reverse($ip)
+  [Array]::Reverse($net)
+  $ipInt = [BitConverter]::ToUInt32($ip, 0)
+  $netInt = [BitConverter]::ToUInt32($net, 0)
+  $prefix = [int]$parts[1]
+  $mask = if ($prefix -eq 0) { [uint32]0 } else { ([uint32]::MaxValue) -shl (32 - $prefix) }
+  return (($ipInt -band $mask) -eq ($netInt -band $mask))
+}
+
+function Test-DomainDns([string]$Domain) {
+  $serverIp = ''
+  foreach ($url in @('https://api.ipify.org', 'https://ifconfig.me/ip')) {
+    try {
+      $resp = (Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 5).Content.Trim()
+      if ($resp -match '^\d+\.\d+\.\d+\.\d+$') {
+        $serverIp = $resp
+        break
+      }
+    } catch {}
+  }
+  if (-not $serverIp) { return $true }
+
+  $domainIps = @()
+  try {
+    $domainIps = @([System.Net.Dns]::GetHostAddresses($Domain) | Where-Object { $_.AddressFamily -eq 'InterNetwork' } | ForEach-Object { $_.IPAddressToString })
+  } catch {}
+
+  if ($domainIps -contains $serverIp) {
+    Write-Host "DNS verified: $Domain -> $serverIp"
+    return $true
+  }
+
+  if ($domainIps.Count -gt 0) {
+    try {
+      $cfRanges = (Invoke-WebRequest -Uri 'https://www.cloudflare.com/ips-v4' -UseBasicParsing -TimeoutSec 5).Content -split "`n"
+      foreach ($dip in $domainIps) {
+        foreach ($cidr in $cfRanges) {
+          $c = $cidr.Trim()
+          if ($c -and (Test-IpInCidr $dip $c)) {
+            Write-Host "DNS verified: $Domain is proxied through Cloudflare ($dip)."
+            return $true
+          }
+        }
+      }
+    } catch {}
+  }
+
+  $shown = if ($domainIps.Count -gt 0) { $domainIps -join ', ' } else { '<none>' }
+  Write-Host "WARNING: $Domain resolves to '$shown' (server public IP: $serverIp)." -ForegroundColor Yellow
+  Write-Host "Let's Encrypt certificates require DNS A record to point to this server (and ports 80/443 forwarded if behind NAT)."
+  $confirm = Read-Host 'Continue anyway? [y/N]'
+  return ($confirm -match '^[Yy]$')
+}
+
+function Open-FirewallPorts {
+  $rules = @(
+    @{ Name = 'FCC Caddy HTTP (80)'; Proto = 'TCP'; Port = '80' },
+    @{ Name = 'FCC Caddy HTTPS (443 TCP)'; Proto = 'TCP'; Port = '443' },
+    @{ Name = 'FCC Caddy HTTP/3 (443 UDP)'; Proto = 'UDP'; Port = '443' }
+  )
+  foreach ($r in $rules) {
+    & netsh advfirewall firewall delete rule name="$($r.Name)" >$null 2>&1
+    & netsh advfirewall firewall add rule name="$($r.Name)" dir=in action=allow protocol=$($r.Proto) localport=$($r.Port) >$null 2>&1
+  }
+  Write-Host 'Configured Windows Firewall rules for ports 80/TCP, 443/TCP, and 443/UDP.'
+}
+
+function Restart-FccServiceIfRunning {
+  $svc = Get-Service -Name $FccServiceName -ErrorAction SilentlyContinue
+  if ($svc -and $svc.Status -eq 'Running') {
+    Write-Host "Restarting $FccServiceName service to apply network bind..."
+    Restart-Service -Name $FccServiceName -Force
+  }
+}
+
+function Start-OrReloadCaddyService([string]$CaddyExe) {
+  if (-not (Test-Path $NssmExe)) {
+    throw "NSSM not found at $NssmExe. Reinstall from a Windows release archive."
+  }
+  New-Item -ItemType Directory -Path $LogsDir -Force | Out-Null
+
+  $svc = Get-Service -Name $CaddyServiceName -ErrorAction SilentlyContinue
+  if ($svc) {
+    if ($svc.Status -eq 'Running') {
+      try {
+        & $CaddyExe reload --config $CaddyfilePath --adapter caddyfile --force 2>$null
+        if ($LASTEXITCODE -eq 0) { return }
+      } catch {}
+      Restart-Service -Name $CaddyServiceName -Force
+      return
+    }
+    Start-Service -Name $CaddyServiceName
+    return
+  }
+
+  $args = "run --config `"$CaddyfilePath`" --adapter caddyfile"
+  & $NssmExe install $CaddyServiceName $CaddyExe $args | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Failed to install Caddy Windows service via NSSM.' }
+  & $NssmExe set $CaddyServiceName AppDirectory $CaddyDir | Out-Null
+  & $NssmExe set $CaddyServiceName DisplayName 'Factorio Control Center Caddy' | Out-Null
+  & $NssmExe set $CaddyServiceName Description 'HTTPS reverse proxy for Factorio Control Center' | Out-Null
+  & $NssmExe set $CaddyServiceName Start SERVICE_AUTO_START | Out-Null
+  & $NssmExe set $CaddyServiceName AppStdout (Join-Path $LogsDir 'caddy.log') | Out-Null
+  & $NssmExe set $CaddyServiceName AppStderr (Join-Path $LogsDir 'caddy.err.log') | Out-Null
+  & $NssmExe set $CaddyServiceName AppRotateFiles 1 | Out-Null
+  & $NssmExe set $CaddyServiceName AppRotateBytes 5242880 | Out-Null
+  & $NssmExe start $CaddyServiceName | Out-Null
+}
+
+function Enable-Https([string]$InputDomain) {
+  if (-not (Assert-Admin)) { return }
+
+  if (-not $InputDomain) {
+    $cur = Get-CurrentDomain
+    if ($cur) {
+      $InputDomain = Read-Host "Enter domain for HTTPS (current: $cur)"
+    } else {
+      $InputDomain = Read-Host 'Enter domain for HTTPS (e.g. panel.example.com)'
+    }
+  }
+
+  $domain = Format-Domain $InputDomain
+  if (-not $domain) {
+    Write-Host 'No domain entered. Cancelled.'
+    return
+  }
+  if (-not (Test-ValidDomain $domain)) {
+    Write-Host "ERROR: '$domain' is not a valid domain name (IP addresses cannot obtain Let's Encrypt certificates)." -ForegroundColor Red
+    return
+  }
+
+  $backendPort = Read-FccPort
+  if (-not (Test-Ports80And443 $backendPort)) { return }
+  if (-not (Test-DomainDns $domain)) { return }
+
+  if ($backendPort -eq '80' -or $backendPort -eq '443') {
+    Write-Host "Switching internal panel port from $backendPort to 8080 so Caddy can bind 80/443..."
+    Set-EnvVar 'PORT' '8080'
+    $backendPort = '8080'
+  }
+
+  $caddyExe = Install-CaddyIfNeeded
+  New-Item -ItemType Directory -Path $CaddyDir -Force | Out-Null
+
+  $caddyfileContent = @"
+# Managed by Factorio Control Center
+# Domain: $domain
+$domain {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:$backendPort {
+        header_up X-Real-IP {remote_host}
+    }
+}
+"@
+  $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+  [System.IO.File]::WriteAllText($CaddyfilePath, ($caddyfileContent -replace "`r?`n", "`r`n"), $utf8NoBom)
+
+  & $caddyExe validate --config $CaddyfilePath --adapter caddyfile | Out-Null
+  if ($LASTEXITCODE -ne 0) {
+    throw 'Caddyfile validation failed.'
+  }
+
+  Set-EnvVar 'HOST' '127.0.0.1'
+  Set-EnvVar 'PORT' $backendPort
+  Set-EnvVar 'TLS_ENABLED' ''
+
+  Open-FirewallPorts
+  Start-OrReloadCaddyService $caddyExe
+  Restart-FccServiceIfRunning
+
+  Write-Host ''
+  Write-Host 'HTTPS enabled via Caddy!' -ForegroundColor Green
+  Write-Host "  Public URL:    https://$domain/"
+  Write-Host "  Internal bind: 127.0.0.1:$backendPort"
+  Write-Host ''
+}
+
+function Disable-Https {
+  if (-not (Assert-Admin)) { return }
+  $cur = Get-CurrentDomain
+  $svc = Get-Service -Name $CaddyServiceName -ErrorAction SilentlyContinue
+  if (-not $cur -and -not (Test-Path $CaddyfilePath) -and -not $svc) {
+    Write-Host 'Caddy HTTPS is not currently configured for Factorio Control Center.'
+    return
+  }
+
+  $suffix = if ($cur) { " for $cur" } else { '' }
+  $confirm = Read-Host "Disable Caddy HTTPS$suffix and expose panel directly on 0.0.0.0? [y/N]"
+  if ($confirm -notmatch '^[Yy]$') {
+    Write-Host 'Cancelled.'
+    return
+  }
+
+  if ($svc) {
+    if (Test-Path $NssmExe) {
+      & $NssmExe stop $CaddyServiceName >$null 2>&1
+      & $NssmExe remove $CaddyServiceName confirm >$null 2>&1
+    } else {
+      Stop-Service -Name $CaddyServiceName -Force -ErrorAction SilentlyContinue
+      & sc.exe delete $CaddyServiceName >$null 2>&1
+    }
+  }
+
+  Remove-Item -Path $CaddyfilePath -Force -ErrorAction SilentlyContinue
+  Set-EnvVar 'HOST' ''
+  Restart-FccServiceIfRunning
+
+  $backendPort = Read-FccPort
+  Write-Host "HTTPS disabled. Panel listens on http://0.0.0.0:$backendPort/"
+}
+
+function Show-Status {
+  $cur = Get-CurrentDomain
+  $backendPort = Read-FccPort
+  Write-Host ''
+  if ($cur) {
+    Write-Host "FCC HTTPS domain: https://$cur/ -> 127.0.0.1:$backendPort"
+  } else {
+    Write-Host "FCC HTTPS domain: not configured (direct HTTP on port $backendPort)"
+  }
+  Write-Host ''
+
+  $svc = Get-Service -Name $CaddyServiceName -ErrorAction SilentlyContinue
+  if ($svc) {
+    Write-Host "Service: $($svc.Name) ($($svc.Status))"
+  } else {
+    Write-Host "Service: $CaddyServiceName (not installed)"
+  }
+
+  $errLog = Join-Path $LogsDir 'caddy.err.log'
+  if (Test-Path $errLog) {
+    Write-Host ''
+    Write-Host 'Recent Caddy log:'
+    Get-Content -Path $errLog -Tail 12 -ErrorAction SilentlyContinue
+  }
+}
+
+function Show-Menu {
+  while ($true) {
+    $cur = Get-CurrentDomain
+    $backendPort = Read-FccPort
+    Clear-Host
+    Write-Host ''
+    Write-Host ' Factorio Control Center - HTTPS / Domain (Caddy)'
+    Write-Host ' ------------------------------------------------'
+    if ($cur) {
+      Write-Host " Status: Enabled -> https://$cur/ (local 127.0.0.1:$backendPort)"
+    } else {
+      Write-Host " Status: Disabled (HTTP port $backendPort)"
+    }
+    Write-Host ''
+    Write-Host '  1. Enable / Change domain (automatic Let''s Encrypt HTTPS)'
+    Write-Host '  2. Disable HTTPS (revert to direct HTTP)'
+    Write-Host '  3. Caddy service & status'
+    Write-Host '  4. Back'
+    Write-Host ''
+    $choice = Read-Host 'Choose [1-4]'
+    switch ($choice) {
+      '1' {
+        Write-Host ''
+        try { Enable-Https '' } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
+        [void](Read-Host 'Press Enter')
+      }
+      '2' {
+        Write-Host ''
+        try { Disable-Https } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
+        [void](Read-Host 'Press Enter')
+      }
+      '3' {
+        Show-Status
+        Write-Host ''
+        [void](Read-Host 'Press Enter')
+      }
+      '4' { return }
+    }
+  }
+}
+
+switch ($Action) {
+  'menu' { Show-Menu }
+  'setup' { Enable-Https $DomainArg }
+  'disable' { Disable-Https }
+  'status' { Show-Status }
+  'current-domain' { Write-Output (Get-CurrentDomain) }
+}

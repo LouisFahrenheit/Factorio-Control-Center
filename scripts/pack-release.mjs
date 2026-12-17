@@ -247,6 +247,7 @@ function stageAppTree(destNest) {
     'install-service.bat',
     'install-service.sh',
     'linux-systemd.sh',
+    'manage-caddy.ps1',
     'manage-caddy.sh',
     'stop-panel.bat',
     'stop-panel.sh',

@@ -35,6 +35,7 @@ Installation and setup for Factorio Control Center (FCC) directly on Windows and
 3. Run **`Start.bat`**.
 4. In the text menu:
    - Select **`1. Start panel`**.
+   - *(Optional)* If you have a domain pointing to this server and want automatic HTTPS, run **`Start.bat`** as Administrator and select **`10. HTTPS / Domain (Caddy)`**.
 5. Open your browser and go to `http://127.0.0.1:8080/` (or `http://<your-server-ip>:8080/` for remote access).
 6. Complete the initial wizard to create the administrator account.
 

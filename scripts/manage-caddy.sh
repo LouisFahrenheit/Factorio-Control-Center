@@ -342,6 +342,7 @@ setup_https() {
   fi
 
   set_env_var "HOST" "127.0.0.1"
+  set_env_var "PORT" "$backend_port"
   set_env_var "TLS_ENABLED" ""
 
   open_https_firewall_ports

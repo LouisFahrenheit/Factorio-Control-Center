@@ -40,9 +40,10 @@ echo  6. Stop service
 echo  7. Update panel
 echo  8. Show panel log
 echo  9. Status
-echo 10. Exit
+echo 10. HTTPS / Domain ^(Caddy^)
+echo 11. Exit
 echo.
-set /p "ACTION=Choose [1-10]: "
+set /p "ACTION=Choose [1-11]: "
 
 if "%ACTION%"=="1" goto start_panel
 if "%ACTION%"=="2" goto stop_panel
@@ -53,7 +54,8 @@ if "%ACTION%"=="6" goto stop_service
 if "%ACTION%"=="7" goto update_panel
 if "%ACTION%"=="8" goto show_logs
 if "%ACTION%"=="9" goto panel_status
-if "%ACTION%"=="10" exit /b 0
+if "%ACTION%"=="10" goto manage_caddy
+if "%ACTION%"=="11" exit /b 0
 goto menu
 
 :start_panel
@@ -134,6 +136,13 @@ goto menu
 :panel_status
 call "%FCC_DIR%\scripts\panel-status.bat"
 pause
+goto menu
+
+:manage_caddy
+call :require_admin
+if errorlevel 1 pause & goto menu
+powershell -NoProfile -ExecutionPolicy Bypass -File "%FCC_DIR%\scripts\manage-caddy.ps1" menu
+call "%FCC_DIR%\scripts\load-bind-port.bat"
 goto menu
 
 :require_admin
