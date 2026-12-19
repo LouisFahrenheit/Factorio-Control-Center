@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { useState, type MouseEvent, type RefObject } from 'react';
 import {
   formatUptime,
   instanceMaintenanceManualMode,
@@ -20,6 +20,7 @@ import {
   listWrapVariants,
 } from '../../lib/motionPresets';
 import { useServerListIconsProbe } from '../../lib/serverListIcons';
+import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import { useUserShowServerListModBadges } from '../../hooks/useUserShowServerListModBadges';
 import { useUserShowServerListSpaceAgeBadge } from '../../hooks/useUserShowServerListSpaceAgeBadge';
 import { webEffectsReduced } from '../../theme/webEffects';
@@ -131,7 +132,8 @@ export function InstanceTable({
   const showSABadge = useUserShowServerListSpaceAgeBadge();
   const reduced = webEffectsReduced();
   const wrapVariants = reduced ? undefined : listWrapVariants(listEnterDelay);
-  const clickTimerRef = useRef<number | null>(null);
+  const { handleRowClick, handleRowContextMenu, cancelPendingClick } =
+    useDeferredRowClick<InstanceItem, HTMLTableRowElement>(onRowClick);
   const [peekModal, setPeekModal] = useState<InstancePeekModalState | null>(
     null,
   );
@@ -142,31 +144,13 @@ export function InstanceTable({
     ev: MouseEvent,
   ) => {
     ev.stopPropagation();
-    if (clickTimerRef.current) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
+    cancelPendingClick();
     setPeekModal({ type, item });
-  };
-
-  const handleRowClick = (
-    item: InstanceItem,
-    rowEl: HTMLTableRowElement,
-    ev: MouseEvent,
-  ) => {
-    if (clickTimerRef.current) window.clearTimeout(clickTimerRef.current);
-    clickTimerRef.current = window.setTimeout(() => {
-      clickTimerRef.current = null;
-      onRowClick(item, rowEl, ev);
-    }, 240);
   };
 
   const handleRowDoubleClick = (item: InstanceItem, ev: MouseEvent) => {
     ev.preventDefault();
-    if (clickTimerRef.current) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
+    cancelPendingClick();
     onRowDoubleClick(item, ev);
   };
 
@@ -282,6 +266,9 @@ export function InstanceTable({
                 className={rowClass || undefined}
                 variants={reduced ? undefined : LIST_ROW_VARIANTS}
                 onClick={(ev) => handleRowClick(it, ev.currentTarget, ev)}
+                onContextMenu={(ev) =>
+                  handleRowContextMenu(it, ev.currentTarget, ev)
+                }
                 onDoubleClick={(ev) => handleRowDoubleClick(it, ev)}
               >
                 <td>

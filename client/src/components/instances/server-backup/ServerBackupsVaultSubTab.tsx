@@ -1037,6 +1037,10 @@ export function ServerBackupsVaultSubTab({
                       className={`backup-tab__row ${isSelected ? 'backup-tab__row--selected' : ''}`}
                       variants={reduced ? undefined : LIST_ROW_VARIANTS}
                       onClick={(ev) => onRowClick(rec, ev.currentTarget, ev)}
+                      onContextMenu={(ev) => {
+                        ev.preventDefault();
+                        onRowClick(rec, ev.currentTarget, ev);
+                      }}
                     >
                       <td className="backup-tab__cell">
                         <div className="backup-tab__file-header">

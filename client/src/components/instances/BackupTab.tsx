@@ -766,6 +766,10 @@ export function BackupTab({
                                 onClick={(ev) =>
                                   onRowClick(entry, ev.currentTarget, ev)
                                 }
+                                onContextMenu={(ev) => {
+                                  ev.preventDefault();
+                                  onRowClick(entry, ev.currentTarget, ev);
+                                }}
                               >
                                 {/* Имя архива */}
                                 <td className="backup-tab__cell">

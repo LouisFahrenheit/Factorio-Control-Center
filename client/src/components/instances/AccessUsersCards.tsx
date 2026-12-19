@@ -12,6 +12,7 @@ import {
   LIST_ROW_VARIANTS,
 } from '../../lib/motionPresets';
 import { webEffectsReduced } from '../../theme/webEffects';
+import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import type { WebAccessInstance, WebUser } from '../../types/webUser';
 
 interface AccessUsersCardsProps {
@@ -42,6 +43,8 @@ export function AccessUsersCards({
   t,
 }: AccessUsersCardsProps) {
   const reduced = webEffectsReduced();
+  const { handleRowClick, handleRowContextMenu, cancelPendingClick } =
+    useDeferredRowClick<WebUser, HTMLElement>(onRowClick);
 
   return (
     <motion.div
@@ -79,9 +82,13 @@ export function AccessUsersCards({
             key={u.username}
             className={cardClass}
             variants={reduced ? undefined : LIST_ROW_VARIANTS}
-            onClick={(ev) => onRowClick(u, ev.currentTarget, ev)}
+            onClick={(ev) => handleRowClick(u, ev.currentTarget, ev)}
+            onContextMenu={(ev) =>
+              handleRowContextMenu(u, ev.currentTarget, ev)
+            }
             onDoubleClick={(ev) => {
               ev.preventDefault();
+              cancelPendingClick();
               onOpenEdit(u);
             }}
             tabIndex={0}

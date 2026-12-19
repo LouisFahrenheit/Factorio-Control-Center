@@ -22,6 +22,7 @@ import { RefreshButton } from '../../RefreshButton';
 import { FccSwitch } from '../../FccSwitch';
 import { AnimatedContextMenu } from '../../AnimatedContextMenu';
 import { useClampedMenuStyle } from '../../../hooks/useClampedMenuStyle';
+import { useDeferredRowClick } from '../../../hooks/useDeferredRowClick';
 import { useDismissibleMenu } from '../../../hooks/useDismissibleMenu';
 import { useColumnPrefs } from '../../../hooks/useColumnPrefs';
 import {
@@ -363,23 +364,26 @@ export function ServerBackupPoliciesSubTab({
     });
   }, [filtered, sortCol, sortAsc]);
 
-  const onRowClick = (
-    pol: ServerBackupPolicy,
-    rowEl: HTMLElement,
-    ev: MouseEvent,
-  ) => {
-    if (pol.readOnlyForCaller) return;
-    ev.stopPropagation();
-    const x = Number.isFinite(ev.clientX)
-      ? Math.round(ev.clientX + 2)
-      : Math.round(rowEl.getBoundingClientRect().left + 12);
-    const y = Number.isFinite(ev.clientY)
-      ? Math.round(ev.clientY + 2)
-      : Math.round(rowEl.getBoundingClientRect().bottom + 6);
-    setMenuPolicy(pol);
-    setMenuPos({ x, y });
-    setMenuOpen(true);
-  };
+  const openPolicyMenu = useCallback(
+    (pol: ServerBackupPolicy, rowEl: HTMLElement, ev: MouseEvent) => {
+      if (pol.readOnlyForCaller) return;
+      const x = Number.isFinite(ev.clientX)
+        ? Math.round(ev.clientX + 2)
+        : Math.round(rowEl.getBoundingClientRect().left + 12);
+      const y = Number.isFinite(ev.clientY)
+        ? Math.round(ev.clientY + 2)
+        : Math.round(rowEl.getBoundingClientRect().bottom + 6);
+      setMenuPolicy(pol);
+      setMenuPos({ x, y });
+      setMenuOpen(true);
+    },
+    [],
+  );
+
+  const { handleRowClick, handleRowContextMenu, cancelPendingClick } =
+    useDeferredRowClick<ServerBackupPolicy, HTMLTableRowElement>(
+      openPolicyMenu,
+    );
 
   const editablePolicies = useMemo(
     () => api.policies.filter((p) => !p.readOnlyForCaller),
@@ -738,7 +742,20 @@ export function ServerBackupPoliciesSubTab({
                       key={pol.id}
                       className={`backup-tab__row ${isSelected ? 'backup-tab__row--selected' : ''}`}
                       variants={reduced ? undefined : LIST_ROW_VARIANTS}
-                      onClick={(ev) => onRowClick(pol, ev.currentTarget, ev)}
+                      onClick={(ev) =>
+                        handleRowClick(pol, ev.currentTarget, ev)
+                      }
+                      onContextMenu={(ev) =>
+                        handleRowContextMenu(pol, ev.currentTarget, ev)
+                      }
+                      onDoubleClick={(ev) => {
+                        if (pol.readOnlyForCaller) return;
+                        ev.preventDefault();
+                        cancelPendingClick();
+                        setMenuOpen(false);
+                        setEditing(pol);
+                        setModalOpen(true);
+                      }}
                     >
                       <td
                         className="backup-tab__cell"

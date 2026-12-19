@@ -28,6 +28,7 @@ import {
   listWrapVariants,
 } from '../../lib/motionPresets';
 import { webEffectsReduced } from '../../theme/webEffects';
+import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import { notifyOk } from '../../lib/notify';
 import { api } from '../../api/client';
 import { useColumnPrefs } from '../../hooks/useColumnPrefs';
@@ -285,20 +286,22 @@ export function InstancePublicTab({
     }
   };
 
-  const onRowClick = (
-    item: InstanceItem,
-    target: HTMLElement,
-    ev: React.MouseEvent,
-  ) => {
-    setSelectedServerId(item.id);
-    const rect = target.getBoundingClientRect();
-    setMenuItem(item);
-    setMenuPos({
-      x: ev.clientX || rect.left + rect.width / 2,
-      y: ev.clientY || rect.bottom,
-    });
-    setMenuOpen(true);
-  };
+  const onRowClick = useCallback(
+    (item: InstanceItem, target: HTMLElement, ev: React.MouseEvent) => {
+      setSelectedServerId(item.id);
+      const rect = target.getBoundingClientRect();
+      setMenuItem(item);
+      setMenuPos({
+        x: ev.clientX || rect.left + rect.width / 2,
+        y: ev.clientY || rect.bottom,
+      });
+      setMenuOpen(true);
+    },
+    [],
+  );
+
+  const { handleRowClick, handleRowContextMenu, cancelPendingClick } =
+    useDeferredRowClick<InstanceItem, HTMLTableRowElement>(onRowClick);
 
   return (
     <div
@@ -629,13 +632,15 @@ export function InstancePublicTab({
                         key={item.id}
                         className={`access-users-row ${isSelected ? 'access-users-row--selected' : ''} ${!isPublic ? 'pub-row--hidden' : ''}`}
                         variants={reduced ? undefined : LIST_ROW_VARIANTS}
-                        onClick={(ev) => onRowClick(item, ev.currentTarget, ev)}
-                        onContextMenu={(ev) => {
-                          ev.preventDefault();
-                          onRowClick(item, ev.currentTarget, ev);
-                        }}
+                        onClick={(ev) =>
+                          handleRowClick(item, ev.currentTarget, ev)
+                        }
+                        onContextMenu={(ev) =>
+                          handleRowContextMenu(item, ev.currentTarget, ev)
+                        }
                         onDoubleClick={(ev) => {
                           ev.preventDefault();
+                          cancelPendingClick();
                           setMenuOpen(false);
                           setEditingServer(item);
                         }}

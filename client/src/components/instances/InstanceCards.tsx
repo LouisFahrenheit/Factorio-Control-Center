@@ -1,6 +1,5 @@
 import { motion } from 'motion/react';
 import {
-  useRef,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -23,6 +22,7 @@ import {
   listWrapVariants,
 } from '../../lib/motionPresets';
 import { useServerListIconsProbe } from '../../lib/serverListIcons';
+import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import { useUserShowServerListModBadges } from '../../hooks/useUserShowServerListModBadges';
 import { useUserShowServerListSpaceAgeBadge } from '../../hooks/useUserShowServerListSpaceAgeBadge';
 import { webEffectsReduced } from '../../theme/webEffects';
@@ -72,29 +72,18 @@ export function InstanceCards({
   const showSABadge = useUserShowServerListSpaceAgeBadge();
   const reduced = webEffectsReduced();
   const wrapVariants = reduced ? undefined : listWrapVariants(listEnterDelay);
-  const clickTimerRef = useRef<number | null>(null);
+  const {
+    handleRowClick: handleCardClick,
+    handleRowContextMenu: handleCardContextMenu,
+    cancelPendingClick,
+  } = useDeferredRowClick<InstanceItem, HTMLElement>(onRowClick);
   const [peekModal, setPeekModal] = useState<InstancePeekModalState | null>(
     null,
   );
 
-  const handleCardClick = (
-    item: InstanceItem,
-    el: HTMLElement,
-    ev: MouseEvent,
-  ) => {
-    if (clickTimerRef.current) window.clearTimeout(clickTimerRef.current);
-    clickTimerRef.current = window.setTimeout(() => {
-      clickTimerRef.current = null;
-      onRowClick(item, el, ev);
-    }, 240);
-  };
-
   const handleCardDoubleClick = (item: InstanceItem, ev: MouseEvent) => {
     ev.preventDefault();
-    if (clickTimerRef.current) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
+    cancelPendingClick();
     onOpenPanel(item);
   };
 
@@ -206,10 +195,9 @@ export function InstanceCards({
               variants={reduced ? undefined : LIST_ROW_VARIANTS}
               onClick={(ev) => handleCardClick(it, ev.currentTarget, ev)}
               onDoubleClick={(ev) => handleCardDoubleClick(it, ev)}
-              onContextMenu={(ev) => {
-                ev.preventDefault();
-                onRowClick(it, ev.currentTarget, ev);
-              }}
+              onContextMenu={(ev) =>
+                handleCardContextMenu(it, ev.currentTarget, ev)
+              }
               onKeyDown={(ev) => handleKeyDown(it, ev)}
               tabIndex={0}
               role="region"

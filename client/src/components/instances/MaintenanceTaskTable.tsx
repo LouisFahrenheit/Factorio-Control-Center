@@ -17,6 +17,7 @@ import {
   listWrapVariants,
 } from '../../lib/motionPresets';
 import { webEffectsReduced } from '../../theme/webEffects';
+import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import type { InstanceItem } from '../../types/instance';
 import type { MaintenanceTask } from '../../types/maintenance';
 import { AccessSummaryList } from './AccessSummaryList';
@@ -76,6 +77,8 @@ export function MaintenanceTaskTable({
   const reduced = webEffectsReduced();
   const wrapVariants = reduced ? undefined : listWrapVariants(0);
   const [isEntering, setIsEntering] = useState(!reduced);
+  const { handleRowClick, handleRowContextMenu, cancelPendingClick } =
+    useDeferredRowClick<MaintenanceTask, HTMLTableRowElement>(onRowClick);
 
   useEffect(() => {
     if (!isEntering) return;
@@ -283,15 +286,15 @@ export function MaintenanceTaskTable({
                   key={taskId}
                   className={rowClass}
                   variants={reduced ? undefined : LIST_ROW_VARIANTS}
-                  onClick={(ev) => onRowClick(task, ev.currentTarget, ev)}
+                  onClick={(ev) => handleRowClick(task, ev.currentTarget, ev)}
                   onDoubleClick={(ev) => {
                     ev.preventDefault();
+                    cancelPendingClick();
                     onOpenEdit(task);
                   }}
-                  onContextMenu={(ev) => {
-                    ev.preventDefault();
-                    onRowClick(task, ev.currentTarget, ev);
-                  }}
+                  onContextMenu={(ev) =>
+                    handleRowContextMenu(task, ev.currentTarget, ev)
+                  }
                 >
                   {/* Schedule (always visible) */}
                   <td className="maintenance-table__col-schedule">

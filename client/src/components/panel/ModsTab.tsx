@@ -127,6 +127,10 @@ const ModTableRow = memo(function ModTableRow({
     <tr
       className={rowClassName}
       onClick={(ev) => onRowClick(m, ev.currentTarget, ev)}
+      onContextMenu={(ev) => {
+        ev.preventDefault();
+        onRowClick(m, ev.currentTarget, ev);
+      }}
     >
       <td className="mods-col-enabled">
         <button

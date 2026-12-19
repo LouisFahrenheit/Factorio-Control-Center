@@ -220,10 +220,15 @@ export function StatsTab({
                                   ? 'players-stats-row--online'
                                   : undefined
                               }
+                              style={{ cursor: 'pointer' }}
+                              onClick={(e) => openPlayerMenu(e, name)}
+                              onContextMenu={(e) => {
+                                e.preventDefault();
+                                openPlayerMenu(e, name);
+                              }}
                             >
                               <td
                                 className="players-stats-col-name player-stats__name-cell"
-                                onClick={(e) => openPlayerMenu(e, name)}
                                 title={name}
                               >
                                 {name}
@@ -284,6 +289,10 @@ export function StatsTab({
                             (isSelected ? ' is-selected' : '')
                           }
                           onClick={(e) => openPlayerMenu(e, name)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            openPlayerMenu(e, name);
+                          }}
                         >
                           {isAdmin ? (
                             <span
@@ -522,14 +531,24 @@ export function StatsTab({
                               (p?.active_bans || []).map((b, i) => {
                                 const parsed = parseActiveBan(b);
                                 return (
-                                  <tr key={`${parsed.player}-${i}`}>
-                                    <td
-                                      className="active-bans__name-cell"
-                                      onClick={(e) =>
-                                        parsed.player &&
-                                        openPlayerMenu(e, parsed.player)
-                                      }
-                                    >
+                                  <tr
+                                    key={`${parsed.player}-${i}`}
+                                    style={
+                                      parsed.player
+                                        ? { cursor: 'pointer' }
+                                        : undefined
+                                    }
+                                    onClick={(e) => {
+                                      if (!parsed.player) return;
+                                      openPlayerMenu(e, parsed.player);
+                                    }}
+                                    onContextMenu={(e) => {
+                                      if (!parsed.player) return;
+                                      e.preventDefault();
+                                      openPlayerMenu(e, parsed.player);
+                                    }}
+                                  >
+                                    <td className="active-bans__name-cell">
                                       {parsed.player}
                                     </td>
                                     <td>{parsed.reason}</td>

@@ -164,27 +164,30 @@ export function SavesTab({ saves, t }: SavesTabProps) {
     setMenuOpen(false);
   }
 
+  function openMenuAt(row: (typeof saves.rows)[0], x: number, y: number) {
+    const changed = saves.selectedSave !== row.name;
+    if (changed) saves.setSelectedSave(row.name);
+    setMenuItem(row);
+    setMenuPos({ x, y });
+    setMenuOpen(true);
+  }
+
   function onRowClick(
     row: (typeof saves.rows)[0],
     _tr: HTMLTableRowElement,
     ev: MouseEvent,
   ) {
     ev.stopPropagation();
-    const changed = saves.selectedSave !== row.name;
-    if (changed) saves.setSelectedSave(row.name);
-    const clickedName = !!(ev.target as HTMLElement).closest(
-      'td.saves-col-name',
-    );
-    if (clickedName) {
-      setMenuItem(row);
-      setMenuPos({
-        x: ev.clientX + 2,
-        y: ev.clientY + 2,
-      });
-      setMenuOpen(true);
-    } else {
-      closeMenu();
+    if (saves.selectedSave !== row.name) {
+      saves.setSelectedSave(row.name);
     }
+    closeMenu();
+  }
+
+  function onRowContextMenu(row: (typeof saves.rows)[0], ev: MouseEvent) {
+    ev.preventDefault();
+    ev.stopPropagation();
+    openMenuAt(row, ev.clientX + 2, ev.clientY + 2);
   }
 
   const [isDraggingOver, setIsDraggingOver] = useState(false);
@@ -390,6 +393,7 @@ export function SavesTab({ saves, t }: SavesTabProps) {
                             : '')
                         }
                         onClick={(ev) => onRowClick(s, ev.currentTarget, ev)}
+                        onContextMenu={(ev) => onRowContextMenu(s, ev)}
                       >
                         <td className="saves-col-name">
                           <span className="instance-name-cell">

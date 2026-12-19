@@ -213,28 +213,23 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
       .join(' ');
   }
 
+  function openMenuAt(row: ModpackRow, x: number, y: number) {
+    modpacks.setSelected(row.name);
+    setMenuName(row.name);
+    setMenuPos({ x, y });
+    setMenuOpen(true);
+  }
+
   function onRowClick(row: ModpackRow, ev: MouseEvent) {
     ev.stopPropagation();
     modpacks.setSelected(row.name);
-    const clickedName = !!(ev.target as HTMLElement).closest(
-      'td.mods-col-name',
-    );
-    if (clickedName) {
-      setMenuName(row.name);
-      setMenuPos({ x: ev.clientX + 2, y: ev.clientY + 2 });
-      setMenuOpen(true);
-    } else {
-      closeMenu();
-    }
+    closeMenu();
   }
 
   function onRowContextMenu(row: ModpackRow, ev: MouseEvent) {
     ev.preventDefault();
     ev.stopPropagation();
-    modpacks.setSelected(row.name);
-    setMenuName(row.name);
-    setMenuPos({ x: ev.clientX + 2, y: ev.clientY + 2 });
-    setMenuOpen(true);
+    openMenuAt(row, ev.clientX + 2, ev.clientY + 2);
   }
 
   const filteredRows = useMemo(() => {

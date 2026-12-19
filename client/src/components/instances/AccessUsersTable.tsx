@@ -18,6 +18,7 @@ import {
   listWrapVariants,
 } from '../../lib/motionPresets';
 import { webEffectsReduced } from '../../theme/webEffects';
+import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import type { WebAccessInstance, WebUser } from '../../types/webUser';
 import type {
   UserAccessColumnKey,
@@ -84,6 +85,8 @@ export function AccessUsersTable({
   const reduced = webEffectsReduced();
   const wrapVariants = reduced ? undefined : listWrapVariants(0);
   const [isEntering, setIsEntering] = useState(!reduced);
+  const { handleRowClick, handleRowContextMenu, cancelPendingClick } =
+    useDeferredRowClick<WebUser, HTMLTableRowElement>(onRowClick);
 
   useEffect(() => {
     if (!isEntering) return;
@@ -278,9 +281,13 @@ export function AccessUsersTable({
                   key={u.username}
                   className={rowClass}
                   variants={reduced ? undefined : LIST_ROW_VARIANTS}
-                  onClick={(ev) => onRowClick(u, ev.currentTarget, ev)}
+                  onClick={(ev) => handleRowClick(u, ev.currentTarget, ev)}
+                  onContextMenu={(ev) =>
+                    handleRowContextMenu(u, ev.currentTarget, ev)
+                  }
                   onDoubleClick={(ev) => {
                     ev.preventDefault();
+                    cancelPendingClick();
                     onOpenEdit(u);
                   }}
                 >

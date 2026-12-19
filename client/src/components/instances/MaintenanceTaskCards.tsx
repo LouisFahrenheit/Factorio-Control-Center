@@ -23,6 +23,7 @@ import {
   LIST_ROW_VARIANTS,
 } from '../../lib/motionPresets';
 import { webEffectsReduced } from '../../theme/webEffects';
+import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import type { InstanceItem } from '../../types/instance';
 import type { MaintenanceTask } from '../../types/maintenance';
 
@@ -54,6 +55,8 @@ export function MaintenanceTaskCards({
   t,
 }: MaintenanceTaskCardsProps) {
   const reduced = webEffectsReduced();
+  const { handleRowClick, handleRowContextMenu, cancelPendingClick } =
+    useDeferredRowClick<MaintenanceTask, HTMLElement>(onCardClick);
 
   return (
     <motion.div
@@ -96,15 +99,15 @@ export function MaintenanceTaskCards({
             key={taskId}
             className={cardClass}
             variants={reduced ? undefined : LIST_ROW_VARIANTS}
-            onClick={(ev) => onCardClick(task, ev.currentTarget, ev)}
+            onClick={(ev) => handleRowClick(task, ev.currentTarget, ev)}
             onDoubleClick={(ev) => {
               ev.preventDefault();
+              cancelPendingClick();
               onOpenEdit(task);
             }}
-            onContextMenu={(ev) => {
-              ev.preventDefault();
-              onCardClick(task, ev.currentTarget, ev);
-            }}
+            onContextMenu={(ev) =>
+              handleRowContextMenu(task, ev.currentTarget, ev)
+            }
             tabIndex={0}
             role="region"
             aria-label={scheduleTitle}
