@@ -257,3 +257,24 @@ export function setUserWebDisableEffects(disable: boolean): void {
     /* ignore */
   }
 }
+
+const MOBILE_SHOW_OVERVIEW_KEY = 'fcc_user_mobile_show_overview';
+
+export function readUserMobileShowOverview(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    return localStorage.getItem(MOBILE_SHOW_OVERVIEW_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setUserMobileShowOverview(show: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(MOBILE_SHOW_OVERVIEW_KEY, show ? '1' : '0');
+    dispatchUserPrefsChanged();
+  } catch {
+    /* ignore */
+  }
+}

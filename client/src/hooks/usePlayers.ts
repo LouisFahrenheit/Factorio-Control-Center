@@ -13,6 +13,8 @@ import {
 } from '../lib/networkErrors';
 import { notifyErr, notifyWarn } from '../lib/notify';
 import { isSocketConnected } from '../api/socket';
+import { isDemoModeEnabled } from '../lib/demoMode';
+import { useSocketChatLines } from './useSocket';
 import type { AuthUser } from '../types/instance';
 import type { PlayersSummary } from '../types/players';
 
@@ -68,6 +70,20 @@ export function usePlayers(
     refetchInterval: accessPollMs,
     refetchIntervalInBackground: true,
   });
+
+  const appendWsChatLine = useCallback(
+    (line: string) => {
+      if (isDemoModeEnabled()) return;
+      qc.setQueryData<{ lines?: string[] }>(chatKey, (old) => {
+        const prev = Array.isArray(old?.lines) ? old.lines : [];
+        const next = [...prev, line];
+        return { lines: next.length > 500 ? next.slice(-500) : next };
+      });
+    },
+    [chatKey, qc],
+  );
+
+  useSocketChatLines(enabled && !historyOnly, appendWsChatLine);
 
   const summary = summaryQuery.data;
   const admins = (summary?.admins ?? []).map((x) => String(x));

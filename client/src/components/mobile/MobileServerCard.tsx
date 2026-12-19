@@ -1,9 +1,19 @@
+import {
+  useEffect,
+  useRef,
+  type MouseEvent as ReactMouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
 import { AppIcon } from '../AppIcon';
 import {
   formatInstanceGameVersion,
   formatUptime,
+  instanceMaintenanceManualMode,
 } from '../../lib/instanceUtils';
 import type { InstanceItem } from '../../types/instance';
+
+const LONG_PRESS_MS = 450;
+const LONG_PRESS_MOVE_TOLERANCE_PX = 10;
 
 interface MobileServerCardProps {
   item: InstanceItem;
@@ -14,6 +24,8 @@ interface MobileServerCardProps {
   onStop: () => void;
   onRestart: () => void;
   onKill: () => void;
+  onOpenDesk?: () => void;
+  onLongPress?: () => void;
 }
 
 function statusClass(status: string): string {
@@ -22,6 +34,20 @@ function statusClass(status: string): string {
   if (s === 'starting' || s === 'stopping' || s === 'restoring') return s;
   if (s === 'error') return 'error';
   return 'stopped';
+}
+
+function resolveRunDotClass(item: InstanceItem, statusRaw: string): string {
+  if (statusRaw === 'restoring') return ' instance-run-dot--restoring';
+  if (statusRaw === 'running') return ' instance-run-dot--on';
+  if (statusRaw === 'starting') return ' instance-run-dot--starting';
+  if (statusRaw === 'stopping') return ' instance-run-dot--stopping';
+  if (instanceMaintenanceManualMode(item, () => statusRaw)) {
+    return ' instance-run-dot--maintenance-manual';
+  }
+  if (statusRaw === 'maintenance' || Boolean(item.maintenanceLock)) {
+    return ' instance-run-dot--maintenance';
+  }
+  return '';
 }
 
 export function MobileServerCard({
@@ -33,16 +59,78 @@ export function MobileServerCard({
   onStop,
   onRestart,
   onKill,
+  onOpenDesk,
+  onLongPress,
 }: MobileServerCardProps) {
+  const pressTimerRef = useRef<number | null>(null);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef(false);
+
+  const clearPressTimer = () => {
+    if (pressTimerRef.current !== null) {
+      window.clearTimeout(pressTimerRef.current);
+      pressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+  };
+
+  useEffect(() => () => clearPressTimer(), []);
+
+  const handlePointerDown = (e: ReactPointerEvent<HTMLElement>) => {
+    if (!onLongPress) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.mobile-server-row__actions')) return;
+
+    longPressFiredRef.current = false;
+    pressOriginRef.current = { x: e.clientX, y: e.clientY };
+    clearPressTimer();
+    pressTimerRef.current = window.setTimeout(() => {
+      pressTimerRef.current = null;
+      pressOriginRef.current = null;
+      longPressFiredRef.current = true;
+      onLongPress();
+    }, LONG_PRESS_MS);
+  };
+
+  const handlePointerMove = (e: ReactPointerEvent<HTMLElement>) => {
+    const origin = pressOriginRef.current;
+    if (!origin) return;
+    const dx = Math.abs(e.clientX - origin.x);
+    const dy = Math.abs(e.clientY - origin.y);
+    if (
+      dx > LONG_PRESS_MOVE_TOLERANCE_PX ||
+      dy > LONG_PRESS_MOVE_TOLERANCE_PX
+    ) {
+      clearPressTimer();
+    }
+  };
+
+  const handleContextMenu = (e: ReactMouseEvent<HTMLElement>) => {
+    if (!onLongPress) return;
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.mobile-server-row__actions')) return;
+    if (longPressFiredRef.current) {
+      e.preventDefault();
+    }
+  };
+
+  const handleOpenDeskClick = () => {
+    if (longPressFiredRef.current) {
+      longPressFiredRef.current = false;
+      return;
+    }
+    onOpenDesk?.();
+  };
+
   const name = String(item.name || item.id || '?');
   const stClass = statusClass(status);
+  const dotClass = resolveRunDotClass(item, String(status || 'stopped'));
   const statusKey = 'instances_status_' + String(status || 'ready');
   const statusText = t(statusKey);
   const online = Number.isFinite(Number(item.onlineCount))
     ? Number(item.onlineCount)
     : 0;
-  const port = String(item.port || '—');
-  const rconPort = String(item.rconPort || '').trim();
   const placeholder = '—';
   const version = formatInstanceGameVersion(item.gameVersion, placeholder);
   const modsCount = Number(item.modsCount || 0);
@@ -58,12 +146,39 @@ export function MobileServerCard({
   const showUptime = runningLike && uptimeText !== placeholder;
 
   return (
-    <article className={`mobile-server-row mobile-server-row--${stClass}`}>
+    <article
+      className={`mobile-server-row mobile-server-row--${stClass}`}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={clearPressTimer}
+      onPointerCancel={clearPressTimer}
+      onPointerLeave={clearPressTimer}
+      onContextMenu={handleContextMenu}
+    >
       <div className="mobile-server-row__head">
-        <div className="mobile-server-row__identity">
-          <span className="mobile-status-dot" aria-hidden="true" />
-          <h3 className="mobile-server-row__name">{name}</h3>
-        </div>
+        {onOpenDesk ? (
+          <button
+            type="button"
+            className="mobile-server-row__identity mobile-server-row__identity--btn"
+            onClick={handleOpenDeskClick}
+          >
+            <span
+              className={'instance-run-dot' + dotClass}
+              title={statusText}
+              aria-hidden="true"
+            />
+            <span className="mobile-server-row__name">{name}</span>
+          </button>
+        ) : (
+          <div className="mobile-server-row__identity">
+            <span
+              className={'instance-run-dot' + dotClass}
+              title={statusText}
+              aria-hidden="true"
+            />
+            <h3 className="mobile-server-row__name">{name}</h3>
+          </div>
+        )}
         <div
           className="mobile-server-row__actions"
           role="group"
@@ -110,50 +225,27 @@ export function MobileServerCard({
             <AppIcon name="kill" size={18} />
           </button>
         </div>
-        <span className={`mobile-status-pill mobile-status-pill--${stClass}`}>
-          {statusText}
-        </span>
       </div>
 
       <div className="mobile-server-row__details">
         <span className="mobile-detail">
-          <AppIcon name="users" size={13} />
           <span className="mobile-detail__label">
             {t('instances_col_online')}
           </span>
           <strong>{online}</strong>
         </span>
         <span className="mobile-detail">
-          <AppIcon name="lan" size={13} />
-          <span className="mobile-detail__label">
-            {t('instances_col_port')}
-          </span>
-          <strong>{port}</strong>
-        </span>
-        {rconPort && (
-          <span className="mobile-detail">
-            <AppIcon name="terminal" size={13} />
-            <span className="mobile-detail__label">
-              {t('instances_col_rcon_port')}
-            </span>
-            <strong>{rconPort}</strong>
-          </span>
-        )}
-        <span className="mobile-detail">
-          <AppIcon name="update" size={13} />
           <span className="mobile-detail__label">
             {t('instances_col_version')}
           </span>
           <strong>{version}</strong>
         </span>
         <span className="mobile-detail">
-          <AppIcon name="engineering" size={13} />
           <span className="mobile-detail__label">{t('mods_btn')}</span>
           <strong>{modsText}</strong>
         </span>
         {showUptime && (
           <span className="mobile-detail">
-            <AppIcon name="history" size={13} />
             <span className="mobile-detail__label">
               {t('instances_col_uptime')}
             </span>
