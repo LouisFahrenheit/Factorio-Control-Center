@@ -17,6 +17,7 @@ interface InstanceRowMenuProps {
   onClose: () => void;
   onStart: () => void;
   onStop: () => void;
+  onRestart: () => void;
   onKill: () => void;
   onOpen: () => void;
   onEdit: () => void;
@@ -34,6 +35,7 @@ export function InstanceRowMenu({
   onClose,
   onStart,
   onStop,
+  onRestart,
   onKill,
   onOpen,
   onEdit,
@@ -107,6 +109,21 @@ export function InstanceRowMenu({
         >
           <AppIcon name="stop" size={16} />
           {t('stop_btn')}
+        </button>
+      )}
+      {isActive && (
+        <button
+          type="button"
+          className="btn instance-row-menu__item btn--with-icon"
+          id="btnInstanceMenuRestart"
+          disabled={isMaintLocked || isRestoring}
+          onClick={(ev) => {
+            ev.stopPropagation();
+            onRestart();
+          }}
+        >
+          <AppIcon name="restart" size={16} />
+          {t('restart_btn')}
         </button>
       )}
       {isActive && (

@@ -12,6 +12,7 @@ interface MobileServerCardProps {
   t: (key: string, ...args: (string | number)[]) => string;
   onStart: () => void;
   onStop: () => void;
+  onRestart: () => void;
   onKill: () => void;
 }
 
@@ -30,6 +31,7 @@ export function MobileServerCard({
   t,
   onStart,
   onStop,
+  onRestart,
   onKill,
 }: MobileServerCardProps) {
   const name = String(item.name || item.id || '?');
@@ -86,6 +88,16 @@ export function MobileServerCard({
             onClick={onStop}
           >
             <AppIcon name="stop" size={18} />
+          </button>
+          <button
+            type="button"
+            className="instance-servers-toolbar__btn"
+            disabled={busy || !runningLike || isRestoring}
+            title={t('restart_btn')}
+            aria-label={t('restart_btn')}
+            onClick={onRestart}
+          >
+            <AppIcon name="restart" size={18} />
           </button>
           <button
             type="button"

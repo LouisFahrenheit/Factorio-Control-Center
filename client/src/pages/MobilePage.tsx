@@ -129,7 +129,7 @@ export default function MobilePage() {
 
   async function runAction(
     instanceId: string,
-    action: 'start' | 'stop' | 'kill',
+    action: 'start' | 'stop' | 'restart' | 'kill',
   ) {
     if (actionBusy) return;
     setActionBusy(true);
@@ -272,6 +272,7 @@ export default function MobilePage() {
                             t={t}
                             onStart={() => void runAction(id, 'start')}
                             onStop={() => void runAction(id, 'stop')}
+                            onRestart={() => void runAction(id, 'restart')}
                             onKill={() => void runAction(id, 'kill')}
                           />
                         );

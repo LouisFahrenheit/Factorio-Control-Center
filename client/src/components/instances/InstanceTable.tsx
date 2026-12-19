@@ -1,5 +1,5 @@
 import { motion } from 'motion/react';
-import { useRef, type MouseEvent, type RefObject } from 'react';
+import { useRef, useState, type MouseEvent, type RefObject } from 'react';
 import {
   formatUptime,
   instanceMaintenanceManualMode,
@@ -27,6 +27,10 @@ import { AppIcon } from '../AppIcon';
 import { saveDisplayLabel } from '../../lib/saveUtils';
 import { InstanceGameVersionCell } from './InstanceGameVersionCell';
 import { InstanceListBadges } from './InstanceListBadges';
+import {
+  InstancePeekModal,
+  type InstancePeekModalState,
+} from './InstancePeekModal';
 import type { InstanceItem } from '../../types/instance';
 
 const SORTABLE_COLUMNS: { key: InstanceSortColumn; labelKey: string }[] = [
@@ -128,6 +132,22 @@ export function InstanceTable({
   const reduced = webEffectsReduced();
   const wrapVariants = reduced ? undefined : listWrapVariants(listEnterDelay);
   const clickTimerRef = useRef<number | null>(null);
+  const [peekModal, setPeekModal] = useState<InstancePeekModalState | null>(
+    null,
+  );
+
+  const openPeek = (
+    type: 'players' | 'mods',
+    item: InstanceItem,
+    ev: MouseEvent,
+  ) => {
+    ev.stopPropagation();
+    if (clickTimerRef.current) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+    setPeekModal({ type, item });
+  };
 
   const handleRowClick = (
     item: InstanceItem,
@@ -426,15 +446,41 @@ export function InstanceTable({
                     case 'mods':
                       return (
                         <td key={key} className="instance-num-cell">
-                          {modsText}
+                          {modsCount > 0 ? (
+                            <button
+                              type="button"
+                              className="instance-peek-cell-btn"
+                              onClick={(ev) => openPeek('mods', it, ev)}
+                              onDoubleClick={(ev) => ev.stopPropagation()}
+                              aria-label={`${t('mods_btn')}: ${modsText}`}
+                            >
+                              {modsText}
+                            </button>
+                          ) : (
+                            modsText
+                          )}
                         </td>
                       );
-                    case 'online':
+                    case 'online': {
+                      const onlineCount = Number(it.onlineCount || 0);
                       return (
                         <td key={key} className="instance-num-cell">
-                          {String(it.onlineCount || 0)}
+                          {onlineCount > 0 ? (
+                            <button
+                              type="button"
+                              className="instance-peek-cell-btn"
+                              onClick={(ev) => openPeek('players', it, ev)}
+                              onDoubleClick={(ev) => ev.stopPropagation()}
+                              aria-label={`${t('online_players')}: ${onlineCount}`}
+                            >
+                              {String(onlineCount)}
+                            </button>
+                          ) : (
+                            '0'
+                          )}
                         </td>
                       );
+                    }
                     case 'uptime':
                       return (
                         <td key={key} className="instance-mono-cell">
@@ -478,6 +524,12 @@ export function InstanceTable({
           })}
         </motion.tbody>
       </table>
+      <InstancePeekModal
+        open={!!peekModal}
+        state={peekModal}
+        onClose={() => setPeekModal(null)}
+        t={t}
+      />
     </motion.div>
   );
 }

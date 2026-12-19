@@ -7242,6 +7242,36 @@ input[type='search']:not(.input-with-icon__input):not(
   white-space: nowrap;
 }
 
+.instance-peek-cell-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 8px;
+  margin: -2px -8px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    color 0.16s ease,
+    background-color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.instance-peek-cell-btn:hover {
+  color: var(--accent-selected, var(--accent));
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.instance-peek-cell-btn:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 65%, transparent);
+  outline-offset: 1px;
+}
+
 .table-wrap,
 .table-wrap--motion-list,
 #instanceTabServers .table-wrap,

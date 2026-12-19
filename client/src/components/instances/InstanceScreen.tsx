@@ -720,6 +720,11 @@ export function InstanceScreen({
           closeMenu();
           quickAction(String(menuItem.id), 'stop').catch(handleError);
         }}
+        onRestart={() => {
+          if (!menuItem) return;
+          closeMenu();
+          quickAction(String(menuItem.id), 'restart').catch(handleError);
+        }}
         onKill={() => {
           if (!menuItem) return;
           closeMenu();
