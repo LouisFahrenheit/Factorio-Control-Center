@@ -24,6 +24,12 @@ if errorlevel 1 (
 call :detect_release
 call :ensure_deps
 
+if /I "%~1"=="backup" (
+    shift
+    node "%FCC_DIR%\scripts\fcc-backup.mjs" %1 %2 %3 %4 %5 %6 %7 %8
+    exit /b !ERRORLEVEL!
+)
+
 :menu
 set "UPDATE_MSG="
 for /f "usebackq delims=" %%A in (`node "%FCC_DIR%\scripts\check-update.mjs" 2^>nul`) do set "UPDATE_MSG= %%A"
@@ -41,9 +47,10 @@ echo  7. Update panel
 echo  8. Show panel log
 echo  9. Status
 echo 10. HTTPS / Domain ^(Caddy^)
-echo 11. Exit
+echo 11. Backup / Restore ^(CLI^)
+echo 12. Exit
 echo.
-set /p "ACTION=Choose [1-11]: "
+set /p "ACTION=Choose [1-12]: "
 
 if "%ACTION%"=="1" goto start_panel
 if "%ACTION%"=="2" goto stop_panel
@@ -55,7 +62,8 @@ if "%ACTION%"=="7" goto update_panel
 if "%ACTION%"=="8" goto show_logs
 if "%ACTION%"=="9" goto panel_status
 if "%ACTION%"=="10" goto manage_caddy
-if "%ACTION%"=="11" exit /b 0
+if "%ACTION%"=="11" goto manage_backups
+if "%ACTION%"=="12" exit /b 0
 goto menu
 
 :start_panel
@@ -143,6 +151,10 @@ call :require_admin
 if errorlevel 1 pause & goto menu
 powershell -NoProfile -ExecutionPolicy Bypass -File "%FCC_DIR%\scripts\manage-caddy.ps1" menu
 call "%FCC_DIR%\scripts\load-bind-port.bat"
+goto menu
+
+:manage_backups
+node "%FCC_DIR%\scripts\fcc-backup.mjs"
 goto menu
 
 :require_admin

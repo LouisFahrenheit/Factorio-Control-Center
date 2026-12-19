@@ -30,6 +30,7 @@ function isEnabledAdmin(u: User): boolean {
 export class UsersService implements OnModuleInit {
   private readonly log = new Logger(UsersService.name);
   private isLoaded = false;
+  private envAdminSynced = false;
   private cache: User[] = [];
 
   constructor(
@@ -68,29 +69,40 @@ export class UsersService implements OnModuleInit {
 
   async load(): Promise<User[]> {
     const users = await this.userRepo.find();
+    const envPass = (
+      process.env.FCC_ADMIN_PASSWORD ||
+      process.env.FCC_ADMIN_PASS ||
+      ''
+    ).trim();
+    const envUser = (process.env.FCC_ADMIN_USER || 'admin').trim() || 'admin';
+
     if (users.length === 0) {
-      const envPass = (
-        process.env.FCC_ADMIN_PASSWORD ||
-        process.env.FCC_ADMIN_PASS ||
-        ''
-      ).trim();
-      const envUser = (process.env.FCC_ADMIN_USER || 'admin').trim();
+      this.envAdminSynced = true;
       if (envPass) {
-        const admin = this.userRepo.create({
-          username: envUser,
-          passwordHash: await hashPassword(envPass),
-          role: 'administrator',
-          tabs: [...ALL_TABS],
-          instanceIds: ['*'],
-          enabled: true,
-        });
-        await this.userRepo.save(admin);
-        this.log.log(
-          `No users found. Created initial administrator '${envUser}' from environment variables.`,
-        );
-        this.isLoaded = true;
-        this.cache = [admin];
-        return this.cache;
+        if (envPass.length < MIN_PASSWORD_LENGTH) {
+          this.log.warn(
+            `FCC_ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters; skipping initial administrator creation.`,
+          );
+        } else {
+          const admin = this.userRepo.create({
+            username: envUser,
+            passwordHash: await hashPassword(envPass),
+            role: 'administrator',
+            tabs: [...ALL_TABS],
+            instanceIds: ['*'],
+            enabled: true,
+            twoFactorEnabled: false,
+            twoFactorSecret: null,
+            twoFactorRecoveryCodes: null,
+          });
+          await this.userRepo.save(admin);
+          this.log.log(
+            `No users found. Created initial administrator '${envUser}' from environment variables.`,
+          );
+          this.isLoaded = true;
+          this.cache = [admin];
+          return this.cache;
+        }
       }
       this.log.log(
         `No users found in database. Initial administrator setup wizard is awaiting first run.`,
@@ -99,12 +111,61 @@ export class UsersService implements OnModuleInit {
       this.cache = [];
       return this.cache;
     }
+
     const appSecret = this.resolveAppSecret();
     for (const u of users) {
       if (u.twoFactorSecret && u.twoFactorSecret.startsWith('enc:')) {
         u.twoFactorSecret = decryptString(u.twoFactorSecret, appSecret);
       }
     }
+
+    if (!this.envAdminSynced) {
+      this.envAdminSynced = true;
+      if (envPass) {
+        if (envPass.length < MIN_PASSWORD_LENGTH) {
+          this.log.warn(
+            `FCC_ADMIN_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters; skipping administrator recovery sync.`,
+          );
+        } else {
+          const existing = users.find(
+            (u) => u.username.trim().toLowerCase() === envUser.toLowerCase(),
+          );
+          if (existing) {
+            existing.passwordHash = await hashPassword(envPass);
+            existing.role = 'administrator';
+            existing.tabs = [...ALL_TABS];
+            existing.instanceIds = ['*'];
+            existing.enabled = true;
+            existing.twoFactorEnabled = false;
+            existing.twoFactorSecret = null;
+            existing.twoFactorRecoveryCodes = null;
+            await this.userRepo.save(existing);
+            this.sessions?.revokeAllForUser(existing.username);
+            this.log.warn(
+              `Synchronized administrator '${existing.username}' from FCC_ADMIN_PASSWORD and reset 2FA. Remove FCC_ADMIN_PASSWORD from .env after signing in.`,
+            );
+          } else {
+            const recovered = this.userRepo.create({
+              username: envUser,
+              passwordHash: await hashPassword(envPass),
+              role: 'administrator',
+              tabs: [...ALL_TABS],
+              instanceIds: ['*'],
+              enabled: true,
+              twoFactorEnabled: false,
+              twoFactorSecret: null,
+              twoFactorRecoveryCodes: null,
+            });
+            await this.userRepo.save(recovered);
+            users.push(recovered);
+            this.log.warn(
+              `Created recovery administrator '${envUser}' from FCC_ADMIN_PASSWORD. Remove FCC_ADMIN_PASSWORD from .env after signing in.`,
+            );
+          }
+        }
+      }
+    }
+
     this.log.debug(`Loaded ${users.length} users from database.`);
     this.isLoaded = true;
     this.cache = users;

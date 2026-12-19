@@ -138,21 +138,27 @@ export class MetricsController {
     );
   }
 
+  private assertInstanceMetricsAccess(req: Request, instanceId: string): void {
+    const user = this.me(req);
+    if (user.role === 'administrator') return;
+
+    const tabs = user.tabs || [];
+    if (!tabs.includes('monitoring')) {
+      throw new ForbiddenException('forbidden_tab');
+    }
+
+    const instances = user.instance_ids || [];
+    if (!instances.includes('*') && !instances.includes(instanceId)) {
+      throw new ForbiddenException('access_denied_to_instance');
+    }
+  }
+
   @Get('metrics/:instanceId/live')
   async getLiveMetrics(
     @Param('instanceId') instanceId: string,
     @Req() req: Request,
   ) {
-    const user = this.me(req);
-    const instances = user.instance_ids || [];
-    const isAllowed =
-      user.role === 'administrator' ||
-      instances.includes('*') ||
-      instances.includes(instanceId);
-
-    if (!isAllowed) {
-      throw new ForbiddenException('access_denied_to_instance');
-    }
+    this.assertInstanceMetricsAccess(req, instanceId);
 
     const uiLangRaw = req.headers['x-fcc-ui-lang'] as string | undefined;
     const uiLang = (uiLangRaw || 'en').trim().toLowerCase();
@@ -166,16 +172,7 @@ export class MetricsController {
     @Query('range') range: string = '24h',
     @Req() req: Request,
   ) {
-    const user = this.me(req);
-    const instances = user.instance_ids || [];
-    const isAllowed =
-      user.role === 'administrator' ||
-      instances.includes('*') ||
-      instances.includes(instanceId);
-
-    if (!isAllowed) {
-      throw new ForbiddenException('access_denied_to_instance');
-    }
+    this.assertInstanceMetricsAccess(req, instanceId);
 
     const now = new Date();
     let limitDate: Date;

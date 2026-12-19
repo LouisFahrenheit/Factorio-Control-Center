@@ -27,7 +27,6 @@ run_priv() {
 
 read_fcc_port() {
   export FCC_ROOT_DIR="$FCC_DIR"
-  export FCC_SETTINGS_PATH="$FCC_DIR/fcc-settings.ini"
   local port="8080"
   if command -v node >/dev/null 2>&1; then
     port="$(node "$FCC_DIR/scripts/read-bind-port.mjs" 2>/dev/null || echo 8080)"

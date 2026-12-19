@@ -1,10 +1,8 @@
 @echo off
-rem Sets NEST_PORT, PANEL_URL, NEST_URL from fcc-settings.ini (via read-bind-port.mjs).
+rem Sets NEST_PORT, PANEL_URL, NEST_URL from .env / SQLite (via read-bind-port.mjs).
 set "NEST_PORT=8080"
 if defined FCC_DIR set "FCC_ROOT_DIR=%FCC_DIR%"
 if not defined FCC_ROOT_DIR set "FCC_ROOT_DIR=%~dp0.."
-if defined FCC_DIR set "FCC_SETTINGS_PATH=%FCC_DIR%\fcc-settings.ini"
-set "INI_FILE=%FCC_ROOT_DIR%\fcc-settings.ini"
 for /f "usebackq delims=" %%P in (`node "%~dp0read-bind-port.mjs" 2^>nul`) do set "NEST_PORT=%%P"
 if "%NEST_PORT%"=="80" (
   set "PANEL_URL=http://127.0.0.1/"

@@ -45,7 +45,6 @@ import { InstanceAutostartService } from './instances/instance-autostart.service
 import { LocaleService } from './locale/locale.service';
 import { MaintenanceService } from './maintenance/maintenance.service';
 import { AuditLogService } from './maintenance/audit-log.service';
-import { ModsService } from './mods/mods.service';
 import { DispatchService } from './ops/dispatch.service';
 import { RconService } from './ops/rcon.service';
 import { RuntimeService } from './ops/runtime.service';
@@ -239,7 +238,6 @@ const configureSqlitePragmas = (db: unknown): void => {
     ApiBridgeService,
     MaintenanceService,
     AuditLogService,
-    ModsService,
     SaveInspectService,
     ModPortalService,
     FirewallService,

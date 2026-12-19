@@ -13,4 +13,7 @@ release
 .prettierrc
 eslint.config.mjs
 jest.config.js
-fcc-settings.ini
+.env
+.env.*
+!.env.example
+deploy-script

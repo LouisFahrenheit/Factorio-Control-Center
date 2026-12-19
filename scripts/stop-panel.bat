@@ -9,7 +9,7 @@ if "%FCC_DIR:~-1%"=="\" set "FCC_DIR=%FCC_DIR:~0,-1%"
 set "NSSM_EXE=%SCRIPT_DIR%\nssm\nssm.exe"
 set "SERVICE_NAME=FactorioControlCenter"
 
-set "NEST_PORT=80"
+set "NEST_PORT=8080"
 if exist "%FCC_DIR%\package.json" (
     for /f "usebackq delims=" %%P in (`node "%SCRIPT_DIR%\read-bind-port.mjs" 2^>nul`) do set "NEST_PORT=%%P"
 )
@@ -26,13 +26,18 @@ if not errorlevel 1 (
     set "STOPPED=1"
 )
 
-for %%P in (%NEST_PORT% 80 443 8080 8443 5173) do (
-    set "LISTEN_PID="
-    for /f "tokens=5" %%I in ('netstat -ano ^| findstr "LISTENING" ^| findstr /C:":%%P "') do set "LISTEN_PID=%%I"
-    if defined LISTEN_PID (
-        echo Stopping port %%P - PID !LISTEN_PID!...
-        taskkill /PID !LISTEN_PID! /T /F >nul 2>&1
-        set "STOPPED=1"
+set "PORTS_TO_CHECK=%NEST_PORT%"
+if not "%NEST_PORT%"=="5173" set "PORTS_TO_CHECK=%NEST_PORT% 5173"
+
+for %%P in (%PORTS_TO_CHECK%) do (
+    for /f "tokens=5" %%I in ('netstat -ano ^| findstr "LISTENING" ^| findstr /C:":%%P "') do (
+        set "IS_NODE="
+        for /f "delims=" %%N in ('tasklist /FI "PID eq %%I" /FO CSV /NH 2^>nul ^| findstr /I /C:"\"node.exe\""') do set "IS_NODE=1"
+        if defined IS_NODE (
+            echo Stopping Node process on port %%P - PID %%I...
+            taskkill /PID %%I /T /F >nul 2>&1
+            set "STOPPED=1"
+        )
     )
 )
 

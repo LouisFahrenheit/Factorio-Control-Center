@@ -146,7 +146,8 @@ export class AuthGuard implements CanActivate {
       path === '/api/config/program' ||
       path.startsWith('/api/config/notifications') ||
       path.startsWith('/api/config/web-tls/') ||
-      path.startsWith('/api/backup')
+      path.startsWith('/api/backup') ||
+      path.startsWith('/api/metrics/')
     );
   }
 

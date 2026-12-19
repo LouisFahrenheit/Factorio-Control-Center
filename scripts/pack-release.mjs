@@ -240,6 +240,7 @@ function stageAppTree(destNest) {
     'read-bind-port.mjs',
     'read-app-version.mjs',
     'read-panel-log.mjs',
+    'fcc-backup.mjs',
     'check-update.mjs',
     'verify-release-archive.mjs',
     'run-prod-service.bat',
@@ -392,5 +393,5 @@ console.log(
   '\nEach archive: factorio-control-center/ with Start.bat / Start.sh, dist, client/dist, public, locale',
 );
 console.log(
-  'Not included: data/, fcc-settings.ini, src/, dev node_modules — created on first run.\n',
+  'Not included: data/, .env, src/, dev node_modules — created on first run.\n',
 );

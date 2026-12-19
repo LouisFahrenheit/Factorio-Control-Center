@@ -34,7 +34,6 @@ function Assert-Admin {
 
 function Read-FccPort {
   $env:FCC_ROOT_DIR = $FccDir
-  $env:FCC_SETTINGS_PATH = Join-Path $FccDir 'fcc-settings.ini'
   $port = '8080'
   try {
     $out = & node (Join-Path $ScriptDir 'read-bind-port.mjs') 2>$null

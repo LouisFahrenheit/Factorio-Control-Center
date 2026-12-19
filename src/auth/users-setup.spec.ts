@@ -1,4 +1,5 @@
 import { UsersService } from './users.service';
+import { verifyPassword } from './password.util';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import type { User } from './user.entity';
 import type { Repository } from 'typeorm';
@@ -24,7 +25,12 @@ describe('UsersService - Initial Admin Setup', () => {
             ({ ...dto, id: String(savedUsers.length + 1) }) as User,
         ),
       save: jest.fn().mockImplementation((entity: User) => {
-        savedUsers.push(entity);
+        const idx = savedUsers.findIndex((u) => u.id === entity.id);
+        if (idx >= 0) {
+          savedUsers[idx] = entity;
+        } else {
+          savedUsers.push(entity);
+        }
         return Promise.resolve(entity);
       }),
     };
@@ -109,5 +115,60 @@ describe('UsersService - Initial Admin Setup', () => {
       'masteradmin',
     );
     expect(updateRes).toEqual({ ok: false, error: 'invalid_password' });
+  });
+
+  it('resets password and 2FA for existing user when FCC_ADMIN_PASSWORD is set on startup', async () => {
+    delete process.env.FCC_ADMIN_PASSWORD;
+    delete process.env.FCC_ADMIN_USER;
+    await service.createInitialAdmin('admin', 'oldSecretPass123');
+    savedUsers[0].twoFactorEnabled = true;
+    savedUsers[0].twoFactorSecret = 'JBSWY3DPEHPK3PXP';
+    savedUsers[0].twoFactorRecoveryCodes = ['hash1'];
+    savedUsers[0].enabled = false;
+    savedUsers[0].role = 'moderator';
+
+    const restartService = new UsersService(mockUserRepo as Repository<User>);
+    process.env.FCC_ADMIN_USER = 'admin';
+    process.env.FCC_ADMIN_PASSWORD = 'recoveredAdminPassword99';
+    try {
+      await restartService.load();
+      const recovered = await restartService.findUser('admin');
+      expect(recovered).toBeDefined();
+      expect(recovered?.role).toBe('administrator');
+      expect(recovered?.enabled).toBe(true);
+      expect(recovered?.twoFactorEnabled).toBe(false);
+      expect(recovered?.twoFactorSecret).toBeNull();
+      expect(recovered?.twoFactorRecoveryCodes).toBeNull();
+      expect(
+        await verifyPassword(
+          'recoveredAdminPassword99',
+          recovered?.passwordHash || '',
+        ),
+      ).toBe(true);
+    } finally {
+      delete process.env.FCC_ADMIN_PASSWORD;
+      delete process.env.FCC_ADMIN_USER;
+    }
+  });
+
+  it('creates recovery administrator on non-empty DB when FCC_ADMIN_USER does not exist yet', async () => {
+    delete process.env.FCC_ADMIN_PASSWORD;
+    delete process.env.FCC_ADMIN_USER;
+    await service.createInitialAdmin('custom_owner', 'oldSecretPass123');
+
+    const restartService = new UsersService(mockUserRepo as Repository<User>);
+    process.env.FCC_ADMIN_USER = 'rescue_admin';
+    process.env.FCC_ADMIN_PASSWORD = 'rescuePassword123!';
+    try {
+      await restartService.load();
+      const rescue = await restartService.findUser('rescue_admin');
+      expect(rescue).toBeDefined();
+      expect(rescue?.role).toBe('administrator');
+      expect(rescue?.enabled).toBe(true);
+      expect(savedUsers).toHaveLength(2);
+    } finally {
+      delete process.env.FCC_ADMIN_PASSWORD;
+      delete process.env.FCC_ADMIN_USER;
+    }
   });
 });

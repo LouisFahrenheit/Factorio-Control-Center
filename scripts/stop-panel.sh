@@ -46,15 +46,32 @@ if [[ -f "/etc/systemd/system/${SERVICE_NAME}.service" ]]; then
   fi
 fi
 
+is_node_pid() {
+  local pid="$1"
+  [[ -z "$pid" ]] && return 1
+  local comm=""
+  if [[ -r "/proc/${pid}/comm" ]]; then
+    comm="$(tr -d '\0\r\n' < "/proc/${pid}/comm" 2>/dev/null || true)"
+  elif command -v ps >/dev/null 2>&1; then
+    comm="$(ps -p "$pid" -o comm= 2>/dev/null | awk '{print $1}' || true)"
+  fi
+  [[ "$comm" == "node" || "$comm" == "nodejs" ]]
+}
+
 nest_port=8080
 if command -v node >/dev/null 2>&1; then
   nest_port="$(node "$FCC_DIR/scripts/read-bind-port.mjs" 2>/dev/null || echo 8080)"
 fi
 
-for port in "$nest_port" 80 443 8080 8443 5173; do
+ports_to_check=("$nest_port")
+if [[ "$nest_port" != "5173" ]]; then
+  ports_to_check+=("5173")
+fi
+
+for port in "${ports_to_check[@]}"; do
   pid="$(port_listen_pid "$port")"
-  if [[ -n "$pid" ]]; then
-    echo "Stopping port ${port} (PID ${pid})..."
+  if [[ -n "$pid" ]] && is_node_pid "$pid"; then
+    echo "Stopping Node process on port ${port} (PID ${pid})..."
     kill -TERM "$pid" 2>/dev/null || true
     sleep 1
     kill -KILL "$pid" 2>/dev/null || true

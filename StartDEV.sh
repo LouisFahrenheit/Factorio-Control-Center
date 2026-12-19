@@ -12,7 +12,6 @@ NEST_URL=""
 
 load_bind_port() {
   export FCC_ROOT_DIR="$FCC_DIR"
-  export FCC_SETTINGS_PATH="$FCC_DIR/fcc-settings.ini"
   if command -v node >/dev/null 2>&1; then
     NEST_PORT="$(node "$FCC_DIR/scripts/read-bind-port.mjs" 2>/dev/null || echo 8080)"
   fi

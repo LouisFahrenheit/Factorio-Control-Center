@@ -194,9 +194,6 @@ export class WebPanelEventLogService {
         message = `Changed global panel settings (${changes || 'no fields'})`;
         break;
       }
-      case 'public_page_settings_update':
-        message = `Updated public page settings`;
-        break;
       case 'maintenance_run_now':
         this.writeToMaintenanceLog(
           `${actor}: manually triggered maintenance run [${instId || 'global'}]`,
@@ -217,9 +214,6 @@ export class WebPanelEventLogService {
         break;
       case 'upload_web_tls_file':
         message = `Uploaded new TLS ${safeStr(kwargs.kind, 'certificate')}`;
-        break;
-      case 'set_server_ini':
-        message = `Updated server.ini`;
         break;
       case 'ban_player':
         message = `Banned player ${safeStr(kwargs.player, '?')}`;
@@ -254,53 +248,8 @@ export class WebPanelEventLogService {
       case 'sync_bans':
         message = `Synchronized bans across servers`;
         break;
-      case 'write_server_settings':
-        message = `Updated server-settings.json`;
-        break;
-      case 'write_mod_list':
-        message = `Updated mod list`;
-        break;
       case 'write_admin_list':
         message = `Updated admin list`;
-        break;
-      case 'mod_settings_write_json':
-        message = `Updated mod settings`;
-        break;
-      case 'mods_set_enabled':
-        message = `Toggled mod state`;
-        break;
-      case 'mods_remove':
-        message = `Removed mod`;
-        break;
-      case 'upload_mod_archive':
-        message = `Uploaded mod archive`;
-        break;
-      case 'modpack_activate':
-        message = `Activated modpack`;
-        break;
-      case 'modpack_save_current':
-        message = `Saved current mods as modpack`;
-        break;
-      case 'modpack_import_upload':
-        message = `Imported modpack from archive`;
-        break;
-      case 'rename_save':
-        message = `Renamed save file`;
-        break;
-      case 'delete_save':
-        message = `Deleted save file`;
-        break;
-      case 'duplicate_save':
-        message = `Duplicated save file`;
-        break;
-      case 'set_launch_save':
-        message = `Changed default launch save`;
-        break;
-      case 'upload_save_archive':
-        message = `Uploaded save file`;
-        break;
-      case 'create_save':
-        message = `Created new save file`;
         break;
       case 'factorio_update':
         message = `Updated Factorio server version`;

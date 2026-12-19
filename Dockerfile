@@ -37,8 +37,9 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/client/dist ./client/dist
 
-# Copy static assets, package.json, env example and localization
+# Copy static assets, package.json, env example, CLI scripts, and localization
 COPY package.json .env.example ./
+COPY scripts/fcc-backup.mjs ./scripts/fcc-backup.mjs
 COPY locale ./locale
 COPY public ./public
 

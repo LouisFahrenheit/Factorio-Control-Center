@@ -75,4 +75,5 @@ export const ENDPOINT_TAB_MAP: Record<string, FccTab> = {
   '/api/bans/': 'players',
   '/api/moderation/': 'players',
   '/api/whitelist/': 'players',
+  '/api/metrics/': 'monitoring',
 };

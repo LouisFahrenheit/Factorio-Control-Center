@@ -38,7 +38,7 @@ describe('MetricsController', () => {
       [AUTH_USER_KEY]: {
         username: 'test_user',
         role: 'moderator',
-        tabs: ['instances'],
+        tabs: ['monitoring'],
         instance_ids: ['inst-1'],
         enabled: true,
         ...overrides,
@@ -124,6 +124,20 @@ describe('MetricsController', () => {
       await expect(
         controller.getMetrics('inst-other', '24h', req),
       ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('throws ForbiddenException when non-admin user lacks monitoring tab', async () => {
+      const req = createFakeReq({
+        role: 'moderator',
+        tabs: ['players'],
+        instance_ids: ['inst-1'],
+      });
+      await expect(controller.getMetrics('inst-1', '24h', req)).rejects.toThrow(
+        'forbidden_tab',
+      );
+      await expect(controller.getLiveMetrics('inst-1', req)).rejects.toThrow(
+        'forbidden_tab',
+      );
     });
   });
 

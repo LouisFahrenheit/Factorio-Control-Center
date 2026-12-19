@@ -486,5 +486,31 @@ describe('AuthGuard', () => {
         'forbidden_instance',
       );
     });
+
+    it('requires monitoring tab for /api/metrics/ endpoints', async () => {
+      (mockSessions.resolve as jest.Mock).mockResolvedValue({
+        username: 'mod',
+        role: 'moderator',
+        tabs: ['players'],
+        instance_ids: ['instance-alpha'],
+        enabled: true,
+      });
+      (mockUsers.cleanTabs as jest.Mock).mockReturnValue(['players']);
+
+      const deniedCtx = createMockContext({
+        path: '/api/metrics/instance-alpha',
+        headers: { authorization: 'Bearer mod-token' },
+      });
+      await expect(guard.canActivate(deniedCtx)).rejects.toThrow(
+        'forbidden_tab',
+      );
+
+      (mockUsers.cleanTabs as jest.Mock).mockReturnValue(['monitoring']);
+      const allowedCtx = createMockContext({
+        path: '/api/metrics/instance-alpha',
+        headers: { authorization: 'Bearer mod-token' },
+      });
+      await expect(guard.canActivate(allowedCtx)).resolves.toBe(true);
+    });
   });
 });

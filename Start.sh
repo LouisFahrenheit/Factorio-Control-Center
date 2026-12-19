@@ -19,7 +19,6 @@ FCC_RELEASE=0
 
 load_bind_port() {
   export FCC_ROOT_DIR="$FCC_DIR"
-  export FCC_SETTINGS_PATH="$FCC_DIR/fcc-settings.ini"
   if command -v node >/dev/null 2>&1; then
     NEST_PORT="$(node "$FCC_DIR/scripts/read-bind-port.mjs" 2>/dev/null || echo 8080)"
   fi
@@ -138,6 +137,12 @@ cd "$FCC_DIR"
 detect_release
 ensure_deps
 
+if [[ "${1:-}" == "backup" ]]; then
+  shift
+  export FCC_ROOT_DIR="$FCC_ROOT_DIR"
+  exec node "$FCC_DIR/scripts/fcc-backup.mjs" "$@"
+fi
+
 while true; do
   load_bind_port
   UPDATE_MSG="$(node "$FCC_DIR/scripts/check-update.mjs" 2>/dev/null || true)"
@@ -161,9 +166,10 @@ while true; do
   echo "  8. Show panel log"
   echo "  9. Status"
   echo " 10. HTTPS / Domain (Caddy)"
-  echo " 11. Exit"
+  echo " 11. Backup / Restore (CLI)"
+  echo " 12. Exit"
   echo
-  read -r -p "Choose [1-11]: " ACTION
+  read -r -p "Choose [1-12]: " ACTION
 
   case "$ACTION" in
     1) start_panel ;;
@@ -203,7 +209,10 @@ while true; do
       read -r -p "Press Enter..."
       ;;
     10) bash "$FCC_DIR/scripts/manage-caddy.sh" menu ;;
-    11) exit 0 ;;
+    11)
+      FCC_ROOT_DIR="$FCC_ROOT_DIR" node "$FCC_DIR/scripts/fcc-backup.mjs"
+      ;;
+    12) exit 0 ;;
     *) ;;
   esac
 done

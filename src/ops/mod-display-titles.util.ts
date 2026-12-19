@@ -13,7 +13,7 @@ import { type LiteZip, openLiteZip } from './zip-lite.util';
 
 export type LocaleSections = Record<string, Record<string, string>>;
 
-/** User UI language from X-FCC-UI-Lang, else panel default from fcc-settings.ini. */
+/** User UI language from X-FCC-UI-Lang, else panel default language preference. */
 export function normalizeModUiLang(
   raw: string | undefined,
   panelDefault: string,

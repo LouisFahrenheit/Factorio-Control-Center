@@ -15,8 +15,8 @@ echo.
 echo Factorio Control Center - update
 echo Current version: %CURRENT_VER%
 echo.
-echo WARNING: The panel will be stopped. data\ and fcc-settings.ini are kept.
-echo          Back up data\ and fcc-settings.ini before continuing.
+echo WARNING: The panel will be stopped. data\ and .env are kept.
+echo          Back up data\ and .env before continuing.
 echo.
 
 set "ARCHIVE="
@@ -125,7 +125,7 @@ if exist "%FCC_DIR%\data\db\fcc_database.sqlite" (
     copy /Y "%FCC_DIR%\data\db\fcc_database.sqlite" "%FCC_DIR%\data\db\snapshots\fcc_database_pre_update.sqlite" >nul
     echo   Created safety snapshot: fcc_database_pre_update.sqlite
 )
-robocopy "%SRC%" "%FCC_DIR%" /E /XD data logs caddy /XF fcc-settings.ini /NFL /NDL /NJH /NJS /nc /ns /np
+robocopy "%SRC%" "%FCC_DIR%" /E /XD data logs caddy /XF .env /NFL /NDL /NJH /NJS /nc /ns /np
 if errorlevel 8 (
     echo ERROR: Update copy failed.
     rmdir /s /q "%STAGING%" 2>nul

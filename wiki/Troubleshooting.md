@@ -22,5 +22,5 @@ If access to the administrator account is lost:
    FCC_ADMIN_USER=admin
    FCC_ADMIN_PASSWORD=NewPasswordHere
    ```
-3. Start the application. Credentials will synchronize during startup.
+3. Start the application. Credentials will synchronize during startup (and two-factor authentication for that account will be reset).
 4. Remove or comment out these environment variables in `.env` after logging in.

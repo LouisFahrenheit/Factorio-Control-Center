@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Apply a release archive over the current install (keeps data/, logs/, fcc-settings.ini).
+# Apply a release archive over the current install (keeps data/, logs/, caddy/, .env).
 set -euo pipefail
 
 RELEASE_URL="https://github.com/LouisFahrenheit/Factorio-Control-Center/releases/latest/download/factorio-control-center-linux.tar.gz"
@@ -18,8 +18,8 @@ echo
 echo "Factorio Control Center - update"
 echo "Current version: $CURRENT_VER"
 echo
-echo "WARNING: The panel will be stopped. data/ and fcc-settings.ini are kept."
-echo "         Back up data/ and fcc-settings.ini before continuing."
+echo "WARNING: The panel will be stopped. data/ and .env are kept."
+echo "         Back up data/ and .env before continuing."
 echo
 
 ARCHIVE=""
@@ -135,7 +135,7 @@ shopt -s dotglob
 for item in "$SRC"/*; do
   name="$(basename "$item")"
   case "$name" in
-    data|logs|fcc-settings.ini) continue ;;
+    data|logs|caddy|.env) continue ;;
   esac
   rm -rf "$FCC_DIR/$name"
   cp -a "$item" "$FCC_DIR/$name"

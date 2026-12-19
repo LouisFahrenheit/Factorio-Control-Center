@@ -17,7 +17,7 @@ Please include reproduction steps or a minimal proof of concept in your report. 
 **NEVER** share the following:
 
 - **Environment file (`.env`):** contains session secrets and admin credentials.
-- **Application database (`data/database.sqlite`):** contains user accounts, password hashes, and instance configurations.
+- **Application databases (`data/db/fcc_database.sqlite`, `data/db/fcc_metrics.sqlite`):** contain user accounts, password hashes, instance configurations, and telemetry history.
 - **Factorio service tokens:** tokens from `factorio.com` grant access to download game releases and mods on behalf of your account.
 - **TLS private keys:** keep `.key` and `.pem` files confidential.
 - **Server backups and exported files:** backups may contain embedded tokens, passwords, and configurations.

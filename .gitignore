@@ -19,9 +19,8 @@ logs/
 caddy/
 *.log
 
-# Local settings (API tokens, credentials)
-fcc-settings.ini
-fcc-settings.ini.bak
+# Backups
+*.bak
 
 # Test coverage
 coverage/
@@ -53,3 +52,4 @@ Thumbs.db
 *.sln
 *.sw?
 /maintenance
+deploy-script/
