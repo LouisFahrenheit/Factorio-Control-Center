@@ -15,6 +15,7 @@ import {
 
 const SERVER_COLUMN_CONFIG: readonly ColumnConfigItem<ServerListColumnKey>[] = [
   { key: 'save', labelKey: 'instances_col_save' },
+  { key: 'type', labelKey: 'instances_col_type' },
   { key: 'access', labelKey: 'instances_col_access' },
   { key: 'port', labelKey: 'instances_col_server_port' },
   { key: 'rconPort', labelKey: 'instances_col_rcon_port' },

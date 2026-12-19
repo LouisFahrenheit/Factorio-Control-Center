@@ -3,6 +3,7 @@ import { createStatusModePrefs } from './statusModePrefs';
 
 export type ServerListColumnKey =
   | 'save'
+  | 'type'
   | 'access'
   | 'port'
   | 'rconPort'
@@ -16,6 +17,7 @@ export type ServerListColumnVisibility = Record<ServerListColumnKey, boolean>;
 
 export const DEFAULT_SERVER_LIST_COLUMNS: ServerListColumnVisibility = {
   save: true,
+  type: false,
   access: true,
   port: true,
   rconPort: true,
@@ -29,6 +31,7 @@ export const DEFAULT_SERVER_LIST_COLUMNS: ServerListColumnVisibility = {
 export const DEFAULT_SERVER_LIST_COLUMN_ORDER: readonly ServerListColumnKey[] =
   [
     'save',
+    'type',
     'access',
     'port',
     'rconPort',

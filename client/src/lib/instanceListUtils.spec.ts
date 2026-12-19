@@ -18,8 +18,9 @@ describe('instanceListUtils', () => {
       expect(instanceSortDefaultAsc('mods')).toBe(false);
     });
 
-    it('returns true for name, port, rconPort, version, save, status', () => {
+    it('returns true for name, type, port, rconPort, version, save, status', () => {
       expect(instanceSortDefaultAsc('name')).toBe(true);
+      expect(instanceSortDefaultAsc('type')).toBe(true);
       expect(instanceSortDefaultAsc('port')).toBe(true);
       expect(instanceSortDefaultAsc('rconPort')).toBe(true);
       expect(instanceSortDefaultAsc('version')).toBe(true);
@@ -118,6 +119,36 @@ describe('instanceListUtils', () => {
     it('sorts descending by save name', () => {
       const res = sortInstanceRows(rows, 'save', false, dummyStatus);
       expect(res.map((r) => r.id)).toEqual(['1', '3', '2']);
+    });
+  });
+
+  describe('type filtering and sorting', () => {
+    const rows: InstanceItem[] = [
+      { id: '1', name: 'Alpha', isHybridHeadless: true },
+      { id: '2', name: 'Beta', isHybridHeadless: false },
+      { id: '3', name: 'Gamma' },
+    ];
+
+    it('filters by localized server type', () => {
+      expect(
+        filterInstanceRows(rows, 'hybrid', dummyStatus, dummyT).map(
+          (r) => r.id,
+        ),
+      ).toEqual(['1']);
+      expect(
+        filterInstanceRows(rows, 'standalone', dummyStatus, dummyT).map(
+          (r) => r.id,
+        ),
+      ).toEqual(['2', '3']);
+    });
+
+    it('sorts standalone before hybrid when ascending', () => {
+      expect(
+        sortInstanceRows(rows, 'type', true, dummyStatus).map((r) => r.id),
+      ).toEqual(['2', '3', '1']);
+      expect(
+        sortInstanceRows(rows, 'type', false, dummyStatus).map((r) => r.id),
+      ).toEqual(['1', '3', '2']);
     });
   });
 

@@ -2,6 +2,7 @@ import type { InstanceItem } from '../types/instance';
 
 export type InstanceSortColumn =
   | 'name'
+  | 'type'
   | 'port'
   | 'rconPort'
   | 'version'
@@ -81,6 +82,11 @@ export function filterInstanceRows(
     if (!q) return true;
 
     const statusText = t('instances_status_' + rawStatus).toLowerCase();
+    const typeText = t(
+      it.isHybridHeadless
+        ? 'instances_type_hybrid'
+        : 'instances_type_standalone',
+    ).toLowerCase();
     const resolvedSave = resolveInstanceDisplaySave(it);
     const haystack = [
       it.name,
@@ -92,6 +98,7 @@ export function filterInstanceRows(
       it.ip,
       rawStatus,
       statusText,
+      typeText,
     ]
       .map((x) => String(x || '').toLowerCase())
       .join('\0');
@@ -112,6 +119,12 @@ export function sortInstanceRows(
     switch (col) {
       case 'name':
         cmp = compareText(String(a.name || ''), String(b.name || ''));
+        break;
+      case 'type':
+        cmp = compareNumber(
+          a.isHybridHeadless ? 1 : 0,
+          b.isHybridHeadless ? 1 : 0,
+        );
         break;
       case 'port':
         cmp = compareNumber(Number(a.port) || 0, Number(b.port) || 0);

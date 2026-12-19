@@ -7097,6 +7097,10 @@ input[type='search']:not(.input-with-icon__input):not(
     color-mix(in srgb, var(--flag-on, #ffffff) 12%, transparent) !important;
 }
 
+.instance-type-cell {
+  white-space: nowrap;
+}
+
 .table-wrap,
 .table-wrap--motion-list,
 #instanceTabServers .table-wrap,

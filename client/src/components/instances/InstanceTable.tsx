@@ -32,6 +32,7 @@ import type { InstanceItem } from '../../types/instance';
 const SORTABLE_COLUMNS: { key: InstanceSortColumn; labelKey: string }[] = [
   { key: 'name', labelKey: 'instances_col_name' },
   { key: 'save', labelKey: 'instances_col_save' },
+  { key: 'type', labelKey: 'instances_col_type' },
   { key: 'port', labelKey: 'instances_col_server_port' },
   { key: 'rconPort', labelKey: 'instances_col_rcon_port' },
   { key: 'version', labelKey: 'instances_col_version' },
@@ -355,6 +356,16 @@ export function InstanceTable({
                             </span>
                           ) : (
                             <span className="muted">—</span>
+                          )}
+                        </td>
+                      );
+                    case 'type':
+                      return (
+                        <td key={key} className="instance-type-cell">
+                          {t(
+                            it.isHybridHeadless
+                              ? 'instances_type_hybrid'
+                              : 'instances_type_standalone',
                           )}
                         </td>
                       );
