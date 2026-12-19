@@ -362,6 +362,7 @@
   "create_success_msg": "server-settings.json успешно создан из локального примера",
   "dashboard_ip_port_label": "IP:Порт",
   "dashboard_server_name_label": "Сервер",
+  "dashboard_switch_server": "Переключить сервер",
   "default_command_name": "эту команду",
   "default_connection_address": "Общий IP-адрес для подключения",
   "default_connection_address_desc": "Будет использоваться, если локальный IP-адрес сервера 0.0.0.0. Оставьте пустым, чтобы подставлялся адрес, по которому открыта текущая страница.",

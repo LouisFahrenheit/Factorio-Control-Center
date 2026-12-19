@@ -1,5 +1,15 @@
-import { useLayoutEffect, useRef } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { IconChevronDown } from '@tabler/icons-react';
+import { AnimatedContextMenu } from './AnimatedContextMenu';
 import { AppIcon } from './AppIcon';
+import { useClampedMenuStyle } from '../hooks/useClampedMenuStyle';
 import { roleLabel } from '../lib/webUserUtils';
 import {
   formatDashboardGameVersion,
@@ -8,12 +18,17 @@ import {
   statusTooltip,
   type PanelStatus,
 } from '../types/panel';
-import { formatRamGb, formatUptime } from '../lib/instanceUtils';
+import {
+  formatRamGb,
+  formatUptime,
+  instanceMaintenanceManualMode,
+} from '../lib/instanceUtils';
 import type {
   AuthUser,
   HostCpuInfo,
   HostDiskInfo,
   HostMemoryInfo,
+  InstanceItem,
 } from '../types/instance';
 
 interface AppStatusBarProps {
@@ -21,6 +36,11 @@ interface AppStatusBarProps {
   user: AuthUser | null;
   status?: PanelStatus | null;
   serverName?: string;
+  instances?: InstanceItem[];
+  selectedInstanceId?: string;
+  switchingInstance?: boolean;
+  getEffectiveInstanceStatus?: (item: InstanceItem) => string;
+  onSelectInstance?: (instanceId: string) => void;
   dashboard?: {
     total: number;
     running: number;
@@ -127,11 +147,37 @@ function useAutoFitText(text: string, minScale = 0.58) {
   return ref;
 }
 
+function resolveSwitcherDotClass(
+  item: InstanceItem,
+  getEffectiveStatus?: (it: InstanceItem) => string,
+): string {
+  const statusRaw = getEffectiveStatus
+    ? getEffectiveStatus(item)
+    : String(item.status || 'ready');
+  const isMaintManual = getEffectiveStatus
+    ? instanceMaintenanceManualMode(item, getEffectiveStatus)
+    : statusRaw === 'maintenance_manual' || !!item.maintenanceManualPending;
+  const isMaintLocked = statusRaw === 'maintenance' || !!item.maintenanceLock;
+
+  if (statusRaw === 'restoring') return ' instance-run-dot--restoring';
+  if (statusRaw === 'running') return ' instance-run-dot--on';
+  if (statusRaw === 'starting') return ' instance-run-dot--starting';
+  if (statusRaw === 'stopping') return ' instance-run-dot--stopping';
+  if (isMaintManual) return ' instance-run-dot--maintenance-manual';
+  if (isMaintLocked) return ' instance-run-dot--maintenance';
+  return '';
+}
+
 export function AppStatusBar({
   mode,
   user,
   status,
   serverName,
+  instances,
+  selectedInstanceId,
+  switchingInstance = false,
+  getEffectiveInstanceStatus,
+  onSelectInstance,
   dashboard,
   onLogout,
   onServers,
@@ -143,6 +189,111 @@ export function AppStatusBar({
   const placeholder = t('server_uptime_placeholder');
   const panelServerName = String(serverName || '').trim() || placeholder;
   const serverNameRef = useAutoFitText(panelServerName);
+  const switcherItems = useMemo(
+    () => (Array.isArray(instances) ? instances : []),
+    [instances],
+  );
+  const canSwitchServer =
+    !isInstances && Boolean(onSelectInstance) && switcherItems.length > 1;
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [switcherSearch, setSwitcherSearch] = useState('');
+  const [switcherPos, setSwitcherPos] = useState({ x: 0, y: 0 });
+  const [switcherMinWidth, setSwitcherMinWidth] = useState(240);
+  const switcherBtnRef = useRef<HTMLButtonElement>(null);
+  const switcherMenuRef = useRef<HTMLDivElement>(null);
+  const switcherSearchRef = useRef<HTMLInputElement>(null);
+  const switcherMenuStyle = useClampedMenuStyle(
+    switcherOpen,
+    switcherPos,
+    switcherMenuRef,
+  );
+
+  const syncSwitcherPosition = useCallback(() => {
+    const btn = switcherBtnRef.current;
+    if (!btn) return;
+    const rect = btn.getBoundingClientRect();
+    setSwitcherPos({
+      x: Math.round(rect.left),
+      y: Math.round(rect.bottom + 6),
+    });
+    setSwitcherMinWidth(Math.max(240, Math.round(rect.width)));
+  }, []);
+
+  const closeSwitcher = useCallback(() => {
+    setSwitcherOpen(false);
+    setSwitcherSearch('');
+  }, []);
+
+  const toggleSwitcher = useCallback(() => {
+    if (!canSwitchServer || switchingInstance) return;
+    setSwitcherOpen((prev) => {
+      const next = !prev;
+      if (next) {
+        syncSwitcherPosition();
+        setSwitcherSearch('');
+      }
+      return next;
+    });
+  }, [canSwitchServer, switchingInstance, syncSwitcherPosition]);
+
+  useEffect(() => {
+    if (!switcherOpen) return;
+
+    const onPointerDown = (ev: PointerEvent) => {
+      const target = ev.target as Node | null;
+      if (!target) return;
+      if (switcherMenuRef.current?.contains(target)) return;
+      if (switcherBtnRef.current?.contains(target)) return;
+      closeSwitcher();
+    };
+
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        closeSwitcher();
+      }
+    };
+
+    const onReposition = () => syncSwitcherPosition();
+
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('resize', onReposition);
+    window.addEventListener('scroll', onReposition, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('resize', onReposition);
+      window.removeEventListener('scroll', onReposition, true);
+    };
+  }, [switcherOpen, closeSwitcher, syncSwitcherPosition]);
+
+  useEffect(() => {
+    if (!switcherOpen || switcherItems.length < 6) return;
+    const id = window.requestAnimationFrame(() => {
+      switcherSearchRef.current?.focus();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [switcherOpen, switcherItems.length]);
+
+  const filteredSwitcherItems = useMemo(() => {
+    const q = switcherSearch.trim().toLowerCase();
+    if (!q) return switcherItems;
+    return switcherItems.filter((it) =>
+      String(it.name || it.id || '')
+        .toLowerCase()
+        .includes(q),
+    );
+  }, [switcherItems, switcherSearch]);
+
+  const handlePickServer = useCallback(
+    (id: string) => {
+      closeSwitcher();
+      if (!onSelectInstance) return;
+      if (id === String(selectedInstanceId || '')) return;
+      onSelectInstance(id);
+    },
+    [closeSwitcher, onSelectInstance, selectedInstanceId],
+  );
   const kind = resolveStatusKind(status);
   const roleText = user ? roleLabel(user.role, t) : '';
   const userSettingsTitle = user
@@ -524,30 +675,157 @@ export function AppStatusBar({
         ) : (
           <>
             <div className="panel-dashboard-top">
-              <div className="instance-dashboard-stat panel-dashboard-stat--name">
-                <span
-                  className="instance-dashboard-stat__icon"
-                  aria-hidden="true"
-                >
-                  <AppIcon name="open_panel" size={16} />
-                </span>
-                <div className="instance-dashboard-stat__body">
-                  <span
-                    className="instance-dashboard-stat__label"
-                    data-i18n="dashboard_server_name_label"
+              {canSwitchServer ? (
+                <>
+                  <button
+                    type="button"
+                    ref={switcherBtnRef}
+                    id="btnPanelServerSwitcher"
+                    className={
+                      'instance-dashboard-stat panel-dashboard-stat--name panel-dashboard-stat--name-switcher' +
+                      (switcherOpen ? ' is-open' : '')
+                    }
+                    aria-label={`${t('dashboard_switch_server')}: ${panelServerName}`}
+                    aria-haspopup="listbox"
+                    aria-expanded={switcherOpen}
+                    disabled={switchingInstance}
+                    onClick={toggleSwitcher}
                   >
-                    {t('dashboard_server_name_label')}
-                  </span>
-                  <span
-                    id="panelServerName"
-                    ref={serverNameRef}
-                    className="instance-dashboard-stat__value instance-dashboard-stat__value--compact"
-                    title={panelServerName}
+                    <span
+                      className="instance-dashboard-stat__icon"
+                      aria-hidden="true"
+                    >
+                      <AppIcon name="open_panel" size={16} />
+                    </span>
+                    <div className="instance-dashboard-stat__body">
+                      <span
+                        className="instance-dashboard-stat__label"
+                        data-i18n="dashboard_server_name_label"
+                      >
+                        {t('dashboard_server_name_label')}
+                      </span>
+                      <span
+                        id="panelServerName"
+                        ref={serverNameRef}
+                        className="instance-dashboard-stat__value instance-dashboard-stat__value--compact"
+                      >
+                        {panelServerName}
+                      </span>
+                    </div>
+                    <span
+                      className="panel-server-switcher__chevron"
+                      aria-hidden="true"
+                    >
+                      <IconChevronDown size={15} />
+                    </span>
+                  </button>
+                  <AnimatedContextMenu
+                    open={switcherOpen}
+                    menuRef={switcherMenuRef}
+                    id="panelServerSwitcherMenu"
+                    className="panel-server-switcher-menu"
+                    style={switcherMenuStyle}
                   >
-                    {panelServerName}
+                    <div
+                      className="panel-server-switcher-menu__inner"
+                      style={{ minWidth: switcherMinWidth }}
+                      role="listbox"
+                      aria-label={t('dashboard_switch_server')}
+                    >
+                      {switcherItems.length >= 6 && (
+                        <div className="panel-server-switcher-menu__search-wrap">
+                          <input
+                            ref={switcherSearchRef}
+                            type="search"
+                            className="input panel-server-switcher-menu__search"
+                            placeholder={t('search_placeholder')}
+                            value={switcherSearch}
+                            onChange={(e) => setSwitcherSearch(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === 'Enter' &&
+                                filteredSwitcherItems.length > 0
+                              ) {
+                                e.preventDefault();
+                                handlePickServer(
+                                  String(filteredSwitcherItems[0].id),
+                                );
+                              }
+                            }}
+                          />
+                        </div>
+                      )}
+                      <div className="panel-server-switcher-menu__list">
+                        {filteredSwitcherItems.length === 0 ? (
+                          <div className="panel-server-switcher-menu__empty muted">
+                            {t('instances_search_no_results')}
+                          </div>
+                        ) : (
+                          filteredSwitcherItems.map((it) => {
+                            const iid = String(it.id || '');
+                            const isCurrent =
+                              iid === String(selectedInstanceId || '');
+                            const label =
+                              String(it.name || '').trim() ||
+                              iid ||
+                              placeholder;
+                            const dotClass = resolveSwitcherDotClass(
+                              it,
+                              getEffectiveInstanceStatus,
+                            );
+                            return (
+                              <button
+                                key={iid}
+                                type="button"
+                                role="option"
+                                aria-selected={isCurrent}
+                                className={
+                                  'panel-server-switcher-menu__item' +
+                                  (isCurrent ? ' is-current' : '')
+                                }
+                                onClick={() => handlePickServer(iid)}
+                              >
+                                <span
+                                  className={'instance-run-dot' + dotClass}
+                                  aria-hidden="true"
+                                />
+                                <span className="panel-server-switcher-menu__name">
+                                  {label}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
+                  </AnimatedContextMenu>
+                </>
+              ) : (
+                <div className="instance-dashboard-stat panel-dashboard-stat--name">
+                  <span
+                    className="instance-dashboard-stat__icon"
+                    aria-hidden="true"
+                  >
+                    <AppIcon name="open_panel" size={16} />
                   </span>
+                  <div className="instance-dashboard-stat__body">
+                    <span
+                      className="instance-dashboard-stat__label"
+                      data-i18n="dashboard_server_name_label"
+                    >
+                      {t('dashboard_server_name_label')}
+                    </span>
+                    <span
+                      id="panelServerName"
+                      ref={serverNameRef}
+                      className="instance-dashboard-stat__value instance-dashboard-stat__value--compact"
+                      title={panelServerName}
+                    >
+                      {panelServerName}
+                    </span>
+                  </div>
                 </div>
-              </div>
+              )}
               <div
                 className={
                   'instance-dashboard-stat panel-dashboard-stat--status panel-dashboard-stat--' +

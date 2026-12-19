@@ -191,11 +191,13 @@ export function useInstances(
 
   const selectInstance = useCallback(
     async (id: string) => {
+      const nextId = String(id || '').trim();
+      const prevId = selectedId;
       const j = await api<{ ok?: boolean; error?: string }>(
         '/api/instances/select',
         {
           method: 'POST',
-          body: JSON.stringify({ id }),
+          body: JSON.stringify({ id: nextId }),
         },
       );
       if (!j || j.ok === false) {
@@ -204,10 +206,20 @@ export function useInstances(
         );
       }
       const user = qc.getQueryData<AuthUser>(['auth', 'me']);
-      if (user?.username) setStoredSelectedInstance(user.username, id);
+      if (user?.username) setStoredSelectedInstance(user.username, nextId);
+      if (nextId !== prevId) {
+        qc.removeQueries({ queryKey: ['server-settings'] });
+        qc.removeQueries({ queryKey: ['saves'] });
+        qc.removeQueries({ queryKey: ['modpacks'] });
+        qc.removeQueries({ queryKey: ['players'] });
+        qc.removeQueries({ queryKey: ['commands'] });
+        qc.removeQueries({ queryKey: ['map-gen'] });
+        void qc.invalidateQueries({ queryKey: ['mods'] });
+        void qc.invalidateQueries({ queryKey: ['panel', 'status'] });
+      }
       await reload();
     },
-    [reload, t, qc],
+    [reload, selectedId, t, qc],
   );
 
   useEffect(() => {

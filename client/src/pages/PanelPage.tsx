@@ -43,58 +43,58 @@ import { allowedPanelTabs, type PanelTabKey } from '../lib/permissions';
 import { resolveStatusKind } from '../types/panel';
 import { useLocale, useT } from '../i18n/LocaleProvider';
 import { useSocket } from '../hooks/useSocket';
+import type { AuthUser, InstanceItem } from '../types/instance';
+import type { PanelStatus } from '../types/panel';
 import type { ProgramSettings } from '../types/programSettings';
 
-export default function PanelPage() {
+interface PanelInstanceWorkspaceProps {
+  selectedId: string;
+  selectedInstance: InstanceItem | undefined;
+  instanceRows: InstanceItem[];
+  status: PanelStatus | undefined;
+  user: AuthUser | null;
+  ready: boolean;
+  strings: Record<string, string>;
+  activeTab: PanelTabKey;
+  onChangeTab: (tab: PanelTabKey) => void;
+  reformatLogTimestamps: boolean;
+  colorizeLog: boolean;
+  autoDownloadMissingDeps: boolean;
+  t: (key: string, ...args: (string | number)[]) => string;
+}
+
+function PanelInstanceWorkspace({
+  selectedId,
+  selectedInstance,
+  instanceRows,
+  status,
+  user,
+  ready,
+  strings,
+  activeTab,
+  onChangeTab,
+  reformatLogTimestamps,
+  colorizeLog,
+  autoDownloadMissingDeps,
+  t,
+}: PanelInstanceWorkspaceProps) {
   const qc = useQueryClient();
-  const t = useT();
-  const { ready, strings } = useLocale();
-  const { user, logout } = useAuth();
-  useAppShellReveal();
   const panelShellRef = useRef<HTMLDivElement>(null);
-  const instances = useInstances(true, t);
-  const [activeTab, setActiveTab] = useState<PanelTabKey>('main');
-  const [aboutOpen, setAboutOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
 
-  const tabs = useMemo(() => allowedPanelTabs(user), [user]);
-  const selectedId = String(instances.selectedId || '');
-  const selectedInstance = useMemo(
-    () => instances.rows.find((x) => String(x.id) === selectedId),
-    [instances.rows, selectedId],
-  );
-
-  useSocket(!!user, selectedId);
   const blockUpdates = !!selectedInstance?.blockUpdates;
   const isHybridHeadless = !!selectedInstance?.isHybridHeadless;
   const experimentalUpdates = !!selectedInstance?.experimentalUpdates;
   const canMods = userHasTab(user, 'mods');
   const canModpacks = userHasTab(user, 'modpacks');
 
-  const statusQuery = usePanelStatus(
-    ready && !!selectedId,
-    activeTab,
-    selectedId,
-  );
-  const status = statusQuery.data;
   const panelKind = resolveStatusKind(status);
   const panelServerBusy =
     panelKind === 'running' ||
     panelKind === 'starting' ||
     panelKind === 'stopping' ||
     panelKind === 'maintenance';
-
-  const programSettingsQuery = useQuery({
-    queryKey: ['program', 'settings'],
-    queryFn: () => api<ProgramSettings>('/api/config/program'),
-    enabled: ready,
-    staleTime: 60_000,
-  });
-  const reformatLogTimestamps =
-    programSettingsQuery.data?.log_reformat_timestamps !== false;
-  const colorizeLog = useUserServerLogColorize();
-  const autoDownloadMissingDeps =
-    programSettingsQuery.data?.auto_download_missing_startup_deps !== false;
+  const serverRunning = panelKind === 'running';
+  const maintenanceLocked = panelKind === 'maintenance';
 
   const onModJobComplete = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['mods'] });
@@ -106,8 +106,8 @@ export default function PanelPage() {
 
   const control = useServerControl(
     activeTab === 'main' && !!selectedId,
-    statusQuery.data,
-    instances.rows,
+    status,
+    instanceRows,
     selectedId,
     t,
   );
@@ -126,12 +126,12 @@ export default function PanelPage() {
   const saves = useSaves(
     activeTab === 'saves' && !!selectedId,
     selectedId,
-    statusQuery.data,
+    status,
     t,
   );
   const commands = useCommands(
     activeTab === 'commands' && !!selectedId,
-    statusQuery.data,
+    status,
     t,
   );
   const reloadCommandsCatalog = useCallback(() => {
@@ -145,7 +145,7 @@ export default function PanelPage() {
   );
   const serverSettings = useServerSettings(
     activeTab === 'serverSettings' && !!selectedId,
-    statusQuery.data,
+    status,
     t,
     strings,
   );
@@ -170,7 +170,7 @@ export default function PanelPage() {
     activeTab === 'mods' ? mods.removeOldZips : true,
     modJob,
     t,
-    instances.rows,
+    instanceRows,
     selectedId,
   );
   const players = usePlayers(
@@ -190,8 +190,157 @@ export default function PanelPage() {
     autoDownloadMissingDeps,
   );
 
-  const serverRunning = panelKind === 'running';
-  const maintenanceLocked = panelKind === 'maintenance';
+  return (
+    <>
+      <main className="workspace__main workspace__main--panel">
+        <div className="panel-shell" ref={panelShellRef}>
+          {activeTab === 'history' && (
+            <CircuitWireConnection
+              activeTab="history"
+              containerRef={panelShellRef}
+              mainSelector="#tabBtnHistory"
+              subSelector="#tabPanelHistory .history-tab__sub-tabs .sub-tabs__tab--active"
+            />
+          )}
+          <PanelTabBar
+            user={user}
+            active={activeTab}
+            onChange={onChangeTab}
+            t={t}
+          />
+          <TabPanelsTransition activeKey={activeTab} className="tab-panels">
+            {activeTab === 'main' && (
+              <ControlTab
+                instanceId={selectedId}
+                control={control}
+                factorioUpdate={factorioUpdate}
+                logHistory={logHistory}
+                reformatLogTimestamps={reformatLogTimestamps}
+                colorizeLog={colorizeLog}
+                blockUpdates={blockUpdates}
+                isHybridHeadless={isHybridHeadless}
+                canCommands={userHasTab(user, 'commands')}
+                canMods={userHasTab(user, 'mods')}
+                incompatibleStartupMods={status?.incompatible_startup_mods}
+                onOpenModsTab={() => onChangeTab('mods')}
+                onDisableIncompatibleMods={(names) =>
+                  mods.disableIncompatibleMods(names)
+                }
+                t={t}
+              />
+            )}
+            {activeTab === 'serverSettings' && (
+              <ServerSettingsTab
+                settings={serverSettings}
+                canRevealSecrets={isAdmin(user)}
+                t={t}
+              />
+            )}
+            {activeTab === 'saves' && <SavesTab saves={saves} t={t} />}
+            {activeTab === 'commands' && (
+              <CommandsTab
+                commands={commands}
+                commandEditor={commandEditor}
+                t={t}
+              />
+            )}
+            {activeTab === 'mods' && <ModsTab mods={mods} t={t} />}
+            {activeTab === 'modpacks' && (
+              <ModpacksTab modpacks={modpacks} t={t} />
+            )}
+            {activeTab === 'stats' && (
+              <StatsTab
+                players={players}
+                serverRunning={serverRunning}
+                maintenanceLocked={maintenanceLocked}
+                t={t}
+              />
+            )}
+            {activeTab === 'history' && <HistoryTab players={players} t={t} />}
+            {activeTab === 'monitoring' && (
+              <MonitoringTab
+                instanceId={selectedId}
+                serverRunning={serverRunning}
+                collectGameMetrics={selectedInstance?.collectGameMetrics}
+                onOpenMetricsModCard={
+                  userHasTab(user, 'mods') && Boolean(mods.portalUsername)
+                    ? () => {
+                        document.getElementById('tabBtnMods')?.click();
+                        mods.openModCard({
+                          name: 'fcc-metrics',
+                          display_name: 'FCC: Metrics',
+                        });
+                      }
+                    : undefined
+                }
+                t={t}
+              />
+            )}
+          </TabPanelsTransition>
+        </div>
+      </main>
+      <CreateSaveModal createSave={saves.createSaveDialog} t={t} />
+      <ModJobModal modJob={modJob} t={t} />
+      {(activeTab === 'commands' || commandEditor.open) && (
+        <CommandEditorModal editor={commandEditor} t={t} />
+      )}
+    </>
+  );
+}
+
+export default function PanelPage() {
+  const t = useT();
+  const { ready, strings } = useLocale();
+  const { user, logout } = useAuth();
+  useAppShellReveal();
+  const instances = useInstances(true, t);
+  const [activeTab, setActiveTab] = useState<PanelTabKey>('main');
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [switchingInstance, setSwitchingInstance] = useState(false);
+
+  const tabs = useMemo(() => allowedPanelTabs(user), [user]);
+  const selectedId = String(instances.selectedId || '');
+  const selectedInstance = useMemo(
+    () => instances.rows.find((x) => String(x.id) === selectedId),
+    [instances.rows, selectedId],
+  );
+
+  useSocket(!!user, selectedId);
+
+  const statusQuery = usePanelStatus(
+    ready && !!selectedId,
+    activeTab,
+    selectedId,
+  );
+
+  const programSettingsQuery = useQuery({
+    queryKey: ['program', 'settings'],
+    queryFn: () => api<ProgramSettings>('/api/config/program'),
+    enabled: ready,
+    staleTime: 60_000,
+  });
+  const reformatLogTimestamps =
+    programSettingsQuery.data?.log_reformat_timestamps !== false;
+  const colorizeLog = useUserServerLogColorize();
+  const autoDownloadMissingDeps =
+    programSettingsQuery.data?.auto_download_missing_startup_deps !== false;
+
+  const { selectInstance, handleError } = instances;
+  const handleSelectInstance = useCallback(
+    (nextId: string) => {
+      if (!nextId || nextId === selectedId || switchingInstance) return;
+      setSwitchingInstance(true);
+      void selectInstance(nextId)
+        .catch((err) => {
+          handleError(err);
+        })
+        .finally(() => {
+          setSwitchingInstance(false);
+        });
+    },
+    [selectedId, switchingInstance, selectInstance, handleError],
+  );
 
   useEffect(() => {
     document.body.classList.remove('instance-mode');
@@ -226,101 +375,33 @@ export default function PanelPage() {
           user={user}
           status={statusQuery.data}
           serverName={String(selectedInstance?.name || selectedId || '')}
+          instances={instances.rows}
+          selectedInstanceId={selectedId}
+          switchingInstance={switchingInstance}
+          getEffectiveInstanceStatus={instances.getEffectiveStatus}
+          onSelectInstance={handleSelectInstance}
           onLogout={() => void logout()}
           onServers={() => goToServers()}
           onAbout={() => setAboutOpen(true)}
           onUserSettings={() => setSettingsOpen(true)}
           t={t}
         />
-        <main className="workspace__main workspace__main--panel">
-          <div className="panel-shell" ref={panelShellRef}>
-            {activeTab === 'history' && (
-              <CircuitWireConnection
-                activeTab="history"
-                containerRef={panelShellRef}
-                mainSelector="#tabBtnHistory"
-                subSelector="#tabPanelHistory .history-tab__sub-tabs .sub-tabs__tab--active"
-              />
-            )}
-            <PanelTabBar
-              user={user}
-              active={activeTab}
-              onChange={setActiveTab}
-              t={t}
-            />
-            <TabPanelsTransition activeKey={activeTab} className="tab-panels">
-              {activeTab === 'main' && (
-                <ControlTab
-                  instanceId={selectedId}
-                  control={control}
-                  factorioUpdate={factorioUpdate}
-                  logHistory={logHistory}
-                  reformatLogTimestamps={reformatLogTimestamps}
-                  colorizeLog={colorizeLog}
-                  blockUpdates={blockUpdates}
-                  isHybridHeadless={isHybridHeadless}
-                  canCommands={userHasTab(user, 'commands')}
-                  canMods={userHasTab(user, 'mods')}
-                  incompatibleStartupMods={status?.incompatible_startup_mods}
-                  onOpenModsTab={() => setActiveTab('mods')}
-                  onDisableIncompatibleMods={(names) =>
-                    mods.disableIncompatibleMods(names)
-                  }
-                  t={t}
-                />
-              )}
-              {activeTab === 'serverSettings' && (
-                <ServerSettingsTab
-                  settings={serverSettings}
-                  canRevealSecrets={isAdmin(user)}
-                  t={t}
-                />
-              )}
-              {activeTab === 'saves' && <SavesTab saves={saves} t={t} />}
-              {activeTab === 'commands' && (
-                <CommandsTab
-                  commands={commands}
-                  commandEditor={commandEditor}
-                  t={t}
-                />
-              )}
-              {activeTab === 'mods' && <ModsTab mods={mods} t={t} />}
-              {activeTab === 'modpacks' && (
-                <ModpacksTab modpacks={modpacks} t={t} />
-              )}
-              {activeTab === 'stats' && (
-                <StatsTab
-                  players={players}
-                  serverRunning={serverRunning}
-                  maintenanceLocked={maintenanceLocked}
-                  t={t}
-                />
-              )}
-              {activeTab === 'history' && (
-                <HistoryTab players={players} t={t} />
-              )}
-              {activeTab === 'monitoring' && (
-                <MonitoringTab
-                  instanceId={selectedId}
-                  serverRunning={serverRunning}
-                  collectGameMetrics={selectedInstance?.collectGameMetrics}
-                  onOpenMetricsModCard={
-                    userHasTab(user, 'mods') && Boolean(mods.portalUsername)
-                      ? () => {
-                          document.getElementById('tabBtnMods')?.click();
-                          mods.openModCard({
-                            name: 'fcc-metrics',
-                            display_name: 'FCC: Metrics',
-                          });
-                        }
-                      : undefined
-                  }
-                  t={t}
-                />
-              )}
-            </TabPanelsTransition>
-          </div>
-        </main>
+        <PanelInstanceWorkspace
+          key={selectedId}
+          selectedId={selectedId}
+          selectedInstance={selectedInstance}
+          instanceRows={instances.rows}
+          status={statusQuery.data}
+          user={user}
+          ready={ready}
+          strings={strings}
+          activeTab={activeTab}
+          onChangeTab={setActiveTab}
+          reformatLogTimestamps={reformatLogTimestamps}
+          colorizeLog={colorizeLog}
+          autoDownloadMissingDeps={autoDownloadMissingDeps}
+          t={t}
+        />
       </div>
       <AboutModal open={aboutOpen} onClose={() => setAboutOpen(false)} t={t} />
       <UserSettingsModal
@@ -328,11 +409,6 @@ export default function PanelPage() {
         onClose={() => setSettingsOpen(false)}
         t={t}
       />
-      <CreateSaveModal createSave={saves.createSaveDialog} t={t} />
-      <ModJobModal modJob={modJob} t={t} />
-      {(activeTab === 'commands' || commandEditor.open) && (
-        <CommandEditorModal editor={commandEditor} t={t} />
-      )}
     </div>
   );
 }

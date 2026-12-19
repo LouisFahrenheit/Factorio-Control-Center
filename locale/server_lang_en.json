@@ -362,6 +362,7 @@
   "create_success_msg": "server-settings.json has been created.",
   "dashboard_ip_port_label": "IP:Port",
   "dashboard_server_name_label": "Server",
+  "dashboard_switch_server": "Switch server",
   "default_command_name": "this command",
   "default_connection_address": "Default Connection IP",
   "default_connection_address_desc": "Used as the connection IP when a server binds to 0.0.0.0. Leave empty to automatically use the current page hostname.",
