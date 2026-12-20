@@ -6,7 +6,6 @@ import {
   IconShieldLock,
   IconUser,
 } from '@tabler/icons-react';
-import { api } from '../../api/client';
 import { useLocale } from '../../i18n/LocaleProvider';
 import {
   applyUiScale,
@@ -39,9 +38,10 @@ import {
   setUserInterfaceHintsEnabled,
   readUserWebDisableEffects,
   setUserWebDisableEffects,
+  readUserTranslateModNames,
+  setUserTranslateModNames,
 } from '../../lib/userPrefs';
 import { useAuth } from '../../hooks/useAuth';
-import type { ProgramSettings } from '../../types/programSettings';
 import { AppIcon } from '../AppIcon';
 import { CancelButton } from '../CancelButton';
 import { FccSwitch } from '../FccSwitch';
@@ -89,35 +89,12 @@ export function UserSettingsModal({
     setServerLogColorize(readUserServerLogColorize());
     setCircuitWireEnabled(readUserCircuitWireEnabled());
     setInterfaceHintsEnabled(readUserInterfaceHintsEnabled());
-    void api<ProgramSettings>('/api/config/program')
-      .then((r) => {
-        setTranslateModNames(r.translate_mod_names !== false);
-      })
-      .catch(() => {
-        /* keep default */
-      });
+    setTranslateModNames(readUserTranslateModNames());
   }, [open]);
-
-  async function saveTranslateModNames(checked: boolean) {
-    const prev = translateModNames;
-    setTranslateModNames(checked);
-    try {
-      await api('/api/config/program', {
-        method: 'PUT',
-        body: JSON.stringify({ translate_mod_names: checked }),
-      });
-      await Promise.all([
-        qc.invalidateQueries({ queryKey: ['program', 'settings'] }),
-        qc.invalidateQueries({ queryKey: ['mods'] }),
-        qc.invalidateQueries({ queryKey: ['modpacks'] }),
-      ]);
-    } catch {
-      setTranslateModNames(prev);
-    }
-  }
 
   function applyAndClose() {
     const prevLang = getLocalLanguageOverride();
+    const prevTranslateModNames = readUserTranslateModNames();
     setLocalThemeOverride(theme);
     applyEffectiveTheme(getProgramDefaultTheme());
     applyUiScale(uiScale as FccUiScale);
@@ -129,6 +106,16 @@ export function UserSettingsModal({
     setUserServerLogColorize(serverLogColorize);
     setUserCircuitWireEnabled(circuitWireEnabled);
     setUserInterfaceHintsEnabled(interfaceHintsEnabled);
+    setUserTranslateModNames(translateModNames);
+    if (prevTranslateModNames !== translateModNames) {
+      void Promise.all([
+        qc.invalidateQueries({ queryKey: ['mods'] }),
+        qc.invalidateQueries({ queryKey: ['modpacks'] }),
+        qc.invalidateQueries({ queryKey: ['saves'] }),
+        qc.invalidateQueries({ queryKey: ['mod-settings'] }),
+        qc.invalidateQueries({ queryKey: ['instances'] }),
+      ]);
+    }
     onClose();
     if (
       prevLang !==
@@ -404,7 +391,7 @@ export function UserSettingsModal({
                     className="user-settings-field__switch"
                     labelClassName="user-settings-field__switch-label"
                     checked={translateModNames}
-                    onChange={(checked) => void saveTranslateModNames(checked)}
+                    onChange={setTranslateModNames}
                     label={t('program_translate_mod_names_cb')}
                   />
                 </div>

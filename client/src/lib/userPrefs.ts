@@ -259,6 +259,26 @@ export function setUserWebDisableEffects(disable: boolean): void {
 }
 
 const MOBILE_SHOW_OVERVIEW_KEY = 'fcc_user_mobile_show_overview';
+const TRANSLATE_MOD_NAMES_KEY = 'fcc_user_translate_mod_names';
+
+export function readUserTranslateModNames(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return true;
+    return localStorage.getItem(TRANSLATE_MOD_NAMES_KEY) !== '0';
+  } catch {
+    return true;
+  }
+}
+
+export function setUserTranslateModNames(enabled: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(TRANSLATE_MOD_NAMES_KEY, enabled ? '1' : '0');
+    dispatchUserPrefsChanged();
+  } catch {
+    /* ignore */
+  }
+}
 
 export function readUserMobileShowOverview(): boolean {
   try {

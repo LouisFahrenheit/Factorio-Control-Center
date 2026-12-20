@@ -25,6 +25,10 @@ export async function api<T = Record<string, unknown>>(
   if (token && !omitBearer) headers.Authorization = `Bearer ${token}`;
   const lang = localStorage.getItem('fcc_lang') || '';
   if (lang) headers['X-FCC-UI-Lang'] = lang;
+  const translateMods = localStorage.getItem('fcc_user_translate_mod_names');
+  if (translateMods === '0' || translateMods === '1') {
+    headers['X-FCC-Translate-Mod-Names'] = translateMods;
+  }
   if (fetchInit.body && !(fetchInit.body instanceof FormData)) {
     headers['Content-Type'] = headers['Content-Type'] || 'application/json';
   }

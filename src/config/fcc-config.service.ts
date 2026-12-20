@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'async_hooks';
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -66,6 +67,7 @@ export interface WebPanelIni {
 @Injectable()
 export class FccConfigService implements OnModuleInit {
   private readonly log = new Logger(FccConfigService.name);
+  private readonly translateModNamesCtx = new AsyncLocalStorage<boolean>();
   private cache: Record<string, string> = {};
 
   constructor(
@@ -358,7 +360,13 @@ export class FccConfigService implements OnModuleInit {
     return String(fromDb ?? 'en').slice(0, 12);
   }
 
+  withTranslateModNames<T>(value: boolean, fn: () => T): T {
+    return this.translateModNamesCtx.run(value, fn);
+  }
+
   get translateModNames(): boolean {
+    const reqOverride = this.translateModNamesCtx.getStore();
+    if (typeof reqOverride === 'boolean') return reqOverride;
     const raw = this.section('shared').translate_mod_names;
     if (raw === undefined || raw === '') return true;
     return ['1', 'true', 'yes', 'on'].includes(String(raw).toLowerCase());
