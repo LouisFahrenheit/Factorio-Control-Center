@@ -29,6 +29,7 @@ import { ServerIpCombobox } from '../ServerIpCombobox';
 import { ServerSaveSelect } from '../ServerSaveSelect';
 import { RefreshButton } from '../RefreshButton';
 import { FactorioUpdateModal } from './FactorioUpdateModal';
+import { HybridCoreRebuildModal } from './HybridCoreRebuildModal';
 import { ServerLogHistoryModal } from './ServerLogHistoryModal';
 
 type Control = ReturnType<typeof useServerControl>;
@@ -97,6 +98,7 @@ interface ControlTabProps {
   onDisableIncompatibleMods?: (names: string[]) => void | Promise<unknown>;
   enterDelay?: number;
   instanceId?: string;
+  gameVersion?: string;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
@@ -115,8 +117,10 @@ export function ControlTab({
   onDisableIncompatibleMods,
   enterDelay = 0,
   instanceId,
+  gameVersion = '',
   t,
 }: ControlTabProps) {
+  const [hybridModalOpen, setHybridModalOpen] = useState(false);
   const reduced = webEffectsReduced();
   const wrapVariants = reduced ? undefined : listWrapVariants(enterDelay);
   const blockVariants = reduced ? undefined : PANEL_BLOCK_VARIANTS;
@@ -613,17 +617,16 @@ export function ControlTab({
                 id="btnFactorioUpdate"
                 data-i18n="about_check_factorio_updates"
                 disabled={
-                  control.busy ||
-                  blockUpdates ||
-                  isHybridHeadless ||
-                  factorioUpdate.checking
+                  control.busy || blockUpdates || factorioUpdate.checking
                 }
-                title={
-                  isHybridHeadless
-                    ? t('about_factorio_update_hybrid_disabled_tip')
-                    : undefined
-                }
-                onClick={() => void factorioUpdate.openUpdateFlow()}
+                title={isHybridHeadless ? t('hybrid_rebuild_title') : undefined}
+                onClick={() => {
+                  if (isHybridHeadless) {
+                    setHybridModalOpen(true);
+                  } else {
+                    void factorioUpdate.openUpdateFlow();
+                  }
+                }}
               >
                 <AppIcon name="update" size={16} />
                 {t('about_check_factorio_updates')}
@@ -723,6 +726,16 @@ export function ControlTab({
       </motion.div>
 
       <FactorioUpdateModal factorioUpdate={factorioUpdate} t={t} />
+      {isHybridHeadless && instanceId ? (
+        <HybridCoreRebuildModal
+          open={hybridModalOpen}
+          instanceId={instanceId}
+          currentVersion={gameVersion}
+          serverRunning={control.running}
+          onClose={() => setHybridModalOpen(false)}
+          t={t}
+        />
+      ) : null}
       <ServerLogHistoryModal logHistory={logHistory} t={t} />
     </motion.div>
   );

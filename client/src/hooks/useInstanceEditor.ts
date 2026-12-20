@@ -22,6 +22,7 @@ import {
   localizeInstanceError,
 } from '../lib/instanceUtils';
 import { localizeApiError } from '../lib/apiErrorUtils';
+import { readPeExeVersion } from '../lib/peVersion';
 import type { InstanceItem } from '../types/instance';
 
 interface InstanceApiErrorPayload {
@@ -74,6 +75,9 @@ export interface InstanceEditorApi {
   windowsClients: WindowsClientCandidate[];
   windowsClientsLoading: boolean;
   refreshWindowsClients: () => Promise<void>;
+  hybridExeFile: File | null;
+  hybridExeVersion: string;
+  setHybridExeFile: (file: File | null) => void;
   versionOptions: { value: string; label: string }[];
   showCustomVersion: boolean;
   downloadOptionsExpanded: boolean;
@@ -151,6 +155,22 @@ export function useInstanceEditor({
     }[]
   >([]);
   const [windowsClientsLoading, setWindowsClientsLoading] = useState(false);
+  const [hybridExeFile, setHybridExeFile] = useState<File | null>(null);
+  const [hybridExeVersion, setHybridExeVersion] = useState('');
+
+  useEffect(() => {
+    if (!hybridExeFile) {
+      setHybridExeVersion('');
+      return;
+    }
+    let cancelled = false;
+    void readPeExeVersion(hybridExeFile).then((ver) => {
+      if (!cancelled) setHybridExeVersion(ver);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [hybridExeFile]);
 
   const [pathBrowserOpen, setPathBrowserOpen] = useState(false);
   const [pathBrowseCurrent, setPathBrowseCurrent] = useState('');
@@ -290,6 +310,7 @@ export function useInstanceEditor({
     setMode('add');
     setEditId('');
     setForm(emptyEditorForm(rows));
+    setHybridExeFile(null);
     setOpen(true);
     void loadEditorBootstrap();
   }, [loadEditorBootstrap, rows]);
@@ -299,6 +320,7 @@ export function useInstanceEditor({
       setMode('edit');
       setEditId(String(item.id || ''));
       setForm(editorFormFromItem(item));
+      setHybridExeFile(null);
       setOpen(true);
       void loadEditorBootstrap();
     },
@@ -306,6 +328,7 @@ export function useInstanceEditor({
   );
 
   const close = useCallback(() => {
+    setHybridExeFile(null);
     setOpen(false);
   }, []);
 
@@ -550,34 +573,51 @@ export function useInstanceEditor({
       }
 
       if (shouldDownloadPackage) {
+        const useUploadedExe =
+          packageBuild === 'hybrid_headless' && hybridExeFile !== null;
         const hybridClientPath =
-          packageBuild === 'hybrid_headless'
+          packageBuild === 'hybrid_headless' && !useUploadedExe
             ? form.hybridClientPath === '__custom__'
               ? form.hybridClientCustom.trim()
               : form.hybridClientPath.trim()
             : '';
-        const started = await api<InstanceApiErrorPayload>(
-          '/api/instances/bootstrap/start',
-          {
-            method: 'POST',
-            body: JSON.stringify({
-              name,
-              serverPath,
-              ip,
-              port: serverPortNum,
-              rconPort: rconPortNum,
-              rconPassword,
-              autostartServer: form.autostartServer,
-              autoEnterPanel: form.autoEnterPanel,
-              blockUpdates: form.blockUpdates,
-              experimentalUpdates: form.experimentalUpdates,
-              packageBuild,
-              packageVersion,
-              showExperimental: form.showExperimental,
-              ...(hybridClientPath ? { hybridClientPath } : {}),
-            }),
-          },
-        );
+        const basePayload = {
+          name,
+          serverPath,
+          ip,
+          port: serverPortNum,
+          rconPort: rconPortNum,
+          rconPassword,
+          autostartServer: form.autostartServer,
+          autoEnterPanel: form.autoEnterPanel,
+          blockUpdates: form.blockUpdates,
+          experimentalUpdates: form.experimentalUpdates,
+          packageBuild,
+          packageVersion,
+          showExperimental: form.showExperimental,
+          ...(hybridClientPath ? { hybridClientPath } : {}),
+        };
+        let started: InstanceApiErrorPayload;
+        if (useUploadedExe && hybridExeFile) {
+          const fd = new FormData();
+          fd.append('file', hybridExeFile);
+          fd.append('payload', JSON.stringify(basePayload));
+          started = await api<InstanceApiErrorPayload>(
+            '/api/instances/bootstrap/start-upload',
+            {
+              method: 'POST',
+              body: fd,
+            },
+          );
+        } else {
+          started = await api<InstanceApiErrorPayload>(
+            '/api/instances/bootstrap/start',
+            {
+              method: 'POST',
+              body: JSON.stringify(basePayload),
+            },
+          );
+        }
         if (!started || started.ok === false) {
           setInstanceMsg(
             instanceApiErrorMessage(
@@ -597,6 +637,7 @@ export function useInstanceEditor({
         }
         bootstrapAddedId = String(bootStatus.added_id || '').trim();
         closeBootstrap();
+        setHybridExeFile(null);
       }
 
       if (mode === 'edit' && editId) {
@@ -694,6 +735,7 @@ export function useInstanceEditor({
     editId,
     form,
     hostOs,
+    hybridExeFile,
     mode,
     pollBootstrap,
     reload,
@@ -981,6 +1023,9 @@ export function useInstanceEditor({
     windowsClients,
     windowsClientsLoading,
     refreshWindowsClients: loadWindowsClients,
+    hybridExeFile,
+    hybridExeVersion,
+    setHybridExeFile,
     versionOptions,
     showCustomVersion,
     downloadOptionsExpanded,

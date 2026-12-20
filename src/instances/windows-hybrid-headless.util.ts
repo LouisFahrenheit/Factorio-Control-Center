@@ -186,7 +186,6 @@ export async function discoverWindowsFactorioClients(
   }
 
   const seenPaths = new Set<string>();
-  const seenVersions = new Set<string>();
   const results: WindowsClientCandidate[] = [];
 
   for (const cand of rawCandidates) {
@@ -200,8 +199,7 @@ export async function discoverWindowsFactorioClients(
     const version =
       readBaseDataVersion(resolvedRoot) ||
       (await readFactorioExeVersion(exePath));
-    if (!version || seenVersions.has(version)) continue;
-    seenVersions.add(version);
+    if (!version) continue;
 
     results.push({
       path: resolvedRoot,
@@ -252,18 +250,25 @@ export async function extractWindowsBinaryFromSource(
 
   mkdirSync(destBinDir, { recursive: true });
 
-  const isZip =
-    abs.toLowerCase().endsWith('.zip') &&
-    (() => {
-      try {
-        return statSync(abs).isFile();
-      } catch {
-        return false;
-      }
-    })();
+  const isFile = (() => {
+    try {
+      return statSync(abs).isFile();
+    } catch {
+      return false;
+    }
+  })();
+
+  const isZip = isFile && abs.toLowerCase().endsWith('.zip');
+  const isExe = isFile && abs.toLowerCase().endsWith('.exe');
 
   if (isZip) {
     await extractFactorioExeFromZip(abs, destBinDir);
+  } else if (isExe) {
+    copyFileSync(abs, join(destBinDir, 'factorio.exe'));
+    const steamDll = join(dirname(abs), 'steam_api64.dll');
+    if (existsSync(steamDll)) {
+      copyFileSync(steamDll, join(destBinDir, 'steam_api64.dll'));
+    }
   } else {
     const srcBinDir = resolveBinDirFromFolderOrExe(abs);
     if (!srcBinDir) throw new Error('instance_hybrid_client_not_found');

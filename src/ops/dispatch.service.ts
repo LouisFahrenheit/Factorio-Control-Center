@@ -140,7 +140,24 @@ export class DispatchService {
       case 'instance_bootstrap_stop':
         return this.instanceBootstrap.stop();
       case 'instance_bootstrap_windows_clients':
-        return this.instanceBootstrap.discoverWindowsClients();
+        return this.instanceBootstrap.discoverWindowsClients(kwargs);
+      case 'instance_bootstrap_rebuild_hybrid': {
+        const targetId =
+          safeTrim(kwargs.instanceId) || this.instances.getSelectedId();
+        if (!targetId) {
+          return { ok: false, error: 'api_error_unknown_instance' };
+        }
+        const status = await this.instances.withInstance(targetId, () =>
+          this.server.status(),
+        );
+        if (status?.running) {
+          return { ok: false, error: 'hybrid_rebuild_stop_server_first' };
+        }
+        return this.instanceBootstrap.rebuildHybrid({
+          ...kwargs,
+          instanceId: targetId,
+        });
+      }
       case 'status':
         return this.server.status();
       case 'start_server': {

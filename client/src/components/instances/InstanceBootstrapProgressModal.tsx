@@ -221,9 +221,16 @@ export function InstanceBootstrapProgressModal({
     st?.server_path || editor.form.serverPath || '',
   ).trim();
   const isHybridBuild = editor.form.packageBuild === 'hybrid_headless';
+  const resolvedVer = String(st?.resolved_version || '').trim();
   const hybridClientVer = isHybridBuild
-    ? editor.windowsClients.find((c) => c.path === editor.form.hybridClientPath)
-        ?.version || ''
+    ? resolvedVer ||
+      (editor.hybridExeFile
+        ? editor.hybridExeVersion
+        : editor.form.hybridClientPath !== '__custom__'
+          ? editor.windowsClients.find(
+              (c) => c.path === editor.form.hybridClientPath,
+            )?.version || ''
+          : '')
     : '';
   const rawVer = isHybridBuild
     ? hybridClientVer.trim()

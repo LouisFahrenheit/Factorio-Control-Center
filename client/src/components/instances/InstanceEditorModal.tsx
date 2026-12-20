@@ -1,11 +1,20 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
+import { IconUpload } from '@tabler/icons-react';
 import { AppIcon } from '../AppIcon';
 import type { AppIconName } from '../../lib/appIcons';
 import { CancelButton } from '../CancelButton';
 import { FccSwitch } from '../FccSwitch';
+import { RefreshButton } from '../RefreshButton';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
 import { ServerIpCombobox } from '../ServerIpCombobox';
 import type { InstanceEditorApi } from '../../hooks/useInstanceEditor';
+import { notifyErr } from '../../lib/notify';
+
+function formatExeSize(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+}
 
 interface InstanceEditorModalProps {
   editor: InstanceEditorApi;
@@ -35,7 +44,19 @@ function InstanceEditorCardHeader({
 
 export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
   const { form, mode, setForm } = editor;
+  const hybridExeInputRef = useRef<HTMLInputElement>(null);
   const isAdd = mode === 'add';
+
+  const uniqueWindowsClients = useMemo(() => {
+    const seen = new Set<string>();
+    const out: InstanceEditorApi['windowsClients'] = [];
+    for (const c of editor.windowsClients) {
+      if (seen.has(c.version)) continue;
+      seen.add(c.version);
+      out.push(c);
+    }
+    return out;
+  }, [editor.windowsClients]);
 
   const isOutsideDockerVolumes = useMemo(() => {
     if (!editor.isDocker) return false;
@@ -490,14 +511,15 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                                         form.hybridClientPath || '__custom__'
                                       }
                                       disabled={editor.windowsClientsLoading}
-                                      onChange={(e) =>
+                                      onChange={(e) => {
+                                        editor.setHybridExeFile(null);
                                         setForm((f) => ({
                                           ...f,
                                           hybridClientPath: e.target.value,
-                                        }))
-                                      }
+                                        }));
+                                      }}
                                     >
-                                      {editor.windowsClients.map((c) => {
+                                      {uniqueWindowsClients.map((c) => {
                                         const srcLabel =
                                           c.source === 'steam'
                                             ? 'Steam'
@@ -520,22 +542,133 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                                         )}
                                       </option>
                                     </select>
-                                    <button
-                                      type="button"
-                                      className="btn btn--compact instance-editor-path-edit__btn"
-                                      disabled={editor.windowsClientsLoading}
+                                    <RefreshButton
+                                      className="access-users-bar__refresh-btn instance-editor-path-edit__btn"
+                                      size={18}
+                                      loading={editor.windowsClientsLoading}
                                       title={t('update_list_btn')}
                                       aria-label={t('update_list_btn')}
                                       onClick={() =>
                                         void editor.refreshWindowsClients()
                                       }
+                                    />
+                                    <button
+                                      type="button"
+                                      className="btn btn--compact btn--with-icon instance-editor-path-edit__btn"
+                                      onClick={() =>
+                                        hybridExeInputRef.current?.click()
+                                      }
                                     >
-                                      <AppIcon name="refresh" size={15} />
+                                      <IconUpload
+                                        size={16}
+                                        aria-hidden="true"
+                                      />
+                                      {t('hybrid_rebuild_upload_exe_btn')}
                                     </button>
                                   </span>
                                 </label>
-                                {form.hybridClientPath === '__custom__' ||
-                                !editor.windowsClients.length ? (
+                                <input
+                                  ref={hybridExeInputRef}
+                                  type="file"
+                                  accept=".exe"
+                                  style={{ display: 'none' }}
+                                  onChange={(e) => {
+                                    const f = e.target.files?.[0] ?? null;
+                                    e.target.value = '';
+                                    if (!f) return;
+                                    if (
+                                      !f.name.toLowerCase().endsWith('.exe')
+                                    ) {
+                                      notifyErr(
+                                        t('instances_add_dialog_title'),
+                                        t('hybrid_rebuild_upload_exe_only'),
+                                      );
+                                      return;
+                                    }
+                                    editor.setHybridExeFile(f);
+                                  }}
+                                />
+                                {editor.hybridExeFile ? (
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      gap: '10px',
+                                      padding: '8px 10px',
+                                      borderRadius: '8px',
+                                      border: '1px solid var(--accent)',
+                                      background:
+                                        'color-mix(in srgb, var(--accent) 12%, var(--bg-input))',
+                                      fontSize: '0.82rem',
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                        minWidth: 0,
+                                      }}
+                                    >
+                                      <IconUpload
+                                        size={16}
+                                        style={{
+                                          flexShrink: 0,
+                                          color: 'var(--accent)',
+                                        }}
+                                        aria-hidden="true"
+                                      />
+                                      <span
+                                        style={{
+                                          fontWeight: 600,
+                                          overflow: 'hidden',
+                                          textOverflow: 'ellipsis',
+                                          whiteSpace: 'nowrap',
+                                        }}
+                                      >
+                                        {editor.hybridExeFile.name}
+                                      </span>
+                                      {editor.hybridExeVersion ? (
+                                        <span
+                                          style={{
+                                            fontFamily: 'monospace',
+                                            fontSize: '0.78rem',
+                                            fontWeight: 700,
+                                            flexShrink: 0,
+                                            color: 'var(--accent)',
+                                          }}
+                                        >
+                                          v{editor.hybridExeVersion}
+                                        </span>
+                                      ) : null}
+                                      <span
+                                        className="muted"
+                                        style={{
+                                          flexShrink: 0,
+                                          fontSize: '0.76rem',
+                                        }}
+                                      >
+                                        (
+                                        {formatExeSize(
+                                          editor.hybridExeFile.size,
+                                        )}
+                                        )
+                                      </span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      className="instance-peek-modal__close-btn"
+                                      aria-label={t('common_close')}
+                                      onClick={() =>
+                                        editor.setHybridExeFile(null)
+                                      }
+                                    >
+                                      <AppIcon name="close" size={14} />
+                                    </button>
+                                  </div>
+                                ) : form.hybridClientPath === '__custom__' ||
+                                  !editor.windowsClients.length ? (
                                   <label
                                     className="instance-editor-field"
                                     htmlFor="instanceEditorHybridClientCustom"
@@ -554,12 +687,13 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                                         autoComplete="off"
                                         spellCheck={false}
                                         value={form.hybridClientCustom}
-                                        onChange={(e) =>
+                                        onChange={(e) => {
+                                          editor.setHybridExeFile(null);
                                           setForm((f) => ({
                                             ...f,
                                             hybridClientCustom: e.target.value,
-                                          }))
-                                        }
+                                          }));
+                                        }}
                                       />
                                       <button
                                         type="button"
@@ -575,11 +709,6 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                                     </span>
                                   </label>
                                 ) : null}
-                                <p className="instance-editor-download-note instance-editor-download-note--info">
-                                  {t(
-                                    'instances_download_hybrid_update_warning',
-                                  )}
-                                </p>
                               </>
                             ) : (
                               <>

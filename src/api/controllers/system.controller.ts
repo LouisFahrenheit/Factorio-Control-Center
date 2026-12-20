@@ -17,11 +17,15 @@ import {
   Query,
   Req,
   Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
   ApiBody,
+  ApiConsumes,
   ApiHeader,
   ApiOperation,
   ApiParam,
@@ -38,6 +42,7 @@ import { resolveAppBuild } from '../../common/app-build.util';
 import { getDockerVolumes, isDockerContainer } from '../../common/docker.util';
 import { ChatSendDto } from '../../common/dto/api.dto';
 import { safeStr } from '../../common/trim.util';
+import { diskUpload, UPLOAD_LIMITS } from '../../common/upload.config';
 import { sanitizeContactLinkUrl } from '../../common/url-guard';
 import { SessionUser } from '../../common/types';
 import { FccConfigService } from '../../config/fcc-config.service';
@@ -677,5 +682,116 @@ export class SystemController {
   @ApiResponse({ status: 200, description: 'Update stopped' })
   factorioUpdateStop() {
     return this.bridge.submit('factorio_update_stop');
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('factorio/update/hybrid-clients')
+  @ApiTags('Factorio')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'List local Windows Factorio clients for hybrid core rebuild',
+  })
+  @ApiResponse({ status: 200, description: 'Discovered Windows clients' })
+  hybridClients(@Req() req: Request) {
+    const excludeInstanceId = safeStr(req.query?.excludeInstanceId || '');
+    return this.bridge.submit('instance_bootstrap_windows_clients', {
+      excludeInstanceId,
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Post('factorio/update/rebuild-hybrid')
+  @ApiTags('Factorio')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({ summary: 'Rebuild Windows hybrid headless core from client' })
+  @ApiResponse({ status: 200, description: 'Rebuild started' })
+  rebuildHybrid(@Body() body: Record<string, unknown>, @Req() req: Request) {
+    const u = this.user(req);
+    const tabs = Array.isArray(u?.tabs) ? u.tabs : [];
+    if (u?.role !== 'administrator' && !tabs.includes('control')) {
+      throw new ForbiddenException('forbidden_tab');
+    }
+    return this.bridge.submit('instance_bootstrap_rebuild_hybrid', {
+      ...body,
+      actor: this.bridge.webActor(u),
+    });
+  }
+
+  @UseGuards(AuthGuard)
+  @Post('factorio/update/rebuild-hybrid/upload')
+  @ApiTags('Factorio')
+  @ApiBearerAuth('bearer')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary: 'Upload factorio.exe from browser and rebuild Windows hybrid core',
+  })
+  @ApiResponse({ status: 200, description: 'Rebuild started' })
+  @UseInterceptors(FileInterceptor('file', diskUpload(UPLOAD_LIMITS.hybridExe)))
+  async rebuildHybridUpload(
+    @UploadedFile() file: Express.Multer.File,
+    @Body('instanceId') instanceId: string,
+    @Req() req: Request,
+  ) {
+    const u = this.user(req);
+    const tabs = Array.isArray(u?.tabs) ? u.tabs : [];
+    const cleanup = () => {
+      if (file?.path) {
+        try {
+          fs.unlinkSync(file.path);
+        } catch {
+          /* ignore */
+        }
+      }
+    };
+    if (u?.role !== 'administrator' && !tabs.includes('control')) {
+      cleanup();
+      throw new ForbiddenException('forbidden_tab');
+    }
+    if (!file?.path) {
+      throw new BadRequestException('hybrid_rebuild_upload_exe_only');
+    }
+    const origName = safeStr(file.originalname || '').toLowerCase();
+    if (!origName.endsWith('.exe')) {
+      cleanup();
+      throw new BadRequestException('hybrid_rebuild_upload_exe_only');
+    }
+    try {
+      const res = await this.bridge.submit(
+        'instance_bootstrap_rebuild_hybrid',
+        {
+          instanceId: safeStr(instanceId || ''),
+          hybridClientPath: file.path,
+          cleanupSourcePath: true,
+          actor: this.bridge.webActor(u),
+        },
+      );
+      if (res?.ok === false) {
+        cleanup();
+      }
+      return res;
+    } catch (err: unknown) {
+      cleanup();
+      throw err;
+    }
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('factorio/update/rebuild-hybrid/status')
+  @ApiTags('Factorio')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({ summary: 'Get hybrid core rebuild status' })
+  @ApiResponse({ status: 200, description: 'Rebuild status' })
+  rebuildHybridStatus() {
+    return this.bridge.submit('instance_bootstrap_status');
+  }
+
+  @UseGuards(AuthGuard)
+  @Post('factorio/update/rebuild-hybrid/stop')
+  @ApiTags('Factorio')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({ summary: 'Stop hybrid core rebuild process' })
+  @ApiResponse({ status: 200, description: 'Rebuild stopped' })
+  rebuildHybridStop() {
+    return this.bridge.submit('instance_bootstrap_stop');
   }
 }

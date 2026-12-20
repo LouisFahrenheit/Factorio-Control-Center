@@ -588,6 +588,17 @@ export function InstanceSettingsTab({
                         void settings.setRequireUniquePorts(checked)
                       }
                     />
+                    {s.is_windows ? (
+                      <SettingsToggleRow
+                        label={t('program_block_hybrid_downgrade_cb')}
+                        hint={t('program_block_hybrid_downgrade_tip')}
+                        htmlFor="cbSelectorBlockHybridDowngrade"
+                        checked={s.block_hybrid_downgrade !== false}
+                        onChange={(checked) =>
+                          void settings.setBlockHybridDowngrade(checked)
+                        }
+                      />
+                    ) : null}
                     <SettingsToggleRow
                       label={t('program_server_settings_default_public_off_cb')}
                       hint={t('program_server_settings_default_public_off_tip')}

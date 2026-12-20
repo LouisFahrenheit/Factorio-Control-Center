@@ -76,6 +76,7 @@ export class ProgramOpsService {
       sync_admins_across_instances: wp.sync_admins_across_instances,
       sync_whitelist_across_instances: wp.sync_whitelist_across_instances,
       require_unique_instance_game_ports: wp.require_unique_instance_game_ports,
+      block_hybrid_downgrade: wp.block_hybrid_downgrade !== false,
       server_settings_default_public_off: wp.server_settings_default_public_off,
       server_settings_apply_global_credentials:
         wp.server_settings_apply_global_credentials,
@@ -127,6 +128,7 @@ export class ProgramOpsService {
       effective_public_host: resolveDisplayHost(wp),
       effective_public_port: resolveDisplayPort(wp, resolveBindPort(wp)),
       is_docker: existsSync('/.dockerenv'),
+      is_windows: process.platform === 'win32',
     };
   }
 
@@ -208,6 +210,7 @@ export class ProgramOpsService {
       'sync_admins_across_instances',
       'sync_whitelist_across_instances',
       'require_unique_instance_game_ports',
+      'block_hybrid_downgrade',
       'server_settings_default_public_off',
       'server_settings_apply_global_credentials',
       'auto_download_missing_startup_deps',
@@ -251,6 +254,7 @@ export class ProgramOpsService {
         key === 'web_disable_effects' ||
         key.startsWith('sync_') ||
         key === 'require_unique_instance_game_ports' ||
+        key === 'block_hybrid_downgrade' ||
         key === 'server_settings_default_public_off' ||
         key === 'server_settings_apply_global_credentials' ||
         key === 'auto_download_missing_startup_deps' ||

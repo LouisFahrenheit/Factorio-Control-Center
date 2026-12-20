@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   closeSync,
   copyFileSync,
+  cpSync,
   createWriteStream,
   existsSync,
   mkdirSync,
@@ -14,13 +15,16 @@ import {
   renameSync,
 } from 'fs';
 import { tmpdir } from 'os';
-import { join, resolve } from 'path';
+import { dirname, join, resolve } from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { FccConfigService } from '../config/fcc-config.service';
 import { FactorioUpdateService } from '../ops/factorio-update/factorio-update.service';
 import { ensureServerSettingsOptionsFromWebPanel } from '../ops/ops-utils';
-import { markServerCreated } from '../ops/instance-server-data';
+import {
+  markFactorioUpdated,
+  markServerCreated,
+} from '../ops/instance-server-data';
 import { initializeInstanceServerFiles } from './instance-server-init';
 import { InstancesService } from './instances.service';
 import { safeTrim } from '../common/trim.util';
@@ -28,10 +32,23 @@ import {
   discoverWindowsFactorioClients,
   extractTarXzArchive,
   extractWindowsBinaryFromSource,
+  isWindowsHybridHeadlessInstall,
+  readBaseDataVersion,
   verifyHybridServerIntegrity,
 } from './windows-hybrid-headless.util';
 
 const execFileAsync = promisify(execFile);
+
+function compareVersionsAsc(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i += 1) {
+    const diff = (pa[i] ?? 0) - (pb[i] ?? 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
 
 interface BootstrapState {
   running: boolean;
@@ -42,6 +59,7 @@ interface BootstrapState {
   error: string;
   error_args: unknown[];
   server_path: string;
+  resolved_version: string;
   added_id: string;
   finished_at: number;
   stop_requested: boolean;
@@ -89,6 +107,7 @@ export class InstanceBootstrapService {
     const packageBuild = kwargs.packageBuild;
     const packageVersion = kwargs.packageVersion;
     const hybridClientPath = safeTrim(kwargs.hybridClientPath);
+    const cleanupSourcePath = Boolean(kwargs.cleanupSourcePath);
     const showExperimental =
       kwargs.showExperimental === true || kwargs.showExperimental === 'true';
     const addPayload: BootstrapAddPayload = {
@@ -116,16 +135,272 @@ export class InstanceBootstrapService {
       showExperimental,
       addPayload,
       hybridClientPath,
+      cleanupSourcePath,
     ).finally(() => {
       this.thread = null;
     });
     return { ok: true, started: true };
   }
 
-  async discoverWindowsClients(): Promise<Record<string, unknown>> {
-    const existing = this.instances.load().items || [];
+  async discoverWindowsClients(
+    kwargs: Record<string, unknown> = {},
+  ): Promise<Record<string, unknown>> {
+    const excludeId = safeTrim(kwargs.excludeInstanceId);
+    const existing = (this.instances.load().items || []).filter(
+      (it) => !excludeId || String(it.id || '') !== excludeId,
+    );
     const clients = await discoverWindowsFactorioClients(existing);
-    return { ok: true, clients };
+    return {
+      ok: true,
+      clients,
+      blockHybridDowngrade:
+        this.config.webPanel.block_hybrid_downgrade !== false,
+    };
+  }
+
+  rebuildHybrid(kwargs: Record<string, unknown>): Record<string, unknown> {
+    if (process.platform !== 'win32') {
+      return { ok: false, error: 'hybrid_rebuild_not_supported' };
+    }
+    if (this.state.running) {
+      return { ok: false, error: 'instance_bootstrap_busy' };
+    }
+    const instanceId = safeTrim(kwargs.instanceId);
+    if (!instanceId) {
+      return { ok: false, error: 'api_error_unknown_instance' };
+    }
+    const inst = this.instances.getById(instanceId);
+    if (!inst) {
+      return { ok: false, error: 'api_error_unknown_instance' };
+    }
+    const serverPath = resolve(String(inst.serverPath || ''));
+    if (!isWindowsHybridHeadlessInstall(serverPath)) {
+      return { ok: false, error: 'hybrid_rebuild_not_hybrid' };
+    }
+    const hybridClientPath = safeTrim(kwargs.hybridClientPath);
+    const cleanupSourcePath = Boolean(kwargs.cleanupSourcePath);
+
+    this.state = {
+      ...this.idleState(),
+      running: true,
+      phase: 'prepare',
+      target_path: serverPath,
+      stop_requested: false,
+    };
+    this.thread = this.runRebuildHybridWorker(
+      instanceId,
+      serverPath,
+      hybridClientPath,
+      cleanupSourcePath,
+    ).finally(() => {
+      this.thread = null;
+    });
+    return { ok: true, started: true };
+  }
+
+  private async runRebuildHybridWorker(
+    instanceId: string,
+    serverPath: string,
+    hybridClientPath: string,
+    cleanupSourcePath = false,
+  ): Promise<void> {
+    let sourcePath = safeTrim(hybridClientPath);
+    const parentDir = dirname(serverPath);
+    const stageId = Date.now();
+    const stageRoot = join(parentDir, `.fcc_hybrid_stage_${stageId}`);
+    const stageBinDir = join(tmpdir(), `fcc_hybrid_rebuild_bin_${stageId}`);
+    const tmpArchive = join(tmpdir(), `fcc_hybrid_rebuild_${stageId}.tar.xz`);
+
+    try {
+      if (!sourcePath) {
+        const existing = (this.instances.load().items || []).filter(
+          (it) => String(it.id || '') !== instanceId,
+        );
+        const discovered = await discoverWindowsFactorioClients(existing);
+        if (!discovered.length) {
+          throw new Error('instance_hybrid_client_not_found');
+        }
+        sourcePath = discovered[0].path;
+      }
+
+      this.cancelCheck();
+      this.set({ phase: 'prepare' });
+      const extracted = await extractWindowsBinaryFromSource(
+        sourcePath,
+        stageBinDir,
+      );
+
+      const currentServerVer = readBaseDataVersion(serverPath);
+      if (
+        this.config.webPanel.block_hybrid_downgrade !== false &&
+        currentServerVer &&
+        compareVersionsAsc(extracted.version, currentServerVer) < 0
+      ) {
+        const err = new Error('hybrid_rebuild_downgrade_blocked') as Error & {
+          errorArgs?: unknown[];
+        };
+        err.errorArgs = [currentServerVer, extracted.version];
+        throw err;
+      }
+
+      this.cancelCheck();
+      const url = `https://www.factorio.com/get-download/${encodeURIComponent(extracted.version)}/headless/linux64`;
+      this.set({
+        phase: 'download',
+        resolved_version: extracted.version,
+        download_cur: 0,
+        download_tot: 0,
+      });
+      await this.downloadWithResume(url, tmpArchive, (done, total) => {
+        this.set({ download_cur: done, download_tot: total });
+      });
+
+      this.cancelCheck();
+      this.set({ phase: 'extract' });
+      mkdirSync(stageRoot, { recursive: true });
+      await extractTarXzArchive(tmpArchive, stageRoot);
+
+      this.cancelCheck();
+      let detected = this.detectServerRoot(stageRoot);
+      if (!detected) throw new Error('instance_template_invalid');
+      detected = this.flattenExtractedRoot(stageRoot, detected);
+
+      const linuxBinDir = join(detected, 'bin');
+      if (existsSync(linuxBinDir)) {
+        rmSync(linuxBinDir, { recursive: true, force: true });
+      }
+      const stagedTargetBin = join(detected, 'bin', 'x64');
+      mkdirSync(stagedTargetBin, { recursive: true });
+      copyFileSync(
+        join(stageBinDir, 'factorio.exe'),
+        join(stagedTargetBin, 'factorio.exe'),
+      );
+      const stagedSteamDll = join(stageBinDir, 'steam_api64.dll');
+      const existingSteamDll = join(
+        serverPath,
+        'bin',
+        'x64',
+        'steam_api64.dll',
+      );
+      if (existsSync(stagedSteamDll)) {
+        copyFileSync(stagedSteamDll, join(stagedTargetBin, 'steam_api64.dll'));
+      } else if (existsSync(existingSteamDll)) {
+        copyFileSync(
+          existingSteamDll,
+          join(stagedTargetBin, 'steam_api64.dll'),
+        );
+      }
+
+      this.cancelCheck();
+      this.set({ phase: 'verify' });
+      await verifyHybridServerIntegrity(detected);
+
+      this.cancelCheck();
+      this.set({ phase: 'apply' });
+      this.swapCoreDirectories(detected, serverPath, stageId);
+      markFactorioUpdated(serverPath);
+
+      this.set({
+        running: false,
+        phase: 'done',
+        server_path: serverPath,
+        finished_at: Date.now() / 1000,
+      });
+    } catch (e: unknown) {
+      const err = e as Error & { errorArgs?: unknown[] };
+      const msg = err instanceof Error ? err.message : String(e);
+      if (msg === 'cancelled') {
+        this.log.warn('Hybrid core rebuild cancelled by user');
+        this.set({
+          running: false,
+          phase: 'cancelled',
+          error: '',
+          error_args: [],
+          finished_at: Date.now() / 1000,
+        });
+        return;
+      }
+      this.log.warn(`Hybrid core rebuild failed: ${msg}`);
+      this.set({
+        running: false,
+        phase: 'error',
+        error: msg || 'instance_template_download_failed',
+        error_args: Array.isArray(err.errorArgs) ? err.errorArgs : [],
+        finished_at: Date.now() / 1000,
+      });
+    } finally {
+      const cleanupList = [tmpArchive, stageBinDir, stageRoot];
+      if (cleanupSourcePath && sourcePath) {
+        cleanupList.push(sourcePath);
+      }
+      for (const p of cleanupList) {
+        try {
+          rmSync(p, { recursive: true, force: true });
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  }
+
+  /**
+   * Swaps only core `bin` and `data` directories so saves, mods, and configs stay intact.
+   * Rolls back moved directories if the replacement fails.
+   */
+  private swapCoreDirectories(
+    sourceRoot: string,
+    serverPath: string,
+    stamp: number,
+  ): void {
+    const dirs = ['bin', 'data'] as const;
+    const backups: { live: string; backup: string }[] = [];
+
+    try {
+      for (const name of dirs) {
+        const src = join(sourceRoot, name);
+        const live = join(serverPath, name);
+        const backup = join(serverPath, `${name}.fcc_old_${stamp}`);
+        if (!existsSync(src)) {
+          throw new Error('instance_template_invalid');
+        }
+        if (existsSync(live)) {
+          renameSync(live, backup);
+          backups.push({ live, backup });
+        }
+        try {
+          renameSync(src, live);
+        } catch (err: unknown) {
+          const code = (err as { code?: string }).code;
+          if (code === 'EXDEV') {
+            cpSync(src, live, { recursive: true, force: true });
+          } else {
+            throw err;
+          }
+        }
+      }
+    } catch (err: unknown) {
+      for (const { live, backup } of backups.reverse()) {
+        try {
+          if (existsSync(live)) {
+            rmSync(live, { recursive: true, force: true });
+          }
+          if (existsSync(backup)) {
+            renameSync(backup, live);
+          }
+        } catch {
+          /* best effort rollback */
+        }
+      }
+      throw err;
+    }
+
+    for (const { backup } of backups) {
+      try {
+        rmSync(backup, { recursive: true, force: true });
+      } catch {
+        /* ignore stale backup cleanup */
+      }
+    }
   }
 
   status(): Record<string, unknown> {
@@ -154,6 +429,7 @@ export class InstanceBootstrapService {
       error: '',
       error_args: [],
       server_path: '',
+      resolved_version: '',
       added_id: '',
       finished_at: 0,
       stop_requested: false,
@@ -171,6 +447,7 @@ export class InstanceBootstrapService {
     showExperimental: boolean,
     addPayload: BootstrapAddPayload,
     hybridClientPath = '',
+    cleanupSourcePath = false,
   ): Promise<void> {
     try {
       await this.downloadAndExtract(
@@ -211,6 +488,14 @@ export class InstanceBootstrapService {
         error_args: Array.isArray(err.errorArgs) ? err.errorArgs : [],
         finished_at: Date.now() / 1000,
       });
+    } finally {
+      if (cleanupSourcePath && hybridClientPath) {
+        try {
+          rmSync(hybridClientPath, { force: true });
+        } catch {
+          /* ignore */
+        }
+      }
     }
   }
 
@@ -355,7 +640,12 @@ export class InstanceBootstrapService {
 
       this.cancelCheck();
       const url = `https://www.factorio.com/get-download/${encodeURIComponent(extracted.version)}/headless/linux64`;
-      this.set({ phase: 'download', download_cur: 0, download_tot: 0 });
+      this.set({
+        phase: 'download',
+        resolved_version: extracted.version,
+        download_cur: 0,
+        download_tot: 0,
+      });
       await this.downloadWithResume(url, tmpArchive, (done, total) => {
         this.set({ download_cur: done, download_tot: total });
       });

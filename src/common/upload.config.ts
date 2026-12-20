@@ -18,6 +18,7 @@ export const UPLOAD_LIMITS = {
   modpack: 4 * GB,
   save: 2 * GB,
   panelBackup: 2 * GB,
+  hybridExe: 256 * MB,
   tls: 64 * KB,
   mapPreset: 5 * MB,
 } as const;

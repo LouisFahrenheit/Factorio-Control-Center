@@ -231,5 +231,6 @@ export interface BootstrapStatus {
   download_cur?: number;
   download_tot?: number;
   server_path?: string;
+  resolved_version?: string;
   added_id?: string;
 }

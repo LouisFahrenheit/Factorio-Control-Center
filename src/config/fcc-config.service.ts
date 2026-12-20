@@ -40,6 +40,7 @@ export interface WebPanelIni {
   sync_admins_across_instances: boolean;
   sync_whitelist_across_instances: boolean;
   require_unique_instance_game_ports: boolean;
+  block_hybrid_downgrade: boolean;
   server_settings_default_public_off: boolean;
   server_settings_apply_global_credentials: boolean;
   auto_download_missing_startup_deps: boolean;
@@ -239,6 +240,11 @@ export class FccConfigService implements OnModuleInit {
       require_unique_instance_game_ports: overrideBool(
         'require_unique_instance_game_ports',
         'REQUIRE_UNIQUE_INSTANCE_GAME_PORTS',
+        true,
+      ),
+      block_hybrid_downgrade: overrideBool(
+        'block_hybrid_downgrade',
+        'BLOCK_HYBRID_DOWNGRADE',
         true,
       ),
       server_settings_default_public_off: overrideBool(

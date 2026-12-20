@@ -61,6 +61,7 @@ const ADMIN_ONLY_INSTANCE_PANEL_KEYS = [
   'sync_admins_across_instances',
   'sync_whitelist_across_instances',
   'require_unique_instance_game_ports',
+  'block_hybrid_downgrade',
   'server_settings_default_public_off',
   'server_settings_apply_global_credentials',
   'public_page_enabled',

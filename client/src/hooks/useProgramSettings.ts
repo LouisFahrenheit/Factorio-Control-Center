@@ -211,6 +211,21 @@ export function useProgramSettings(
     [saveField],
   );
 
+  const setBlockHybridDowngrade = useCallback(
+    async (checked: boolean) => {
+      setDraft((d) => ({ ...d, block_hybrid_downgrade: checked }));
+      try {
+        await saveField({ block_hybrid_downgrade: checked });
+      } catch {
+        setDraft((d) => ({
+          ...d,
+          block_hybrid_downgrade: !checked,
+        }));
+      }
+    },
+    [saveField],
+  );
+
   const setServerSettingsDefaultPublicOff = useCallback(
     async (checked: boolean) => {
       setDraft((d) => ({ ...d, server_settings_default_public_off: checked }));
@@ -665,6 +680,7 @@ export function useProgramSettings(
     setSyncAdmins,
     setSyncWhitelist,
     setRequireUniquePorts,
+    setBlockHybridDowngrade,
     setServerSettingsDefaultPublicOff,
     setServerSettingsApplyGlobalCredentials,
     setLogWriteInstance,

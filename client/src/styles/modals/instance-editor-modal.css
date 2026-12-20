@@ -10,6 +10,7 @@
 
 .instance-path-edit .input {
   flex: 1 1 auto;
+  min-width: 0;
   max-width: none;
 }
 
@@ -566,7 +567,7 @@
 }
 
 .fu-modal.instance-editor-modal {
-  width: min(860px, 98vw);
+  width: min(940px, 98vw);
   max-height: calc(100dvh - 2 * max(12px, 2vh) - 8px);
   border-radius: 11px;
 }

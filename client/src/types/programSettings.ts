@@ -5,6 +5,7 @@ export interface ProgramSettings {
   sync_admins_across_instances?: boolean;
   sync_whitelist_across_instances?: boolean;
   require_unique_instance_game_ports?: boolean;
+  block_hybrid_downgrade?: boolean;
   server_settings_default_public_off?: boolean;
   server_settings_apply_global_credentials?: boolean;
   auto_download_missing_startup_deps?: boolean;
@@ -27,6 +28,7 @@ export interface ProgramSettings {
   effective_public_host?: string;
   effective_public_port?: number;
   is_docker?: boolean;
+  is_windows?: boolean;
   log_write_instance?: boolean;
   log_write_web?: boolean;
   log_write_maintenance?: boolean;

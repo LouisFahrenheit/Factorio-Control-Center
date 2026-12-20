@@ -139,6 +139,7 @@ describe('InstanceBootstrapService', () => {
         error: '',
         error_args: [],
         server_path: '',
+        resolved_version: '',
         added_id: '',
         finished_at: 0,
         stop_requested: false,
