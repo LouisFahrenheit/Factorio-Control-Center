@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence, type Variants } from 'motion/react';
 import { api } from '../api/client';
@@ -8,11 +8,13 @@ import {
   setLocalLanguageOverride,
 } from '../i18n/locale';
 import { AppIcon } from '../components/AppIcon';
+import { SearchField } from '../components/SearchField';
 import type { InstanceItem } from '../types/instance';
 import {
   IconUsers,
   IconSettings,
   IconList,
+  IconLock,
   IconPlayerPlay,
   IconCopy,
   IconCheck,
@@ -73,6 +75,7 @@ export default function PublicServersPage() {
     name: string;
     mods: { name: string; title: string; version?: string }[];
   } | null>(null);
+  const [modsSearch, setModsSearch] = useState('');
   const [playersModal, setPlayersModal] = useState<{
     id: string;
     name: string;
@@ -143,6 +146,17 @@ export default function PublicServersPage() {
   const onlineServersCount = servers.filter(
     (s) => s.status === 'running',
   ).length;
+
+  const filteredModalMods = useMemo(() => {
+    if (!modsModal) return [];
+    const q = modsSearch.trim().toLowerCase();
+    if (!q) return modsModal.mods;
+    return modsModal.mods.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        (m.title && m.title.toLowerCase().includes(q)),
+    );
+  }, [modsModal, modsSearch]);
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text).then(() => {
@@ -623,7 +637,7 @@ export default function PublicServersPage() {
                   {t('no_public_servers')}
                 </h3>
                 <p style={{ margin: 0, opacity: 0.5 }}>
-                  Check back later for new servers to join.
+                  {t('public_servers_empty_hint')}
                 </p>
               </div>
             ) : (
@@ -724,6 +738,22 @@ export default function PublicServersPage() {
                               >
                                 {server.name}
                               </h3>
+                              {server.hasPassword && (
+                                <span
+                                  title={t('public_servers_password_protected')}
+                                  aria-label={t(
+                                    'public_servers_password_protected',
+                                  )}
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    color: 'var(--accent)',
+                                    opacity: 0.9,
+                                  }}
+                                >
+                                  <IconLock size={15} stroke={2} />
+                                </span>
+                              )}
                               {readyIcons && (
                                 <div
                                   style={{
@@ -1008,7 +1038,7 @@ export default function PublicServersPage() {
                                 color: 'var(--text-main)',
                               }}
                             >
-                              {server.gameVersion || 'Unknown'}
+                              {server.gameVersion || t('common_unknown')}
                             </span>
                             <span style={{ opacity: 0.4, fontSize: '0.7rem' }}>
                               ↗
@@ -1036,6 +1066,7 @@ export default function PublicServersPage() {
                                 (server.modsCount || 0) > 0 &&
                                 server.publicMods?.length
                               ) {
+                                setModsSearch('');
                                 setModsModal({
                                   id: String(server.id),
                                   name: String(server.name || ''),
@@ -1218,7 +1249,10 @@ export default function PublicServersPage() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            onClick={() => setModsModal(null)}
+            onClick={() => {
+              setModsModal(null);
+              setModsSearch('');
+            }}
             style={{
               position: 'fixed',
               inset: 0,
@@ -1303,7 +1337,10 @@ export default function PublicServersPage() {
                     }}
                   >
                     <IconServer size={14} />
-                    {modsModal.name} &mdash; {modsModal.mods.length}{' '}
+                    {modsModal.name} &mdash;{' '}
+                    {modsSearch.trim()
+                      ? `${filteredModalMods.length} / ${modsModal.mods.length}`
+                      : modsModal.mods.length}{' '}
                     {t('public_servers_mods_label')}
                   </div>
                 </div>
@@ -1311,15 +1348,37 @@ export default function PublicServersPage() {
                   type="button"
                   className="login-portal__input-toggle"
                   style={{ position: 'relative' }}
-                  onClick={() => setModsModal(null)}
+                  onClick={() => {
+                    setModsModal(null);
+                    setModsSearch('');
+                  }}
                 >
                   ✕
                 </button>
               </div>
+              {modsModal.mods.length > 15 && (
+                <div
+                  style={{
+                    padding: '0.85rem 1.5rem 0',
+                    position: 'relative',
+                    zIndex: 10,
+                  }}
+                >
+                  <SearchField
+                    placeholder={t('search_placeholder')}
+                    aria-label={t('search_placeholder')}
+                    autoComplete="off"
+                    spellCheck={false}
+                    value={modsSearch}
+                    onChange={(e) => setModsSearch(e.target.value)}
+                    style={{ width: '100%', maxWidth: '100%' }}
+                  />
+                </div>
+              )}
               <div
                 style={{
                   overflowY: 'auto',
-                  padding: '1.5rem',
+                  padding: '1.25rem 1.5rem 1.5rem',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.35rem',
@@ -1327,41 +1386,54 @@ export default function PublicServersPage() {
                   zIndex: 10,
                 }}
               >
-                {modsModal.mods.map((mod) => (
+                {filteredModalMods.length === 0 ? (
                   <div
-                    key={mod.name}
                     style={{
-                      padding: '0.5rem 0.75rem',
-                      background: 'rgba(0,0,0,0.3)',
-                      border: '1px solid rgba(255,255,255,0.05)',
-                      borderRadius: '4px',
-                      fontSize: '0.85rem',
+                      textAlign: 'center',
+                      padding: '2rem 1rem',
                       color: 'var(--text-muted)',
-                      wordBreak: 'break-all',
-                      display: 'flex',
-                      alignItems: 'baseline',
-                      flexWrap: 'wrap',
+                      fontSize: '0.9rem',
                     }}
                   >
-                    <span
-                      style={{ color: 'var(--text-main)', fontWeight: 500 }}
-                    >
-                      {mod.title || mod.name}
-                    </span>
-                    {mod.version && (
-                      <span
-                        style={{
-                          fontSize: '0.75rem',
-                          opacity: 0.5,
-                          marginLeft: '0.55rem',
-                          fontFamily: 'monospace',
-                        }}
-                      >
-                        v{mod.version}
-                      </span>
-                    )}
+                    {t('public_servers_mods_no_results')}
                   </div>
-                ))}
+                ) : (
+                  filteredModalMods.map((mod) => (
+                    <div
+                      key={mod.name}
+                      style={{
+                        padding: '0.5rem 0.75rem',
+                        background: 'rgba(0,0,0,0.3)',
+                        border: '1px solid rgba(255,255,255,0.05)',
+                        borderRadius: '4px',
+                        fontSize: '0.85rem',
+                        color: 'var(--text-muted)',
+                        wordBreak: 'break-all',
+                        display: 'flex',
+                        alignItems: 'baseline',
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span
+                        style={{ color: 'var(--text-main)', fontWeight: 500 }}
+                      >
+                        {mod.title || mod.name}
+                      </span>
+                      {mod.version && (
+                        <span
+                          style={{
+                            fontSize: '0.75rem',
+                            opacity: 0.5,
+                            marginLeft: '0.55rem',
+                            fontFamily: 'monospace',
+                          }}
+                        >
+                          v{mod.version}
+                        </span>
+                      )}
+                    </div>
+                  ))
+                )}
               </div>
               {publicPageAllowModDownloads && (
                 <div
@@ -1702,7 +1774,7 @@ export default function PublicServersPage() {
                         fontFamily: 'monospace',
                       }}
                     >
-                      {infoModal.gameVersion || 'Unknown'}
+                      {infoModal.gameVersion || t('common_unknown')}
                     </span>
                   </div>
 
@@ -1759,16 +1831,60 @@ export default function PublicServersPage() {
                     >
                       {infoModal.serverSettingsName ||
                         infoModal.name ||
-                        'Unknown'}
+                        t('common_unknown')}
                     </span>
                   </div>
 
-                  {/* Description from Settings */}
+                  {/* Full Public Description & Server Settings Description */}
+                  {(() => {
+                    const pubDesc = String(
+                      infoModal.publicDescription || '',
+                    ).trim();
+                    const srvDesc = String(
+                      infoModal.serverSettingsDesc || '',
+                    ).trim();
+                    const combined =
+                      pubDesc && srvDesc && pubDesc !== srvDesc
+                        ? `${pubDesc}\n\n${srvDesc}`
+                        : pubDesc || srvDesc;
+                    return (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.2rem',
+                          paddingBottom: '0.5rem',
+                          borderBottom: '1px solid rgba(255,255,255,0.05)',
+                        }}
+                      >
+                        <span
+                          style={{
+                            color: 'var(--text-muted)',
+                            fontSize: '0.9rem',
+                          }}
+                        >
+                          {t('common_description')}
+                        </span>
+                        <span
+                          style={{
+                            color: 'var(--text-main)',
+                            fontSize: '0.9rem',
+                            whiteSpace: 'pre-line',
+                            opacity: combined ? 1 : 0.5,
+                          }}
+                        >
+                          {combined || t('no_description')}
+                        </span>
+                      </div>
+                    );
+                  })()}
+
+                  {/* Password Protection */}
                   <div
                     style={{
                       display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.2rem',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
                       paddingBottom: '0.5rem',
                       borderBottom: '1px solid rgba(255,255,255,0.05)',
                     }}
@@ -1776,17 +1892,19 @@ export default function PublicServersPage() {
                     <span
                       style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}
                     >
-                      {t('common_description')}
+                      {t('public_servers_password_protected')}
                     </span>
                     <span
                       style={{
-                        color: 'var(--text-main)',
-                        fontSize: '0.9rem',
-                        whiteSpace: 'pre-line',
-                        opacity: infoModal.serverSettingsDesc ? 1 : 0.5,
+                        fontWeight: 600,
+                        fontSize: '0.8rem',
+                        color: infoModal.hasPassword
+                          ? 'var(--accent)'
+                          : 'var(--text-muted)',
+                        textTransform: 'uppercase',
                       }}
                     >
-                      {infoModal.serverSettingsDesc || t('no_description')}
+                      {infoModal.hasPassword ? t('common_yes') : t('common_no')}
                     </span>
                   </div>
 

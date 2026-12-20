@@ -39,6 +39,7 @@ export interface InstanceItem {
   serverSettingsAutoPause?: boolean;
   serverSettingsMaxPlayers?: number;
   serverSettingsAfkAutokick?: number;
+  hasPassword?: boolean;
 }
 
 export interface HostMemoryInfo {

@@ -84,6 +84,7 @@ export interface InstanceSummaryRow {
   serverSettingsAutoPause?: boolean;
   serverSettingsMaxPlayers?: number;
   serverSettingsAfkAutokick?: number;
+  hasPassword?: boolean;
 }
 
 @Injectable()
@@ -106,6 +107,7 @@ export class InstanceSummaryService implements OnModuleDestroy {
         visibility_lan: boolean;
         visibility_public: boolean;
         require_user_verification: boolean;
+        has_password: boolean;
       };
     }
   >();
@@ -286,6 +288,7 @@ export class InstanceSummaryService implements OnModuleDestroy {
       visibility_lan: false,
       visibility_public: false,
       require_user_verification: false,
+      has_password: false,
     };
     if (!existsSync(settingsPath)) {
       return defaults;
@@ -316,6 +319,9 @@ export class InstanceSummaryService implements OnModuleDestroy {
         visibility_lan: !!vis.lan,
         visibility_public: !!vis.public,
         require_user_verification: !!data.require_user_verification,
+        has_password:
+          typeof data.game_password === 'string' &&
+          data.game_password.trim().length > 0,
       };
       this.settingsCache.set(settingsPath, { mtime, details });
       return details;
@@ -450,6 +456,7 @@ export class InstanceSummaryService implements OnModuleDestroy {
       serverSettingsAutoPause: settings.auto_pause,
       serverSettingsMaxPlayers: settings.max_players,
       serverSettingsAfkAutokick: settings.afk_autokick_interval,
+      hasPassword: settings.has_password,
     };
   }
 }

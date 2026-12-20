@@ -24,6 +24,7 @@ import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import { useUserShowServerListModBadges } from '../../hooks/useUserShowServerListModBadges';
 import { useUserShowServerListSpaceAgeBadge } from '../../hooks/useUserShowServerListSpaceAgeBadge';
 import { webEffectsReduced } from '../../theme/webEffects';
+import { IconLock } from '@tabler/icons-react';
 import { AppIcon } from '../AppIcon';
 import { saveDisplayLabel } from '../../lib/saveUtils';
 import { InstanceGameVersionCell } from './InstanceGameVersionCell';
@@ -342,6 +343,15 @@ export function InstanceTable({
                           aria-label={t('instances_block_updates_icon_title')}
                         >
                           <AppIcon name="update_disabled" size={18} />
+                        </span>
+                      )}
+                      {it.hasPassword && (
+                        <span
+                          className="instance-name-mark-icon"
+                          title={t('public_servers_password_protected')}
+                          aria-label={t('public_servers_password_protected')}
+                        >
+                          <IconLock size={15} stroke={2} />
                         </span>
                       )}
                     </span>

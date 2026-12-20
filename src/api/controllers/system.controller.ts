@@ -451,6 +451,7 @@ export class SystemController {
           serverSettingsAutoPause: it.serverSettingsAutoPause,
           serverSettingsMaxPlayers: it.serverSettingsMaxPlayers,
           serverSettingsAfkAutokick: it.serverSettingsAfkAutokick,
+          hasPassword: Boolean(it.hasPassword),
         };
       });
     return { ok: true, items: publicItems };

@@ -7,6 +7,7 @@ import {
 } from 'react';
 import {
   IconClock,
+  IconLock,
   IconPackage,
   IconServer,
   IconUsers,
@@ -279,6 +280,15 @@ export function InstanceCards({
                       aria-label={t('instances_block_updates_icon_title')}
                     >
                       <AppIcon name="update_disabled" size={16} />
+                    </span>
+                  )}
+                  {it.hasPassword && (
+                    <span
+                      className="instance-name-mark-icon"
+                      title={t('public_servers_password_protected')}
+                      aria-label={t('public_servers_password_protected')}
+                    >
+                      <IconLock size={14} stroke={2} />
                     </span>
                   )}
                 </div>
