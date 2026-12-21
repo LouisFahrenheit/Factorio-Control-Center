@@ -179,6 +179,21 @@ export class TelegramService implements OnModuleDestroy {
     return `🔧 <b>Maintenance</b>\n<b>${this.esc(instanceName)}</b> entered maintenance mode.`;
   }
 
+  fmtMaintenanceFailed(
+    instanceName: string,
+    taskName: string,
+    actionType: string,
+    error: string,
+  ): string {
+    const label = taskName ? `${taskName} (${actionType})` : actionType;
+    return (
+      `⚠️ <b>Maintenance Failed</b>\n` +
+      `Server: <b>${this.esc(instanceName)}</b>\n` +
+      `Task: <i>${this.esc(label)}</i>\n` +
+      `Error: <code>${this.esc(error)}</code>`
+    );
+  }
+
   fmtFactorioUpdate(
     latestVersion: string,
     servers: Array<{ name: string; currentVersion?: string }>,

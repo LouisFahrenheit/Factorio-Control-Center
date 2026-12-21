@@ -198,6 +198,33 @@ export class NotificationsService {
     });
   }
 
+  async onMaintenanceFailed(
+    instanceId: string,
+    info: { taskName?: string; actionType?: string; error: string },
+  ): Promise<void> {
+    const { cfg, name } = this.resolveInstance(instanceId);
+    if (!cfg || !cfg.notif_maintenance) return;
+    const silent = cfg.notif_silent_events.includes('maintenance');
+    const taskName = String(info.taskName || '').trim();
+    const actionType = String(info.actionType || 'maintenance').trim();
+    const error = String(info.error || 'unknown_error').trim();
+    await this.dispatch(cfg, instanceId, name, 'maintenance', {
+      telegram: () =>
+        this.telegram.sendMessage(
+          cfg.telegram_bot_token,
+          cfg.telegram_chat_id,
+          this.telegram.fmtMaintenanceFailed(name, taskName, actionType, error),
+          silent,
+        ),
+      extra: {
+        failed: true,
+        task_name: taskName || undefined,
+        action_type: actionType,
+        error,
+      },
+    });
+  }
+
   async onServerBackupSuccess(
     instanceId: string,
     info: {

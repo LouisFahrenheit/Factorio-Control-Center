@@ -60,6 +60,9 @@ interface MaintenanceTasksBarProps {
   shownCount?: number;
   totalCount?: number;
   activeCount: number;
+  runningCount?: number;
+  queuedCount?: number;
+  deferredCount?: number;
   onRefresh?: () => void;
   onOpenAdd: () => void;
   onDeactivateAll: () => void;
@@ -85,6 +88,9 @@ export function MaintenanceTasksBar({
   onMoveColumn,
   onResetColumns,
   activeCount,
+  runningCount = 0,
+  queuedCount = 0,
+  deferredCount = 0,
   onRefresh,
   onOpenAdd,
   onDeactivateAll,
@@ -141,6 +147,27 @@ export function MaintenanceTasksBar({
           </select>
         )}
       </div>
+
+      {/* 3. Индикатор очереди / выполнения */}
+      {(runningCount > 0 || queuedCount > 0 || deferredCount > 0) && (
+        <div className="maintenance-queue-status" aria-live="polite">
+          {runningCount > 0 && (
+            <span className="maintenance-queue-status__pill maintenance-queue-status__pill--running">
+              {t('maintenance_status_running_count', runningCount)}
+            </span>
+          )}
+          {queuedCount > 0 && (
+            <span className="maintenance-queue-status__pill">
+              {t('maintenance_status_queued_count', queuedCount)}
+            </span>
+          )}
+          {deferredCount > 0 && (
+            <span className="maintenance-queue-status__pill">
+              {t('maintenance_status_deferred_count', deferredCount)}
+            </span>
+          )}
+        </div>
+      )}
 
       {/* 3. Кнопка обновления */}
       {onRefresh && (

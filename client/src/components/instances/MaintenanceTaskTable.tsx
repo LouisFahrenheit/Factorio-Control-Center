@@ -268,10 +268,40 @@ export function MaintenanceTaskTable({
 
               // Options
               const opts = task.options || {};
-              const isMaint = !!opts.maintenance;
-              const isMods = !!opts.update_mods && !isMaint;
-              const isServer = !!opts.update_factorio && !isMaint;
-              const isRestartOnly = !isMaint && !isMods && !isServer;
+              const hasExplicit =
+                'run_rcon' in opts || 'restart_server' in opts;
+              const legacyType =
+                opts.action_type ||
+                (opts.maintenance
+                  ? 'maintenance'
+                  : opts.update_mods || opts.update_factorio
+                    ? 'update'
+                    : 'restart');
+              const isRcon = hasExplicit
+                ? !!opts.run_rcon
+                : legacyType === 'rcon_command';
+              const isMaint = hasExplicit
+                ? !!opts.maintenance
+                : legacyType === 'maintenance';
+              const isMods = hasExplicit
+                ? !!opts.update_mods
+                : legacyType === 'update' && !!opts.update_mods;
+              const isServer = hasExplicit
+                ? !!opts.update_factorio
+                : legacyType === 'update' && !!opts.update_factorio;
+              const isRestartOnly =
+                !isMaint &&
+                !isServer &&
+                !isMods &&
+                (hasExplicit
+                  ? !!opts.restart_server
+                  : legacyType === 'restart');
+              const isOnlyIfUpdates =
+                (isServer || isMods) && !!opts.restart_only_if_updates;
+              const skipPlayers = !!opts.skip_if_players_online;
+              const deferPlayers =
+                skipPlayers && opts.players_online_policy === 'defer';
+              const rconCmd = String(opts.rcon_command || '').trim();
 
               const rowClass = [
                 'access-users-row',
@@ -311,14 +341,29 @@ export function MaintenanceTaskTable({
                       )}
                       <div className="maintenance-table-schedule-cell">
                         <span className="maintenance-table-schedule-title">
-                          {scheduleTitle}
+                          {task.name || task.options?.task_name ? (
+                            <>
+                              <strong>
+                                {task.name || task.options?.task_name}
+                              </strong>
+                              <span
+                                className="muted"
+                                style={{ marginLeft: 6, fontSize: '0.88em' }}
+                              >
+                                {scheduleTitle}
+                              </span>
+                            </>
+                          ) : (
+                            scheduleTitle
+                          )}
                         </span>
-                        {!task.manual_only && (
-                          <span className="maintenance-table-time-text">
-                            <IconClock size={13} />
-                            <span>{timeFormatted}</span>
-                          </span>
-                        )}
+                        {!task.manual_only &&
+                          task.options?.schedule_mode !== 'interval' && (
+                            <span className="maintenance-table-time-text">
+                              <IconClock size={13} />
+                              <span>{timeFormatted}</span>
+                            </span>
+                          )}
                       </div>
                     </div>
                   </td>
@@ -390,8 +435,29 @@ export function MaintenanceTaskTable({
                                 ...(isMaint
                                   ? [t('maintenance_card_tag_maintenance')]
                                   : []),
+                                ...(isRcon
+                                  ? [
+                                      rconCmd
+                                        ? `RCON: ${rconCmd.length > 22 ? rconCmd.slice(0, 21) + '…' : rconCmd}`
+                                        : t('maintenance_action_type_rcon'),
+                                    ]
+                                  : []),
                                 ...(isRestartOnly
                                   ? [t('maintenance_card_tag_none')]
+                                  : []),
+                                ...(isOnlyIfUpdates
+                                  ? [t('maintenance_card_tag_only_if_updates')]
+                                  : []),
+                                ...(skipPlayers
+                                  ? [
+                                      deferPlayers
+                                        ? t(
+                                            'maintenance_card_tag_defer_players',
+                                          )
+                                        : t(
+                                            'maintenance_card_tag_skip_players',
+                                          ),
+                                    ]
                                   : []),
                               ]}
                               maxVisible={3}

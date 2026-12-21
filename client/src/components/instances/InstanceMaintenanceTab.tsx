@@ -386,6 +386,9 @@ export function InstanceMaintenanceTab({
             shownCount={filteredTasks.length}
             totalCount={maintenance.tasks.length}
             activeCount={activeTasksCount}
+            runningCount={maintenance.runningCount}
+            queuedCount={maintenance.queuedCount}
+            deferredCount={maintenance.deferredCount}
             onRefresh={maintenance.refreshTasks}
             onOpenAdd={taskEditor.openAdd}
             onDeactivateAll={maintenance.deactivateAllTasks}

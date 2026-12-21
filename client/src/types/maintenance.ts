@@ -1,14 +1,34 @@
 export type MaintenanceModsGameVersionPolicy = 'cancel' | 'skip' | 'force';
+export type MaintenanceActionType =
+  | 'update'
+  | 'restart'
+  | 'rcon_command'
+  | 'maintenance';
+export type MaintenancePlayersOnlinePolicy = 'skip' | 'defer';
+export type MaintenanceScheduleMode = 'clock' | 'interval';
 
 export interface MaintenanceTaskOptions {
+  task_name?: string;
+  schedule_mode?: MaintenanceScheduleMode;
+  interval_minutes?: number;
+  action_type?: MaintenanceActionType;
+  run_rcon?: boolean;
+  restart_server?: boolean;
   update_mods?: boolean;
   update_factorio?: boolean;
   maintenance?: boolean;
+  rcon_command?: string;
+  skip_if_players_online?: boolean;
+  players_online_policy?: MaintenancePlayersOnlinePolicy;
+  defer_interval_minutes?: number;
+  defer_max_attempts?: number;
+  restart_only_if_updates?: boolean;
   mods_game_version_policy?: MaintenanceModsGameVersionPolicy;
 }
 
 export interface MaintenanceTask {
   id?: string;
+  name?: string;
   active?: boolean;
   manual_only?: boolean;
   time_hhmm?: string;
@@ -22,6 +42,10 @@ export interface MaintenanceTask {
 
 export interface MaintenanceResponse {
   tasks?: MaintenanceTask[];
+  job_running?: boolean;
+  running_instance_ids?: string[];
+  queued_count?: number;
+  deferred_count?: number;
   scheduler_tz?: string;
   ok?: boolean;
   error?: string;

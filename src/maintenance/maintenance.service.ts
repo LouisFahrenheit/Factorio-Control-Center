@@ -4,6 +4,7 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
   forwardRef,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -17,6 +18,7 @@ import { InstancesService } from '../instances/instances.service';
 import { isWindowsHybridHeadlessInstall } from '../instances/windows-hybrid-headless.util';
 import { LocaleService } from '../locale/locale.service';
 import { DispatchService } from '../ops/dispatch.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { AuditLogService } from './audit-log.service';
 import {
   INSTANCE_ALL,
@@ -51,8 +53,19 @@ const WARN_FALLBACKS: Record<string, string> = {
     'Maintenance started. Server will be stopped in 1 minute.',
 };
 
+export type MaintenanceActionType =
+  | 'update'
+  | 'restart'
+  | 'rcon_command'
+  | 'maintenance';
+
+export type MaintenancePlayersOnlinePolicy = 'skip' | 'defer';
+
+export type MaintenanceScheduleMode = 'clock' | 'interval';
+
 export interface MaintenanceTask {
   id: string;
+  name?: string;
   active: boolean;
   time_hhmm: string;
   weekdays: number[];
@@ -61,9 +74,21 @@ export interface MaintenanceTask {
   timezone?: string;
   instance_ids: string[];
   options: {
+    task_name?: string;
+    schedule_mode?: MaintenanceScheduleMode;
+    interval_minutes?: number;
+    action_type?: MaintenanceActionType;
+    run_rcon?: boolean;
+    restart_server?: boolean;
     update_mods?: boolean;
     update_factorio?: boolean;
     maintenance?: boolean;
+    rcon_command?: string;
+    skip_if_players_online?: boolean;
+    players_online_policy?: MaintenancePlayersOnlinePolicy;
+    defer_interval_minutes?: number;
+    defer_max_attempts?: number;
+    restart_only_if_updates?: boolean;
     mods_game_version_policy?: 'cancel' | 'skip' | 'force';
   };
   last_run_key?: string;
@@ -75,11 +100,39 @@ interface WarnState {
   sent: Set<number>;
 }
 
+interface QueuedInstanceJob {
+  task: MaintenanceTask;
+  fireIso: string;
+  taskId: string;
+  applyOneshot: boolean;
+  webActor: string;
+  attempt: number;
+  resolve?: (ok: boolean) => void;
+}
+
+interface DeferredRun {
+  key: string;
+  instanceId: string;
+  task: MaintenanceTask;
+  fireIso: string;
+  taskId: string;
+  applyOneshot: boolean;
+  webActor: string;
+  attempt: number;
+  nextAttemptMs: number;
+}
+
+const DEFAULT_DEFER_INTERVAL_MIN = 5;
+const DEFAULT_DEFER_MAX_ATTEMPTS = 24;
+
 @Injectable()
 export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(MaintenanceService.name);
   private timer?: NodeJS.Timeout;
-  private jobRunning = false;
+  private readonly runningInstances = new Set<string>();
+  private readonly instanceQueues = new Map<string, QueuedInstanceJob[]>();
+  private readonly deferredRuns = new Map<string, DeferredRun>();
+  private readonly intervalAnchorByTask = new Map<string, number>();
   private lastFireByTask = new Map<string, string>();
   private warnByTask = new Map<string, WarnState>();
   private readonly beforeUpdateHooks: ((
@@ -106,6 +159,9 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     @Inject(forwardRef(() => DispatchService))
     private readonly dispatch: DispatchService,
     private readonly auditLog: AuditLogService,
+    @Optional()
+    @Inject(forwardRef(() => NotificationsService))
+    private readonly notifications?: NotificationsService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -138,8 +194,10 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   }
 
   private mapToTask(s: MaintenanceSchedule): MaintenanceTask {
+    const opts = this.normalizedOptions(s.options);
     return {
       id: s.id,
+      ...(opts.task_name ? { name: opts.task_name } : {}),
       active: s.active,
       time_hhmm: s.timeHhmm,
       weekdays: Array.isArray(s.weekdays) ? s.weekdays : [],
@@ -147,9 +205,34 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       manual_only: s.manualOnly,
       timezone: s.timezone || undefined,
       instance_ids: Array.isArray(s.instanceIds) ? s.instanceIds : [],
-      options: this.normalizedOptions(s.options),
+      options: opts,
       last_run_key: s.lastRunKey || undefined,
     };
+  }
+
+  private intervalNextFireMs(
+    task: MaintenanceTask,
+    nowMs: number,
+  ): number | null {
+    if (!task.active || task.manual_only) return null;
+    const opts = this.normalizedOptions(task.options);
+    if (opts.schedule_mode !== 'interval') return null;
+    const mins = Number(opts.interval_minutes || 0);
+    if (!Number.isFinite(mins) || mins < 5) return null;
+    const rawKey = safeTrim(task.last_run_key);
+    let anchorMs = this.intervalAnchorByTask.get(task.id);
+    if (anchorMs == null && rawKey.startsWith('interval:')) {
+      const parsed = Number.parseInt(rawKey.slice('interval:'.length), 10);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        anchorMs = parsed;
+        this.intervalAnchorByTask.set(task.id, anchorMs);
+      }
+    }
+    if (anchorMs == null) {
+      anchorMs = nowMs;
+      this.intervalAnchorByTask.set(task.id, anchorMs);
+    }
+    return anchorMs + mins * 60_000;
   }
 
   private mapFromTask(t: MaintenanceTask): MaintenanceSchedule {
@@ -208,20 +291,28 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       tasks = rec.tasks;
     }
     const schedulerTz = await this.getSchedulerTz();
+    const nowMs = Date.now();
     const outTasks = tasks
       .filter((t) => this.taskInScope(t, scope))
       .map((t) => {
-        const tz = effectiveTaskTz(t, schedulerTz);
-        const nfMs = nextFireUtcMs(t, tz);
+        const isInterval = t.options?.schedule_mode === 'interval';
+        const nfMs = isInterval
+          ? this.intervalNextFireMs(t, nowMs)
+          : nextFireUtcMs(t, effectiveTaskTz(t, schedulerTz), new Date(nowMs));
         return {
           ...t,
           next_fire_iso: nfMs != null ? fireIsoFromMs(nfMs) : null,
         };
       });
+    let queuedCount = 0;
+    for (const q of this.instanceQueues.values()) queuedCount += q.length;
     return {
       ok: true,
       tasks: outTasks,
-      job_running: this.jobRunning,
+      job_running: this.runningInstances.size > 0,
+      running_instance_ids: [...this.runningInstances],
+      queued_count: queuedCount,
+      deferred_count: this.deferredRuns.size,
       scheduler_tz: schedulerTz,
     };
   }
@@ -256,8 +347,29 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
           error: 'maintenance_instance_updates_forbidden',
           instance_id: bad,
         };
-      if (!parseHhmm(nt.time_hhmm))
+      if (nt.options.schedule_mode !== 'interval' && !parseHhmm(nt.time_hhmm)) {
         return { ok: false, error: 'invalid_time', task_id: nt.id };
+      }
+      if (
+        !nt.options.run_rcon &&
+        !nt.options.update_factorio &&
+        !nt.options.update_mods &&
+        !nt.options.restart_server &&
+        !nt.options.maintenance
+      ) {
+        return {
+          ok: false,
+          error: 'maintenance_editor_action_required',
+          task_id: nt.id,
+        };
+      }
+      if (nt.options.run_rcon && !safeTrim(nt.options.rcon_command)) {
+        return {
+          ok: false,
+          error: 'maintenance_rcon_command_required',
+          task_id: nt.id,
+        };
+      }
       if (seen.has(nt.id)) return { ok: false, error: 'duplicate_task_id' };
       seen.add(nt.id);
       tasks.push(nt);
@@ -274,6 +386,15 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       await this.repo.delete(toDelete);
     }
     await this.saveTasks(rec.tasks);
+    const activeIds = new Set([
+      ...rec.tasks.filter((t) => t.active).map((t) => t.id),
+      ...outOfScopeIds,
+    ]);
+    for (const [key, def] of this.deferredRuns.entries()) {
+      if (!activeIds.has(def.taskId)) {
+        this.deferredRuns.delete(key);
+      }
+    }
 
     if ('scheduler_tz' in kwargs && !scope) {
       const s =
@@ -293,7 +414,6 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   async runNow(
     kwargs: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
-    if (this.jobRunning) return { ok: false, error: 'job_running' };
     const taskId = safeTrim(kwargs.task_id || kwargs.id);
     const current = await this.repo.findOneBy({ id: taskId });
     if (!current) return { ok: false, error: 'task_not_found' };
@@ -303,8 +423,15 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
 
     const runId = `${new Date().toISOString()}-manual`;
     const initiatedBy = safeTrim(kwargs.actor || kwargs.web_actor) || undefined;
+    const targets = taskTargetInstanceIds(task);
+    const anyQueued = targets.some((id) => this.runningInstances.has(id));
     void this.runJob(task, runId, task.id, initiatedBy);
-    return { ok: true, started: true, run_id: runId };
+    return {
+      ok: true,
+      started: true,
+      ...(anyQueued ? { queued: true } : {}),
+      run_id: runId,
+    };
   }
 
   hasPendingManual(instanceId: string): boolean {
@@ -398,8 +525,37 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
 
     const schedulerTz = await this.getSchedulerTz();
     const nowMs = Date.now();
+    const activeTaskIds = new Set(
+      tasks.filter((t) => t.active && !t.manual_only).map((t) => t.id),
+    );
+    this.tickDeferredRuns(nowMs, activeTaskIds);
     for (const task of tasks) {
       if (!task.active || task.manual_only) continue;
+      if (task.options?.schedule_mode === 'interval') {
+        const nfMs = this.intervalNextFireMs(task, nowMs);
+        if (nfMs == null) continue;
+        try {
+          await this.tickWarnsForTask(task, nfMs);
+          if (nowMs >= nfMs) {
+            const fireIso = new Date(nowMs).toISOString();
+            this.intervalAnchorByTask.set(task.id, nowMs);
+            if (typeof this.repo.update === 'function') {
+              void this.repo
+                .update(task.id, { lastRunKey: `interval:${nowMs}` })
+                .catch(() => {});
+            }
+            this.maintLog(
+              `interval_fire_start task_id=${task.id} interval_min=${task.options.interval_minutes}`,
+            );
+            void this.runJob(task, fireIso, task.id);
+          }
+        } catch (e) {
+          this.maintLog(
+            `tick_exception task_id=${task.id} err=${e instanceof Error ? e.message : String(e)}`,
+          );
+        }
+        continue;
+      }
       const tz = effectiveTaskTz(task, schedulerTz);
       const nfMs = nextFireUtcMs(task, tz, new Date(nowMs));
       if (nfMs == null) continue;
@@ -420,11 +576,92 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  private tickDeferredRuns(nowMs: number, activeTaskIds: Set<string>): void {
+    for (const [key, def] of this.deferredRuns.entries()) {
+      if (!activeTaskIds.has(def.taskId)) {
+        this.deferredRuns.delete(key);
+        this.maintLog(
+          `defer_cancelled_inactive task_id=${def.taskId} instance_id=${def.instanceId}`,
+        );
+        continue;
+      }
+      if (def.nextAttemptMs > nowMs) continue;
+      this.deferredRuns.delete(key);
+      this.maintLog(
+        `defer_retry task_id=${def.taskId} instance_id=${def.instanceId} fire_iso=${def.fireIso}`,
+      );
+      this.enqueueInstanceJob(def.instanceId, {
+        task: def.task,
+        fireIso: def.fireIso,
+        taskId: def.taskId,
+        applyOneshot: def.applyOneshot,
+        webActor: def.webActor,
+        attempt: def.attempt,
+      });
+    }
+  }
+
+  private async hasPendingUpdates(
+    iid: string,
+    opts: MaintenanceTask['options'],
+  ): Promise<boolean> {
+    const updateFactorio = !!opts.update_factorio;
+    const updateMods = !!opts.update_mods;
+    if (!updateFactorio && !updateMods) return false;
+    const dispatch = (op: string, payload: Record<string, unknown> = {}) =>
+      iid
+        ? this.dispatch.dispatchWithInstance(iid, op, {
+            ...payload,
+            _maintenance_internal: true,
+          })
+        : this.dispatch.dispatch(op, {
+            ...payload,
+            _maintenance_internal: true,
+          });
+
+    if (updateFactorio) {
+      const chk = await dispatch('factorio_update_check', { notify: false });
+      if (chk.ok !== false) {
+        const updates = Array.isArray(chk.updates) ? chk.updates : [];
+        if (updates.length > 0) return true;
+      }
+    }
+    if (updateMods) {
+      const plan = await dispatch('mods_update_all_plan');
+      if (plan.ok !== false) {
+        const policy = updateFactorio
+          ? 'force'
+          : opts.mods_game_version_policy || 'skip';
+        const needsGame = Array.isArray(plan.mods_needing_game_update)
+          ? plan.mods_needing_game_update
+          : [];
+        const cancelledByPolicy = policy === 'cancel' && needsGame.length > 0;
+        const count = Number(plan.updates_count || 0);
+        if (!cancelledByPolicy && (plan.has_updates === true || count > 0)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   private async tickWarnsForTask(
     task: MaintenanceTask,
     nfMs: number,
   ): Promise<void> {
-    if (this.jobRunning) return;
+    const opts = this.normalizedOptions(task.options);
+    const needsStop = !!(
+      opts.update_factorio ||
+      opts.update_mods ||
+      opts.restart_server ||
+      opts.maintenance
+    );
+    if (!needsStop) return;
+    if (opts.skip_if_players_online) return;
+    const onlyIfUpdates = !!(
+      opts.restart_only_if_updates &&
+      (opts.update_factorio || opts.update_mods)
+    );
     const taskId = task.id;
     const targets = taskTargetInstanceIds(task);
     if (!targets.length || !targets[0]) return;
@@ -437,19 +674,28 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     }
 
     const nowMs = Date.now();
+    const intervalHalfSec =
+      opts.schedule_mode === 'interval' && opts.interval_minutes
+        ? Math.floor((opts.interval_minutes * 60) / 2)
+        : Number.POSITIVE_INFINITY;
     for (let i = 0; i < WARN_DELTAS_SEC.length; i += 1) {
       const sec = WARN_DELTAS_SEC[i];
       if (st.sent.has(sec)) continue;
+      if ((onlyIfUpdates && sec > 300) || sec >= intervalHalfSec) {
+        st.sent.add(sec);
+        continue;
+      }
       const thresholdMs = nfMs - sec * 1000;
       if (thresholdMs <= nowMs && nowMs < thresholdMs + 120_000) {
         const key = WARN_KEYS[i];
-        if (targets[0] === INSTANCE_ALL) {
-          for (const sub of this.allInstanceIds())
-            await this.sendWarnChat(key, sub);
-        } else if (targets.length > 1) {
-          for (const sub of targets) await this.sendWarnChat(key, sub);
-        } else {
-          await this.sendWarnChat(key, targets[0]);
+        const targetIds =
+          targets[0] === INSTANCE_ALL ? this.allInstanceIds() : targets;
+        for (const sub of targetIds) {
+          if (this.runningInstances.has(sub)) continue;
+          if (onlyIfUpdates && !(await this.hasPendingUpdates(sub, opts))) {
+            continue;
+          }
+          await this.sendWarnChat(key, sub);
         }
         this.maintLog(
           `warn_emit task_id=${taskId} key=${key} next_fire=${fireIso} targets=${targets.join(',')}`,
@@ -468,21 +714,20 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     if (!(nfMs - fireSlopEarlyMs <= nowMs && nowMs < nfMs + fireWindowMs))
       return;
 
-    if (this.jobRunning) {
-      this.maintLog(
-        `fire_skip job_running task_id=${taskId} fire_iso=${fireIso}`,
-      );
-      return;
-    }
-    if (this.lastFireByTask.get(taskId) === fireIso) {
+    if (
+      task.last_run_key === fireIso ||
+      this.lastFireByTask.get(taskId) === fireIso
+    ) {
       this.maintLog(
         `fire_skip last_fire_same task_id=${taskId} fire_iso=${fireIso}`,
       );
       return;
     }
 
-    this.jobRunning = true;
     this.lastFireByTask.set(taskId, fireIso);
+    if (typeof this.repo.update === 'function') {
+      void this.repo.update(taskId, { lastRunKey: fireIso }).catch(() => {});
+    }
     this.maintLog(`fire_start task_id=${taskId} fire_iso=${fireIso}`);
     void this.runJob(task, fireIso, taskId);
   }
@@ -501,104 +746,144 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     initiatedBy?: string,
   ): Promise<void> {
     const webActor = this.reportWebActor(fireIso, initiatedBy);
-    try {
-      const targets = taskTargetInstanceIds(task);
-      if (!targets.length || !targets[0]) {
-        this.appendReport(
-          this.emptyTargetReport(taskId, fireIso, task, webActor),
-        );
-        return;
-      }
-
-      if (targets[0] === INSTANCE_ALL) {
-        let subs = this.allInstanceIds();
-        const opts = this.normalizedOptions(task.options);
-        const um = !!opts.update_mods && !opts.maintenance;
-        const uf = !!opts.update_factorio && !opts.maintenance;
-        if (subs.length && (um || uf)) {
-          subs = subs.filter((sid) => {
-            const inst = this.instances.getById(sid);
-            if (inst?.blockUpdates) return false;
-            if (
-              uf &&
-              inst?.serverPath &&
-              isWindowsHybridHeadlessInstall(inst.serverPath)
-            ) {
-              return false;
-            }
-            return true;
-          });
-        }
-        if (!subs.length) {
-          const now = new Date().toISOString();
-          const manual = fireIso.endsWith('-manual');
-          this.appendReport({
-            task_id: taskId,
-            run_id: fireIso,
-            started_at: now,
-            finished_at: now,
-            instance_id: INSTANCE_ALL,
-            instance_name: 'All servers',
-            steps: [
-              {
-                t: now,
-                kind: 'run_initiated',
-                detail: {
-                  message_key: manual
-                    ? 'maintenance_report_run_initiated_manual'
-                    : 'maintenance_report_run_initiated_scheduled',
-                  actor: webActor,
-                },
-              },
-            ],
-            success: false,
-            error: um || uf ? 'all_instances_updates_blocked' : 'no_instances',
-            task_options: opts,
-            run_trigger: manual ? 'manual' : 'scheduled',
-            web_actor: webActor,
-          });
-          return;
-        }
-        let allOk = true;
-        for (const sub of subs) {
-          const t2 = { ...task, instance_ids: [sub] };
-          const ok = await this.runJobImpl(
-            t2,
-            fireIso,
-            taskId,
-            false,
-            webActor,
-          );
-          allOk = allOk && ok;
-        }
-        if (allOk) await this.maybeDisableOneshotTask(taskId);
-        return;
-      }
-
-      if (targets.length > 1) {
-        let allOk = true;
-        for (const sub of targets) {
-          const t2 = { ...task, instance_ids: [sub] };
-          const ok = await this.runJobImpl(
-            t2,
-            fireIso,
-            taskId,
-            false,
-            webActor,
-          );
-          allOk = allOk && ok;
-        }
-        if (allOk) await this.maybeDisableOneshotTask(taskId);
-        return;
-      }
-
-      await this.runJobImpl(task, fireIso, taskId, true, webActor);
-    } catch (e) {
-      this.maintLog(
-        `job_thread_exception task_id=${taskId} fire_iso=${fireIso} err=${e instanceof Error ? e.message : String(e)}`,
+    const targets = taskTargetInstanceIds(task);
+    if (!targets.length || !targets[0]) {
+      this.appendReport(
+        this.emptyTargetReport(taskId, fireIso, task, webActor),
       );
+      return;
+    }
+
+    const opts = this.normalizedOptions(task.options);
+    const um = !!opts.update_mods;
+    const uf = !!opts.update_factorio;
+    let resolvedTargets: string[];
+
+    if (targets[0] === INSTANCE_ALL) {
+      let subs = this.allInstanceIds();
+      if (subs.length && (um || uf)) {
+        subs = subs.filter((sid) => {
+          const inst = this.instances.getById(sid);
+          if (inst?.blockUpdates) return false;
+          if (
+            uf &&
+            inst?.serverPath &&
+            isWindowsHybridHeadlessInstall(inst.serverPath)
+          ) {
+            return false;
+          }
+          return true;
+        });
+      }
+      if (!subs.length) {
+        const now = new Date().toISOString();
+        const manual = fireIso.endsWith('-manual');
+        this.appendReport({
+          task_id: taskId,
+          run_id: fireIso,
+          started_at: now,
+          finished_at: now,
+          instance_id: INSTANCE_ALL,
+          instance_name: 'All servers',
+          steps: [
+            {
+              t: now,
+              kind: 'run_initiated',
+              detail: {
+                message_key: manual
+                  ? 'maintenance_report_run_initiated_manual'
+                  : 'maintenance_report_run_initiated_scheduled',
+                actor: webActor,
+              },
+            },
+          ],
+          success: false,
+          error: um || uf ? 'all_instances_updates_blocked' : 'no_instances',
+          task_options: opts,
+          run_trigger: manual ? 'manual' : 'scheduled',
+          web_actor: webActor,
+        });
+        return;
+      }
+      resolvedTargets = subs;
+    } else {
+      resolvedTargets = targets;
+    }
+
+    const waitPromises: Promise<boolean>[] = [];
+    for (const sub of resolvedTargets) {
+      const singleTask = { ...task, instance_ids: [sub] };
+      waitPromises.push(
+        new Promise<boolean>((resolve) => {
+          this.enqueueInstanceJob(sub, {
+            task: singleTask,
+            fireIso,
+            taskId,
+            applyOneshot: false,
+            webActor,
+            attempt: 0,
+            resolve,
+          });
+        }),
+      );
+    }
+    const results = await Promise.all(waitPromises);
+    if (results.length > 0 && results.every(Boolean)) {
+      await this.maybeDisableOneshotTask(taskId);
+    }
+  }
+
+  private enqueueInstanceJob(instanceId: string, job: QueuedInstanceJob): void {
+    const iid = String(instanceId || '').trim() || '__global__';
+    let q = this.instanceQueues.get(iid);
+    if (!q) {
+      q = [];
+      this.instanceQueues.set(iid, q);
+    }
+    q.push(job);
+    if (!this.runningInstances.has(iid)) {
+      this.runningInstances.add(iid);
+      void this.drainInstanceQueue(iid);
+    } else {
+      this.maintLog(
+        `job_queued instance_id=${iid} task_id=${job.taskId} queue_len=${q.length}`,
+      );
+    }
+  }
+
+  private async drainInstanceQueue(iid: string): Promise<void> {
+    try {
+      while (true) {
+        const q = this.instanceQueues.get(iid);
+        const next = q?.shift();
+        if (!next) break;
+        let ok = false;
+        try {
+          ok = await this.runJobImpl(
+            next.task,
+            next.fireIso,
+            next.taskId,
+            next.applyOneshot,
+            next.webActor,
+            next.attempt,
+          );
+        } catch (e) {
+          this.maintLog(
+            `job_thread_exception instance_id=${iid} task_id=${next.taskId} fire_iso=${next.fireIso} err=${e instanceof Error ? e.message : String(e)}`,
+          );
+        } finally {
+          next.resolve?.(ok);
+        }
+      }
     } finally {
-      this.jobRunning = false;
+      this.runningInstances.delete(iid);
+      const q = this.instanceQueues.get(iid);
+      if (q && q.length === 0) {
+        this.instanceQueues.delete(iid);
+      } else if (q && q.length > 0) {
+        this.runningInstances.add(iid);
+        void this.drainInstanceQueue(iid);
+      }
     }
   }
 
@@ -608,11 +893,27 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     taskId: string,
     applyOneshot: boolean,
     webActor: string,
+    attempt = 0,
   ): Promise<boolean> {
     const opts = this.normalizedOptions(task.options);
+    const runRcon = !!opts.run_rcon;
+    const updateMods = !!opts.update_mods;
+    const updateFactorio = !!opts.update_factorio;
     const maintenance = !!opts.maintenance;
-    const updateMods = !!opts.update_mods && !maintenance;
-    const updateFactorio = !!opts.update_factorio && !maintenance;
+    const restartServer = !maintenance && !!opts.restart_server;
+    const needsStop =
+      updateFactorio || updateMods || restartServer || maintenance;
+    const actionSummary =
+      [
+        runRcon ? 'rcon' : '',
+        updateFactorio ? 'update_factorio' : '',
+        updateMods ? 'update_mods' : '',
+        restartServer ? 'restart' : '',
+        maintenance ? 'maintenance' : '',
+      ]
+        .filter(Boolean)
+        .join('+') || 'restart';
+    const isManual = fireIso.endsWith('-manual');
     const targets = taskTargetInstanceIds(task);
     const iid = targets.length === 1 ? targets[0] : '';
     const item = iid ? this.instances.getById(iid) : undefined;
@@ -620,6 +921,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
 
     const report: Record<string, unknown> = {
       task_id: taskId,
+      ...(opts.task_name ? { task_name: opts.task_name } : {}),
       run_id: reportRunId,
       started_at: new Date().toISOString(),
       finished_at: '',
@@ -629,7 +931,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       success: false,
       error: '',
       task_options: opts,
-      run_trigger: fireIso.endsWith('-manual') ? 'manual' : 'scheduled',
+      run_trigger: isManual ? 'manual' : 'scheduled',
       web_actor: webActor,
     };
     const steps = report.steps as Record<string, unknown>[];
@@ -638,7 +940,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     };
     step('run_initiated', {
       detail: {
-        message_key: fireIso.endsWith('-manual')
+        message_key: isManual
           ? 'maintenance_report_run_initiated_manual'
           : 'maintenance_report_run_initiated_scheduled',
         actor: webActor,
@@ -656,6 +958,7 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
           });
 
     let lockedForService = false;
+    let deferred = false;
     try {
       if ((updateMods || updateFactorio) && iid && item?.blockUpdates) {
         step('updates_blocked_skip', { instance_id: iid });
@@ -673,20 +976,140 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
         return false;
       }
 
-      const stop = await dispatch('stop_server');
-      step('stop_request', { detail: stop });
-      if (
-        !(await this.waitStatus(
-          iid,
-          ['stopped', 'error', 'maintenance', 'maintenance_manual'],
-          200,
-        ))
-      ) {
-        step('wait_stopped', { ok: false });
-        report.error = 'stop_timeout';
-        return false;
+      const initialStatus = await dispatch('status');
+      const initialKind = safeStr(initialStatus.status_kind);
+      const wasRunning = initialKind === 'running';
+
+      if (opts.skip_if_players_online) {
+        const onlinePlayers = Array.isArray(initialStatus.online_players)
+          ? initialStatus.online_players
+          : [];
+        if (wasRunning && onlinePlayers.length > 0) {
+          const policy = opts.players_online_policy || 'skip';
+          const deferIntervalMin =
+            opts.defer_interval_minutes ?? DEFAULT_DEFER_INTERVAL_MIN;
+          const deferMaxAttempts =
+            opts.defer_max_attempts ?? DEFAULT_DEFER_MAX_ATTEMPTS;
+          const canDefer =
+            policy === 'defer' && !isManual && attempt < deferMaxAttempts;
+          if (canDefer && iid) {
+            const defKey = `${taskId}:${fireIso}:${iid}`;
+            this.deferredRuns.set(defKey, {
+              key: defKey,
+              instanceId: iid,
+              task,
+              fireIso,
+              taskId,
+              applyOneshot: true,
+              webActor,
+              attempt: attempt + 1,
+              nextAttemptMs: Date.now() + deferIntervalMin * 60_000,
+            });
+            this.maintLog(
+              `deferred_players_online task_id=${taskId} instance_id=${iid} players=${onlinePlayers.length} attempt=${attempt + 1}/${deferMaxAttempts} interval_min=${deferIntervalMin}`,
+            );
+            deferred = true;
+            return false;
+          }
+          step('skipped_players_online', {
+            ok: true,
+            detail: {
+              message_key: 'maintenance_report_skipped_players_online',
+              players_count: onlinePlayers.length,
+            },
+          });
+          report.success = true;
+          if (applyOneshot) await this.maybeDisableOneshotTask(taskId);
+          return true;
+        }
       }
-      step('wait_stopped', { ok: true });
+
+      if (opts.restart_only_if_updates && (updateFactorio || updateMods)) {
+        const hasUpd = await this.hasPendingUpdates(iid, opts);
+        if (!hasUpd) {
+          step('no_updates_skip', {
+            ok: true,
+            detail: {
+              message_key: 'maintenance_report_no_updates_skip',
+            },
+          });
+          report.success = true;
+          if (applyOneshot) await this.maybeDisableOneshotTask(taskId);
+          return true;
+        }
+      }
+
+      if (runRcon) {
+        const cmd = safeTrim(opts.rcon_command);
+        if (!cmd) {
+          report.error = 'maintenance_rcon_command_required';
+          return false;
+        }
+        if (!wasRunning) {
+          step('rcon_server_not_running', {
+            ok: needsStop,
+            detail: { status_kind: initialKind },
+          });
+          if (!needsStop) {
+            report.error = 'server_not_running';
+            return false;
+          }
+        } else {
+          const rconRes = await dispatch('rcon_exec', { command: cmd });
+          step('rcon_exec', {
+            ok: rconRes.ok !== false,
+            detail: {
+              command: cmd,
+              output: safeTrim(rconRes.output || rconRes.result || ''),
+              error: rconRes.ok === false ? safeStr(rconRes.error) : '',
+            },
+          });
+          if (rconRes.ok === false) {
+            report.error = safeStr(rconRes.error, 'rcon_exec_failed');
+            return false;
+          }
+        }
+        if (!needsStop) {
+          report.success = true;
+          if (applyOneshot) await this.maybeDisableOneshotTask(taskId);
+          return true;
+        }
+      }
+
+      if (
+        restartServer &&
+        !updateFactorio &&
+        !updateMods &&
+        !maintenance &&
+        !wasRunning
+      ) {
+        step('restart_skipped_stopped', {
+          ok: true,
+          detail: {
+            message_key: 'maintenance_report_restart_skipped_stopped',
+          },
+        });
+        report.success = true;
+        if (applyOneshot) await this.maybeDisableOneshotTask(taskId);
+        return true;
+      }
+
+      if (wasRunning || maintenance) {
+        const stop = await dispatch('stop_server');
+        step('stop_request', { detail: stop });
+        if (
+          !(await this.waitStatus(
+            iid,
+            ['stopped', 'error', 'maintenance', 'maintenance_manual'],
+            200,
+          ))
+        ) {
+          step('wait_stopped', { ok: false });
+          report.error = 'stop_timeout';
+          return false;
+        }
+        step('wait_stopped', { ok: true });
+      }
 
       const needServiceLock = updateMods || updateFactorio;
       if (needServiceLock && iid) {
@@ -700,16 +1123,6 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
           return false;
         }
         lockedForService = true;
-      }
-
-      if (maintenance) {
-        step('maintenance', {
-          detail: { message_key: 'maintenance_report_stopped_mode' },
-        });
-        report.success = true;
-        if (iid) this.pendingSet(iid, reportRunId);
-        if (applyOneshot) await this.maybeDisableOneshotTask(taskId);
-        return true;
       }
 
       if (
@@ -806,16 +1219,36 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      const startServer = await dispatch('start_server');
-      step('start_server', { detail: startServer });
-      if (startServer.ok === false)
-        throw new Error(safeStr(startServer.error, 'start_failed'));
-      if (await this.waitStatus(iid, ['running'], 200)) {
-        step('wait_running', { ok: true });
+      if (maintenance) {
+        step('maintenance', {
+          detail: { message_key: 'maintenance_report_stopped_mode' },
+        });
+        report.success = true;
+        if (iid) this.pendingSet(iid, reportRunId);
+        if (applyOneshot) await this.maybeDisableOneshotTask(taskId);
+        return true;
+      }
+
+      if (!wasRunning) {
+        step('left_stopped', {
+          ok: true,
+          detail: {
+            message_key: 'maintenance_report_left_stopped',
+          },
+        });
         report.success = true;
       } else {
-        step('wait_running', { ok: false });
-        report.error = 'start_timeout';
+        const startServer = await dispatch('start_server');
+        step('start_server', { detail: startServer });
+        if (startServer.ok === false)
+          throw new Error(safeStr(startServer.error, 'start_failed'));
+        if (await this.waitStatus(iid, ['running'], 200)) {
+          step('wait_running', { ok: true });
+          report.success = true;
+        } else {
+          step('wait_running', { ok: false });
+          report.error = 'start_timeout';
+        }
       }
 
       if (applyOneshot && report.success)
@@ -837,8 +1270,19 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
           locked: false,
         });
       }
-      report.finished_at = new Date().toISOString();
-      this.appendReport(report);
+      if (!deferred) {
+        report.finished_at = new Date().toISOString();
+        this.appendReport(report);
+        if (!report.success && report.error && iid && this.notifications) {
+          void this.notifications
+            .onMaintenanceFailed(iid, {
+              taskName: opts.task_name,
+              actionType: actionSummary,
+              error: safeStr(report.error, 'maintenance_failed'),
+            })
+            .catch(() => {});
+        }
+      }
     }
   }
 
@@ -941,10 +1385,22 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
       base.repeat_weekly = false;
     } else if (!base.weekdays.length) {
       base.repeat_weekly = false;
+    } else if (!base.repeat_weekly && base.weekdays.length > 1) {
+      base.weekdays = [base.weekdays[0]];
     }
     base.instance_ids = normalizeTaskInstanceIds(r.instance_ids, r.instance_id);
     delete (base as { instance_id?: string }).instance_id;
-    base.options = this.normalizedOptions(r.options);
+    const rawOpts =
+      r.options && typeof r.options === 'object' && !Array.isArray(r.options)
+        ? { ...(r.options as Record<string, unknown>) }
+        : {};
+    if (typeof r.name === 'string' && !('task_name' in rawOpts)) {
+      rawOpts.task_name = r.name;
+    }
+    base.options = this.normalizedOptions(rawOpts);
+    if (base.options.task_name) {
+      base.name = base.options.task_name;
+    }
     const tzRaw = safeTrim(r.timezone);
     if (tzRaw) {
       if (!validateIanaZone(tzRaw)) {
@@ -957,35 +1413,114 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
   }
 
   private normalizedOptions(raw: unknown): MaintenanceTask['options'] {
-    const o: MaintenanceTask['options'] = {
-      update_mods: false,
-      update_factorio: false,
-      maintenance: false,
-      mods_game_version_policy: 'skip',
-    };
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return o;
-    const r = raw as Record<string, unknown>;
-    if ('update_mods' in r) o.update_mods = !!r.update_mods;
-    if ('update_factorio' in r) o.update_factorio = !!r.update_factorio;
-    if ('maintenance' in r) o.maintenance = !!r.maintenance;
-    if (o.maintenance)
-      return { update_mods: false, update_factorio: false, maintenance: true };
-    const policyRaw = safeTrim(r.mods_game_version_policy);
-    if (
-      policyRaw === 'cancel' ||
-      policyRaw === 'skip' ||
-      policyRaw === 'force'
-    ) {
-      o.mods_game_version_policy = policyRaw;
-    } else {
-      o.mods_game_version_policy = o.update_factorio ? 'force' : 'skip';
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+      return {
+        run_rcon: false,
+        restart_server: true,
+        update_mods: false,
+        update_factorio: false,
+        maintenance: false,
+        skip_if_players_online: false,
+        restart_only_if_updates: false,
+      };
     }
-    return o;
+    const r = raw as Record<string, unknown>;
+    const taskName = safeTrim(r.task_name).slice(0, 80);
+    const schedMode: MaintenanceScheduleMode =
+      safeTrim(r.schedule_mode) === 'interval' ? 'interval' : 'clock';
+    const rawInterval = Number(r.interval_minutes);
+    const intervalMinutes = Number.isFinite(rawInterval)
+      ? Math.max(5, Math.min(10080, Math.round(rawInterval)))
+      : 60;
+    const skipIfPlayers = !!r.skip_if_players_online;
+    const playersPol: MaintenancePlayersOnlinePolicy =
+      safeTrim(r.players_online_policy) === 'defer' ? 'defer' : 'skip';
+    const rawDeferInterval = Number(r.defer_interval_minutes);
+    const deferIntervalMinutes = Number.isFinite(rawDeferInterval)
+      ? Math.max(1, Math.min(60, Math.round(rawDeferInterval)))
+      : DEFAULT_DEFER_INTERVAL_MIN;
+    const rawDeferAttempts = Number(r.defer_max_attempts);
+    const deferMaxAttempts = Number.isFinite(rawDeferAttempts)
+      ? Math.max(1, Math.min(144, Math.round(rawDeferAttempts)))
+      : DEFAULT_DEFER_MAX_ATTEMPTS;
+    const rconCommand = safeTrim(r.rcon_command);
+
+    const hasExplicitChecklist = 'run_rcon' in r || 'restart_server' in r;
+    let runRcon = false;
+    let updateFactorio = false;
+    let updateMods = false;
+    let maintenance = false;
+    let restartServer = false;
+
+    if (hasExplicitChecklist) {
+      runRcon = !!r.run_rcon;
+      updateFactorio = !!r.update_factorio;
+      updateMods = !!r.update_mods;
+      maintenance = !!r.maintenance;
+      restartServer = !maintenance && !!r.restart_server;
+    } else {
+      const actionRaw = safeTrim(r.action_type);
+      if (actionRaw === 'rcon_command') {
+        runRcon = true;
+      } else if (actionRaw === 'maintenance') {
+        maintenance = true;
+      } else if (actionRaw === 'restart') {
+        restartServer = true;
+      } else if (actionRaw === 'update') {
+        updateFactorio = !!r.update_factorio;
+        updateMods = !!r.update_mods;
+        if (!updateFactorio && !updateMods) restartServer = true;
+      } else {
+        maintenance = !!r.maintenance;
+        updateFactorio = !maintenance && !!r.update_factorio;
+        updateMods = !maintenance && !!r.update_mods;
+        if (!maintenance && !updateFactorio && !updateMods) {
+          restartServer = true;
+        }
+      }
+    }
+
+    const hasUpdates = updateFactorio || updateMods;
+    const policyRaw = safeTrim(r.mods_game_version_policy);
+    const modsPolicy: 'cancel' | 'skip' | 'force' =
+      policyRaw === 'cancel' || policyRaw === 'skip' || policyRaw === 'force'
+        ? policyRaw
+        : updateFactorio
+          ? 'force'
+          : 'skip';
+
+    return {
+      ...(taskName ? { task_name: taskName } : {}),
+      ...(schedMode === 'interval'
+        ? { schedule_mode: 'interval', interval_minutes: intervalMinutes }
+        : {}),
+      run_rcon: runRcon,
+      update_factorio: updateFactorio,
+      update_mods: updateMods,
+      restart_server: restartServer,
+      maintenance,
+      ...(runRcon ? { rcon_command: rconCommand } : {}),
+      ...(updateMods ? { mods_game_version_policy: modsPolicy } : {}),
+      ...(hasUpdates && r.restart_only_if_updates
+        ? { restart_only_if_updates: true }
+        : {}),
+      skip_if_players_online: skipIfPlayers,
+      ...(skipIfPlayers
+        ? {
+            players_online_policy: playersPol,
+            ...(playersPol === 'defer'
+              ? {
+                  defer_interval_minutes: deferIntervalMinutes,
+                  defer_max_attempts: deferMaxAttempts,
+                }
+              : {}),
+          }
+        : {}),
+    };
   }
 
   private taskBlockedUpdateTargetId(task: MaintenanceTask): string {
     const opts = this.normalizedOptions(task.options);
-    if (opts.maintenance) return '';
     if (!opts.update_mods && !opts.update_factorio) return '';
     const targets = taskTargetInstanceIds(task);
     if (!targets.length || targets[0] === INSTANCE_ALL) return '';

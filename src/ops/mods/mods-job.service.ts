@@ -89,9 +89,18 @@ function formatModJobHistoryItem(x: unknown): string {
   return s === '[object Object]' ? '' : s;
 }
 
+interface QueuedModJob {
+  instanceId: string;
+  mode: string;
+  params: Record<string, unknown>;
+  state: JobState;
+}
+
 @Injectable()
 export class ModsJobService {
   private state: JobState = this.idle();
+  private readonly statesByInstance = new Map<string, JobState>();
+  private readonly queue: QueuedModJob[] = [];
 
   constructor(
     private readonly instances: InstancesService,
@@ -105,15 +114,19 @@ export class ModsJobService {
 
   isRunningForInstance(instanceId: string): boolean {
     const iid = String(instanceId || '').trim();
-    if (!iid || !this.state.running) return false;
-    return this.state.instance_id === iid;
+    if (!iid) return false;
+    const perInst = this.statesByInstance.get(iid);
+    if (perInst?.running) return true;
+    return this.state.running && this.state.instance_id === iid;
   }
 
   start(mode: string, params: Record<string, unknown>): OpResult {
-    if (this.state.running)
-      return { ok: false, error: 'mod_job_already_running' };
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
+
+    if (this.isRunningForInstance(sel.item.id)) {
+      return { ok: false, error: 'mod_job_already_running' };
+    }
 
     const normalized = this.normalizeMode(mode);
     if (
@@ -128,25 +141,97 @@ export class ModsJobService {
       return { ok: false, error: 'server_running' };
     }
 
-    this.state = this.idle();
-    Object.assign(this.state, {
+    const jobState = this.idle();
+    Object.assign(jobState, {
       running: true,
       instance_id: sel.item.id,
-      phase: 'preparing',
+      phase: this.state.running ? 'queued' : 'preparing',
       mode: normalized,
       stop_requested: false,
       started_at: Date.now() / 1000,
       finished_at: 0,
     });
-    void this.worker(normalized, params).catch((e) => this.failJobError(e));
+    this.statesByInstance.set(sel.item.id, jobState);
+
+    if (this.state.running) {
+      this.queue.push({
+        instanceId: sel.item.id,
+        mode: normalized,
+        params,
+        state: jobState,
+      });
+      return { ok: true, started: true, queued: true, mode: normalized };
+    }
+
+    this.state = jobState;
+    this.launchJob(sel.item.id, normalized, params);
     return { ok: true, started: true, mode: normalized };
   }
 
+  private launchJob(
+    instanceId: string,
+    mode: string,
+    params: Record<string, unknown>,
+  ): void {
+    const run = () => this.worker(mode, params);
+    const wrapped =
+      typeof this.instances.withInstance === 'function'
+        ? this.instances.withInstance(instanceId, run)
+        : run();
+    void wrapped.catch((e) => this.failJobError(e));
+  }
+
+  private drainQueue(): void {
+    if (this.state.running) return;
+    while (this.queue.length > 0) {
+      const next = this.queue.shift();
+      if (!next || !next.state.running) continue;
+      next.state.phase = 'preparing';
+      this.state = next.state;
+      this.launchJob(next.instanceId, next.mode, next.params);
+      return;
+    }
+  }
+
   status(): OpResult {
-    return { ok: true, ...this.snapshot() };
+    const iid =
+      typeof this.instances.getSelectedId === 'function'
+        ? String(this.instances.getSelectedId() || '').trim()
+        : '';
+    const st = (iid && this.statesByInstance.get(iid)) || this.state;
+    const queueIdx =
+      st.phase === 'queued'
+        ? this.queue.findIndex((q) => q.instanceId === st.instance_id)
+        : -1;
+    return {
+      ok: true,
+      ...this.snapshotOf(st),
+      ...(queueIdx >= 0 ? { queue_position: queueIdx + 1 } : {}),
+    };
   }
 
   stop(): OpResult {
+    const iid =
+      typeof this.instances.getSelectedId === 'function'
+        ? String(this.instances.getSelectedId() || '').trim()
+        : '';
+    if (iid) {
+      const qIdx = this.queue.findIndex((q) => q.instanceId === iid);
+      if (qIdx >= 0) {
+        const [removed] = this.queue.splice(qIdx, 1);
+        removed.state.running = false;
+        removed.state.phase = 'cancelled';
+        removed.state.finished_at = Date.now() / 1000;
+        return { ok: true };
+      }
+      if (this.state.running && this.state.instance_id === iid) {
+        this.state.stop_requested = true;
+        return { ok: true };
+      }
+      if (!this.state.running)
+        return { ok: false, error: 'mod_job_not_running' };
+      return { ok: false, error: 'mod_job_not_running' };
+    }
     if (!this.state.running) return { ok: false, error: 'mod_job_not_running' };
     this.state.stop_requested = true;
     return { ok: true };
@@ -388,6 +473,7 @@ export class ModsJobService {
       this.state.download_active = 0;
       this.state.active_downloads = [];
       this.recordJobAudit(mode, params);
+      this.drainQueue();
     }
   }
 
@@ -1000,17 +1086,17 @@ export class ModsJobService {
     }
   }
 
-  private snapshot(): JobState {
+  private snapshotOf(st: JobState): JobState {
     return {
-      ...this.state,
-      log: [...this.state.log],
+      ...st,
+      log: [...st.log],
       summary: {
-        installed: [...this.state.summary.installed],
-        updated: [...this.state.summary.updated],
-        skipped: [...this.state.summary.skipped],
-        failed: [...this.state.summary.failed],
+        installed: [...st.summary.installed],
+        updated: [...st.summary.updated],
+        skipped: [...st.summary.skipped],
+        failed: [...st.summary.failed],
       },
-      active_downloads: [...this.state.active_downloads],
+      active_downloads: [...st.active_downloads],
     };
   }
 

@@ -467,7 +467,9 @@ export class DispatchService {
       case 'mods_job_stop':
         return this.mods.jobStop();
       case 'factorio_update_check':
-        return this.factorioUpdate.check();
+        return this.factorioUpdate.check({
+          notify: kwargs.notify !== false,
+        });
       case 'factorio_update_check_all':
         return this.factorioUpdate.checkAll();
       case 'factorio_releases':

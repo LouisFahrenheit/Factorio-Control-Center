@@ -539,6 +539,7 @@ describe('MaintenanceService', () => {
 
       const ops = opCalls.map((c) => c.op);
       expect(ops).toEqual([
+        'status',
         'stop_server',
         'status',
         'instance_maintenance_lock',
@@ -715,6 +716,277 @@ describe('MaintenanceService', () => {
           success: false,
           error: 'portal_unreachable',
         }),
+      );
+    });
+
+    it('executes scheduled RCON command without stopping the server', async () => {
+      const ops: string[] = [];
+      (mockDispatch.dispatchWithInstance as jest.Mock).mockImplementation(
+        (_iid: string, op: string) => {
+          ops.push(op);
+          if (op === 'status') {
+            return Promise.resolve({
+              status_kind: 'running',
+              online_players: [],
+            });
+          }
+          if (op === 'rcon_exec') {
+            return Promise.resolve({ ok: true, output: 'Saved' });
+          }
+          return Promise.resolve({ ok: true });
+        },
+      );
+
+      const priv = service as unknown as MaintenanceServicePrivate;
+      await priv.runJob(
+        {
+          id: 'rcon-task',
+          active: true,
+          time_hhmm: '03:00',
+          weekdays: [1],
+          repeat_weekly: true,
+          manual_only: false,
+          instance_ids: ['inst-1'],
+          options: {
+            run_rcon: true,
+            rcon_command: '/save',
+          },
+        },
+        '2026-06-01T03:00:00.000Z',
+        'rcon-task',
+      );
+
+      expect(ops).toContain('rcon_exec');
+      expect(ops).not.toContain('stop_server');
+      expect(ops).not.toContain('start_server');
+      expect(mockAuditLog.appendMaintenanceRun).toHaveBeenCalledWith(
+        expect.objectContaining({ success: true }),
+      );
+    });
+
+    it('skips task when skip_if_players_online is set and players are online', async () => {
+      const ops: string[] = [];
+      (mockDispatch.dispatchWithInstance as jest.Mock).mockImplementation(
+        (_iid: string, op: string) => {
+          ops.push(op);
+          if (op === 'status') {
+            return Promise.resolve({
+              status_kind: 'running',
+              online_players: [{ name: 'Alice', since: 1 }],
+            });
+          }
+          return Promise.resolve({ ok: true });
+        },
+      );
+
+      const priv = service as unknown as MaintenanceServicePrivate;
+      await priv.runJob(
+        {
+          id: 'skip-players',
+          active: true,
+          time_hhmm: '03:00',
+          weekdays: [1],
+          repeat_weekly: true,
+          manual_only: false,
+          instance_ids: ['inst-1'],
+          options: {
+            restart_server: true,
+            skip_if_players_online: true,
+            players_online_policy: 'skip',
+          },
+        },
+        '2026-06-01T03:00:00.000Z',
+        'skip-players',
+      );
+
+      expect(ops).not.toContain('stop_server');
+      const reportCall = (mockAuditLog.appendMaintenanceRun as jest.Mock).mock
+        .calls[0] as [Record<string, unknown>];
+      expect(reportCall[0].success).toBe(true);
+      const steps = reportCall[0].steps as { kind?: string }[];
+      expect(steps.some((s) => s.kind === 'skipped_players_online')).toBe(true);
+    });
+
+    it('skips server stop/restart when restart_only_if_updates is set and no updates exist', async () => {
+      const ops: string[] = [];
+      (mockDispatch.dispatchWithInstance as jest.Mock).mockImplementation(
+        (_iid: string, op: string) => {
+          ops.push(op);
+          if (op === 'mods_update_all_plan') {
+            return Promise.resolve({
+              ok: true,
+              updates_count: 0,
+              has_updates: false,
+              mods_needing_game_update: [],
+            });
+          }
+          return Promise.resolve({ ok: true });
+        },
+      );
+
+      const priv = service as unknown as MaintenanceServicePrivate;
+      await priv.runJob(
+        {
+          id: 'only-if-updates',
+          active: true,
+          time_hhmm: '03:00',
+          weekdays: [1],
+          repeat_weekly: true,
+          manual_only: false,
+          instance_ids: ['inst-1'],
+          options: {
+            update_mods: true,
+            restart_only_if_updates: true,
+          },
+        },
+        '2026-06-01T03:00:00.000Z',
+        'only-if-updates',
+      );
+
+      expect(ops).toContain('mods_update_all_plan');
+      expect(ops).not.toContain('stop_server');
+      expect(ops).not.toContain('start_server');
+      const reportCall = (mockAuditLog.appendMaintenanceRun as jest.Mock).mock
+        .calls[0] as [Record<string, unknown>];
+      expect(reportCall[0].success).toBe(true);
+      const steps = reportCall[0].steps as { kind?: string }[];
+      expect(steps.some((s) => s.kind === 'no_updates_skip')).toBe(true);
+    });
+
+    it('skips scheduled restart when server is already stopped', async () => {
+      const ops: string[] = [];
+      (mockDispatch.dispatchWithInstance as jest.Mock).mockImplementation(
+        (_iid: string, op: string) => {
+          ops.push(op);
+          if (op === 'status') {
+            return Promise.resolve({ status_kind: 'stopped' });
+          }
+          return Promise.resolve({ ok: true });
+        },
+      );
+
+      const priv = service as unknown as MaintenanceServicePrivate;
+      await priv.runJob(
+        {
+          id: 'restart-stopped',
+          active: true,
+          time_hhmm: '03:00',
+          weekdays: [1],
+          repeat_weekly: true,
+          manual_only: false,
+          instance_ids: ['inst-1'],
+          options: { restart_server: true },
+        },
+        '2026-06-01T03:00:00.000Z',
+        'restart-stopped',
+      );
+
+      expect(ops).not.toContain('stop_server');
+      expect(ops).not.toContain('start_server');
+      const reportCall = (mockAuditLog.appendMaintenanceRun as jest.Mock).mock
+        .calls[0] as [Record<string, unknown>];
+      expect(reportCall[0].success).toBe(true);
+      const steps = reportCall[0].steps as { kind?: string }[];
+      expect(steps.some((s) => s.kind === 'restart_skipped_stopped')).toBe(
+        true,
+      );
+    });
+
+    it('updates stopped server without starting it afterward', async () => {
+      const ops: string[] = [];
+      (mockDispatch.dispatchWithInstance as jest.Mock).mockImplementation(
+        (_iid: string, op: string) => {
+          ops.push(op);
+          if (op === 'status') {
+            return Promise.resolve({ status_kind: 'stopped' });
+          }
+          if (op === 'mods_job_status') {
+            return Promise.resolve({ ok: true, phase: 'done', summary: {} });
+          }
+          return Promise.resolve({ ok: true });
+        },
+      );
+
+      const priv = service as unknown as MaintenanceServicePrivate;
+      await priv.runJob(
+        {
+          id: 'update-stopped',
+          active: true,
+          time_hhmm: '03:00',
+          weekdays: [1],
+          repeat_weekly: true,
+          manual_only: false,
+          instance_ids: ['inst-1'],
+          options: { update_mods: true },
+        },
+        '2026-06-01T03:00:00.000Z',
+        'update-stopped',
+      );
+
+      expect(ops).toContain('mods_job_start');
+      expect(ops).not.toContain('stop_server');
+      expect(ops).not.toContain('start_server');
+      const reportCall = (mockAuditLog.appendMaintenanceRun as jest.Mock).mock
+        .calls[0] as [Record<string, unknown>];
+      expect(reportCall[0].success).toBe(true);
+      const steps = reportCall[0].steps as { kind?: string }[];
+      expect(steps.some((s) => s.kind === 'left_stopped')).toBe(true);
+    });
+
+    it('runs composable RCON command before stopping and restarting the server', async () => {
+      let currentStatus = 'running';
+      const ops: string[] = [];
+      (mockDispatch.dispatchWithInstance as jest.Mock).mockImplementation(
+        (_iid: string, op: string) => {
+          ops.push(op);
+          if (op === 'stop_server') {
+            currentStatus = 'stopped';
+            return Promise.resolve({ ok: true });
+          }
+          if (op === 'start_server') {
+            currentStatus = 'running';
+            return Promise.resolve({ ok: true });
+          }
+          if (op === 'status') {
+            return Promise.resolve({ status_kind: currentStatus });
+          }
+          if (op === 'rcon_exec') {
+            return Promise.resolve({ ok: true, output: 'Saved' });
+          }
+          return Promise.resolve({ ok: true });
+        },
+      );
+
+      const priv = service as unknown as MaintenanceServicePrivate;
+      await priv.runJob(
+        {
+          id: 'rcon-and-restart',
+          active: true,
+          time_hhmm: '03:00',
+          weekdays: [1],
+          repeat_weekly: true,
+          manual_only: false,
+          instance_ids: ['inst-1'],
+          options: {
+            run_rcon: true,
+            rcon_command: '/save',
+            restart_server: true,
+          },
+        },
+        '2026-06-01T03:00:00.000Z',
+        'rcon-and-restart',
+      );
+
+      expect(ops).toEqual([
+        'status',
+        'rcon_exec',
+        'stop_server',
+        'status',
+        'start_server',
+        'status',
+      ]);
+      expect(mockAuditLog.appendMaintenanceRun).toHaveBeenCalledWith(
+        expect.objectContaining({ success: true }),
       );
     });
   });

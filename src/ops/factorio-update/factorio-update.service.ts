@@ -38,9 +38,30 @@ import { safeStr, safeTrim } from '../../common/trim.util';
 
 const execFileAsync = promisify(execFile);
 
+interface QueuedFactorioUpdate {
+  instanceId: string;
+  ctx: {
+    exe: string;
+    user: string;
+    token: string;
+    pkg: string;
+    flavor: string;
+    serverPath: string;
+    avail: Record<string, unknown>;
+    experimental: boolean;
+  };
+  updates: { from: string; to: string }[];
+  state: ReturnType<FactorioUpdateService['idle']>;
+}
+
 @Injectable()
 export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
   private state = this.idle();
+  private readonly statesByInstance = new Map<
+    string,
+    ReturnType<FactorioUpdateService['idle']>
+  >();
+  private readonly queue: QueuedFactorioUpdate[] = [];
   private startupCheckTimer: NodeJS.Timeout | null = null;
   private updateCheckTimer: NodeJS.Timeout | null = null;
 
@@ -329,14 +350,26 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  isRunningForInstance(instanceId: string): boolean {
+    const iid = String(instanceId || '').trim();
+    if (!iid) return false;
+    const perInst = this.statesByInstance.get(iid);
+    if (perInst?.running) return true;
+    return (
+      this.state.running &&
+      (!this.state.instance_id || this.state.instance_id === iid)
+    );
+  }
+
   async start(
     targetVersion?: unknown,
     params: Record<string, unknown> = {},
   ): Promise<OpResult> {
-    if (this.state.running)
-      return { ok: false, error: 'factorio_update_already_running' };
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
+    if (this.isRunningForInstance(sel.item.id)) {
+      return { ok: false, error: 'factorio_update_already_running' };
+    }
     if (sel.item.blockUpdates)
       return { ok: false, error: 'updates_blocked_by_instance_setting' };
     if (isWindowsHybridHeadlessInstall(sel.item.serverPath))
@@ -382,10 +415,11 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
         available: picked.reachable,
       };
     }
-    this.state = this.idle();
-    Object.assign(this.state, {
+    const jobState = this.idle();
+    Object.assign(jobState, {
       running: true,
-      phase: 'preparing',
+      instance_id: sel.item.id,
+      phase: this.state.running ? 'queued' : 'preparing',
       total_steps: updates.length,
       current: prep.ver,
       latest_stable: picked.latest[0] || prep.ver,
@@ -399,9 +433,27 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
           : 'system',
       maintenance_auto: !!params.maintenance_auto,
     });
-    void this.worker({ ...prep, experimental }, updates).catch((e) =>
-      this.fail(e instanceof Error ? e.message : String(e)),
-    );
+    this.statesByInstance.set(sel.item.id, jobState);
+
+    if (this.state.running) {
+      this.queue.push({
+        instanceId: sel.item.id,
+        ctx: { ...prep, experimental },
+        updates,
+        state: jobState,
+      });
+      return {
+        ok: true,
+        started: true,
+        queued: true,
+        steps: updates.length,
+        from: prep.ver,
+        to: updates[updates.length - 1].to,
+      };
+    }
+
+    this.state = jobState;
+    this.launchUpdate(sel.item.id, { ...prep, experimental }, updates);
     return {
       ok: true,
       started: true,
@@ -411,11 +463,75 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  private launchUpdate(
+    instanceId: string,
+    ctx: QueuedFactorioUpdate['ctx'],
+    updates: { from: string; to: string }[],
+  ): void {
+    const run = () => this.worker(ctx, updates);
+    const wrapped =
+      typeof this.instances.withInstance === 'function'
+        ? this.instances.withInstance(instanceId, run)
+        : run();
+    void wrapped.catch((e) =>
+      this.fail(e instanceof Error ? e.message : String(e)),
+    );
+  }
+
+  private drainQueue(): void {
+    if (this.state.running) return;
+    while (this.queue.length > 0) {
+      const next = this.queue.shift();
+      if (!next || !next.state.running) continue;
+      next.state.phase = 'preparing';
+      this.state = next.state;
+      this.launchUpdate(next.instanceId, next.ctx, next.updates);
+      return;
+    }
+  }
+
   status(): OpResult {
-    return { ok: true, ...this.state, log: [...this.state.log] };
+    const iid =
+      typeof this.instances.getSelectedId === 'function'
+        ? String(this.instances.getSelectedId() || '').trim()
+        : '';
+    const st = (iid && this.statesByInstance.get(iid)) || this.state;
+    const queueIdx =
+      st.phase === 'queued'
+        ? this.queue.findIndex((q) => q.instanceId === st.instance_id)
+        : -1;
+    return {
+      ok: true,
+      ...st,
+      log: [...st.log],
+      ...(queueIdx >= 0 ? { queue_position: queueIdx + 1 } : {}),
+    };
   }
 
   stop(): OpResult {
+    const iid =
+      typeof this.instances.getSelectedId === 'function'
+        ? String(this.instances.getSelectedId() || '').trim()
+        : '';
+    if (iid) {
+      const qIdx = this.queue.findIndex((q) => q.instanceId === iid);
+      if (qIdx >= 0) {
+        const [removed] = this.queue.splice(qIdx, 1);
+        removed.state.running = false;
+        removed.state.phase = 'cancelled';
+        removed.state.cancelled = true;
+        removed.state.finished_at = Date.now() / 1000;
+        return { ok: true };
+      }
+      if (
+        this.state.running &&
+        (!this.state.instance_id || this.state.instance_id === iid)
+      ) {
+        this.state.stop_requested = true;
+        return { ok: true };
+      }
+      return { ok: false, error: 'factorio_update_not_running' };
+    }
     if (!this.state.running)
       return { ok: false, error: 'factorio_update_not_running' };
     this.state.stop_requested = true;
@@ -815,6 +931,7 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
       this.state.running = false;
       this.state.finished_at = Date.now() / 1000;
       this.recordUpdateAudit();
+      this.drainQueue();
     }
   }
 
@@ -1263,6 +1380,7 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
   private idle() {
     return {
       running: false,
+      instance_id: '',
       phase: 'idle',
       current_step: 0,
       total_steps: 0,

@@ -11,6 +11,7 @@ import {
   IconPackage,
   IconTool,
   IconRotateClockwise,
+  IconTerminal2,
 } from '@tabler/icons-react';
 import {
   formatTaskScheduleTime,
@@ -81,10 +82,37 @@ export function MaintenanceTaskCards({
 
         // Options
         const opts = task.options || {};
-        const isMaint = !!opts.maintenance;
-        const isMods = !!opts.update_mods && !isMaint;
-        const isServer = !!opts.update_factorio && !isMaint;
-        const isRestartOnly = !isMaint && !isMods && !isServer;
+        const hasExplicit = 'run_rcon' in opts || 'restart_server' in opts;
+        const legacyType =
+          opts.action_type ||
+          (opts.maintenance
+            ? 'maintenance'
+            : opts.update_mods || opts.update_factorio
+              ? 'update'
+              : 'restart');
+        const isRcon = hasExplicit
+          ? !!opts.run_rcon
+          : legacyType === 'rcon_command';
+        const isMaint = hasExplicit
+          ? !!opts.maintenance
+          : legacyType === 'maintenance';
+        const isMods = hasExplicit
+          ? !!opts.update_mods
+          : legacyType === 'update' && !!opts.update_mods;
+        const isServer = hasExplicit
+          ? !!opts.update_factorio
+          : legacyType === 'update' && !!opts.update_factorio;
+        const isRestartOnly =
+          !isMaint &&
+          !isServer &&
+          !isMods &&
+          (hasExplicit ? !!opts.restart_server : legacyType === 'restart');
+        const isOnlyIfUpdates =
+          (isServer || isMods) && !!opts.restart_only_if_updates;
+        const skipPlayers = !!opts.skip_if_players_online;
+        const deferPlayers =
+          skipPlayers && opts.players_online_policy === 'defer';
+        const rconCmd = String(opts.rcon_command || '').trim();
 
         const cardClass = [
           'access-user-card maintenance-card-item',
@@ -132,11 +160,21 @@ export function MaintenanceTaskCards({
                   <div className="access-user-card__name-row">
                     <h3
                       className="access-user-card__username"
-                      title={scheduleTitle}
+                      title={
+                        task.name || task.options?.task_name || scheduleTitle
+                      }
                     >
-                      {scheduleTitle}
+                      {task.name || task.options?.task_name || scheduleTitle}
                     </h3>
                   </div>
+                  {(task.name || task.options?.task_name) && (
+                    <span
+                      className="muted"
+                      style={{ fontSize: '0.78rem', lineHeight: 1.25 }}
+                    >
+                      {scheduleTitle}
+                    </span>
+                  )}
                   {!task.manual_only && (
                     <span className="maintenance-card-time-sub">
                       <IconClock
@@ -232,10 +270,33 @@ export function MaintenanceTaskCards({
                     {t('maintenance_card_tag_maintenance')}
                   </span>
                 )}
+                {isRcon && (
+                  <span
+                    className="access-users-chip access-users-chip--perm"
+                    title={rconCmd}
+                  >
+                    <IconTerminal2 size={13} style={{ marginRight: 4 }} />
+                    {rconCmd
+                      ? `RCON: ${rconCmd.length > 24 ? rconCmd.slice(0, 23) + '…' : rconCmd}`
+                      : t('maintenance_action_type_rcon')}
+                  </span>
+                )}
                 {isRestartOnly && (
                   <span className="access-users-chip access-users-chip--perm">
                     <IconRotateClockwise size={13} style={{ marginRight: 4 }} />
                     {t('maintenance_card_tag_none')}
+                  </span>
+                )}
+                {isOnlyIfUpdates && (
+                  <span className="access-users-chip">
+                    {t('maintenance_card_tag_only_if_updates')}
+                  </span>
+                )}
+                {skipPlayers && (
+                  <span className="access-users-chip">
+                    {deferPlayers
+                      ? t('maintenance_card_tag_defer_players')
+                      : t('maintenance_card_tag_skip_players')}
                   </span>
                 )}
               </div>

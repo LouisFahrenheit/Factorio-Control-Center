@@ -1,14 +1,27 @@
 import type { InstanceItem } from '../types/instance';
 import type { MaintenanceTask, MaintenanceReport } from '../types/maintenance';
 import { INSTANCE_ALL } from '@fcc/shared/maintenance-time';
-import { getBrowserTimezone, hhmmForBrowserInput, taskTimezone } from './maintenanceSchedule';
+import {
+  getBrowserTimezone,
+  hhmmForBrowserInput,
+  taskTimezone,
+} from './maintenanceSchedule';
 import { formatPanelDateTime } from './datetimeUtils';
 
-const TZ_FALLBACK = ['UTC', 'Europe/London', 'Europe/Berlin', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo'];
+const TZ_FALLBACK = [
+  'UTC',
+  'Europe/London',
+  'Europe/Berlin',
+  'America/New_York',
+  'America/Los_Angeles',
+  'Asia/Tokyo',
+];
 
 export function getAllTimezones(): string[] {
   try {
-    const intl = Intl as typeof Intl & { supportedValuesOf?: (key: string) => string[] };
+    const intl = Intl as typeof Intl & {
+      supportedValuesOf?: (key: string) => string[];
+    };
     if (typeof intl.supportedValuesOf === 'function') {
       const z = intl.supportedValuesOf('timeZone');
       if (z?.length) return z.slice().sort();
@@ -37,16 +50,28 @@ export function formatHhmmForDisplay(hhmm: string | undefined): string {
   if (!Number.isFinite(h) || !Number.isFinite(m)) return String(hhmm || '—');
   const d = new Date(2000, 0, 1, h, m, 0, 0);
   try {
-    return new Intl.DateTimeFormat(maintUiLocale(), { hour: 'numeric', minute: '2-digit' }).format(d);
+    return new Intl.DateTimeFormat(maintUiLocale(), {
+      hour: 'numeric',
+      minute: '2-digit',
+    }).format(d);
   } catch {
     return String(hhmm);
   }
 }
 
 export function formatTaskScheduleTime(task: MaintenanceTask): string {
+  if (task?.options?.schedule_mode === 'interval') {
+    const mins = Number(task.options.interval_minutes || 60);
+    if (mins >= 60 && mins % 60 === 0) return `${mins / 60}h`;
+    return `${mins}m`;
+  }
   const browserTz = getBrowserTimezone();
   const storedTz = taskTimezone(task);
-  const hhmm = hhmmForBrowserInput(String(task.time_hhmm || ''), storedTz, browserTz);
+  const hhmm = hhmmForBrowserInput(
+    String(task.time_hhmm || ''),
+    storedTz,
+    browserTz,
+  );
   return formatHhmmForDisplay(hhmm);
 }
 
@@ -57,9 +82,20 @@ export function taskScheduleSummaryLine(
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
   if (task?.manual_only) return t('maintenance_card_schedule_manual');
+  if (task?.options?.schedule_mode === 'interval') {
+    const mins = Math.max(
+      5,
+      Math.round(Number(task.options.interval_minutes || 60)),
+    );
+    return mins >= 60 && mins % 60 === 0
+      ? t('maintenance_interval_every_hours', mins / 60)
+      : t('maintenance_interval_every_minutes', mins);
+  }
   const wd = Array.isArray(task?.weekdays) ? task.weekdays : [];
   const rep = task?.repeat_weekly !== false;
-  const repS = rep ? t('maintenance_card_repeat_weekly_short') : t('maintenance_card_repeat_once_short');
+  const repS = rep
+    ? t('maintenance_card_repeat_weekly_short')
+    : t('maintenance_card_repeat_once_short');
   if (wd.length === 7) return t('maintenance_card_wd_every_day') + ' · ' + repS;
   if (wd.length === 0) return t('maintenance_card_wd_once') + ' · ' + repS;
   const labels = wd.map((d) => t('maintenance_wd_' + d)).join(', ');
@@ -75,7 +111,8 @@ export function instanceLabel(
     ? task.instance_ids.map((x) => String(x || '').trim()).filter(Boolean)
     : [];
   if (!ids.length) return '—';
-  if (ids.length === 1 && ids[0] === INSTANCE_ALL) return t('maintenance_instance_all');
+  if (ids.length === 1 && ids[0] === INSTANCE_ALL)
+    return t('maintenance_instance_all');
   if (ids.length === 1) {
     const row = instances.find((x) => String(x.id || '') === ids[0]);
     return row ? String(row.name || ids[0]).trim() || ids[0] : ids[0];
@@ -103,7 +140,10 @@ export function formatNextFireAbsolute(iso: string | undefined): string {
   const ms = parseNextFireMs(iso);
   if (!Number.isFinite(ms)) return String(iso).trim().replace('T', ' ');
   try {
-    return new Intl.DateTimeFormat(maintUiLocale(), { dateStyle: 'short', timeStyle: 'short' }).format(new Date(ms));
+    return new Intl.DateTimeFormat(maintUiLocale(), {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    }).format(new Date(ms));
   } catch {
     return String(iso).trim().replace('T', ' ');
   }
@@ -142,18 +182,59 @@ export function taskOptionsSummary(
   task: MaintenanceTask,
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
-  const o = task?.options && typeof task.options === 'object' ? task.options : {};
-  const maintenance = !!o.maintenance;
-  const mods = !!o.update_mods && !maintenance;
-  const server = !!o.update_factorio && !maintenance;
+  const o =
+    task?.options && typeof task.options === 'object' ? task.options : {};
+  const hasExplicit = 'run_rcon' in o || 'restart_server' in o;
+  const legacyType =
+    o.action_type ||
+    (o.maintenance
+      ? 'maintenance'
+      : o.update_mods || o.update_factorio
+        ? 'update'
+        : 'restart');
+  const isRcon = hasExplicit ? !!o.run_rcon : legacyType === 'rcon_command';
+  const isServer = hasExplicit
+    ? !!o.update_factorio
+    : legacyType === 'update' && !!o.update_factorio;
+  const isMods = hasExplicit
+    ? !!o.update_mods
+    : legacyType === 'update' && !!o.update_mods;
+  const isMaint = hasExplicit ? !!o.maintenance : legacyType === 'maintenance';
+  const isRestartOnly =
+    !isMaint &&
+    !isServer &&
+    !isMods &&
+    (hasExplicit ? !!o.restart_server : legacyType === 'restart');
   const parts: string[] = [];
-  if (server) parts.push(t('maintenance_card_tag_server'));
-  if (mods) parts.push(t('maintenance_card_tag_mods'));
-  if (maintenance) parts.push(t('maintenance_card_tag_maintenance'));
-  return parts.length ? parts.join(' · ') : t('maintenance_card_tag_none');
+  if (isRcon) {
+    const cmd = String(o.rcon_command || '').trim();
+    parts.push(
+      cmd
+        ? `RCON: ${cmd.length > 28 ? cmd.slice(0, 27) + '…' : cmd}`
+        : t('maintenance_action_type_rcon'),
+    );
+  }
+  if (isServer) parts.push(t('maintenance_card_tag_server'));
+  if (isMods) parts.push(t('maintenance_card_tag_mods'));
+  if (isRestartOnly) parts.push(t('maintenance_action_type_restart'));
+  if (isMaint) parts.push(t('maintenance_card_tag_maintenance'));
+  if ((isServer || isMods) && o.restart_only_if_updates)
+    parts.push(t('maintenance_card_tag_only_if_updates'));
+  if (o.skip_if_players_online) {
+    parts.push(
+      o.players_online_policy === 'defer'
+        ? t('maintenance_card_tag_defer_players')
+        : t('maintenance_card_tag_skip_players'),
+    );
+  }
+  return parts.length
+    ? parts.join(' · ')
+    : t('maintenance_action_type_restart');
 }
 
-export function sortTasksForDisplay(tasks: MaintenanceTask[]): MaintenanceTask[] {
+export function sortTasksForDisplay(
+  tasks: MaintenanceTask[],
+): MaintenanceTask[] {
   return tasks.slice().sort((a, b) => {
     const aa = !!a?.active;
     const bb = !!b?.active;
@@ -173,25 +254,43 @@ export function reportSelectionKey(rep: {
   const kind = String(rep.report_kind || rep.event_kind || '');
   const runId = String(rep.run_id || '').trim();
   if (runId) return `${kind}|${runId}`;
-  return [kind, rep.instance_id, rep.started_at, rep.task_id].map((x) => String(x || '')).join('|');
+  return [kind, rep.instance_id, rep.started_at, rep.task_id]
+    .map((x) => String(x || ''))
+    .join('|');
 }
 
 export type ReportKindFilter = '' | 'manual_session' | 'maintenance_run';
-export type EventKindFilter = '' | 'mod' | 'server_settings' | 'save' | 'modpack' | 'factorio_update';
+export type EventKindFilter =
+  | ''
+  | 'mod'
+  | 'server_settings'
+  | 'save'
+  | 'modpack'
+  | 'factorio_update';
 
-function stepEventKind(step: { kind?: string; detail?: unknown } | undefined): string {
+function stepEventKind(
+  step: { kind?: string; detail?: unknown } | undefined,
+): string {
   const d = step?.detail;
   if (d && typeof d === 'object' && !Array.isArray(d)) {
     const ek = String((d as Record<string, unknown>).event_kind || '').trim();
     if (ek) return ek;
   }
   const kind = String(step?.kind || '');
-  if (kind === 'factorio_update' || kind === 'mods_update' || kind === 'mods_job_start') return 'factorio_update';
+  if (
+    kind === 'factorio_update' ||
+    kind === 'mods_update' ||
+    kind === 'mods_job_start'
+  )
+    return 'factorio_update';
   if (kind.startsWith('mod')) return 'mod';
   return '';
 }
 
-function reportContainsEventKind(rep: MaintenanceReport, filter: EventKindFilter): boolean {
+function reportContainsEventKind(
+  rep: MaintenanceReport,
+  filter: EventKindFilter,
+): boolean {
   if (!filter) return true;
   const kind = String(rep.report_kind || rep.event_kind || '');
   if (filter === 'factorio_update' && kind === 'maintenance_run') {
@@ -204,8 +303,21 @@ function reportContainsEventKind(rep: MaintenanceReport, filter: EventKindFilter
   const steps = Array.isArray(rep.steps) ? rep.steps : [];
   for (const s of steps) {
     const ek = stepEventKind(s);
-    if (filter === 'mod' && (ek.startsWith('mod_') || ek === 'mod_install' || ek === 'mod_remove' || ek === 'mod_update')) return true;
-    if (filter === 'server_settings' && (ek === 'server_settings' || ek === 'server_config' || ek === 'mod_settings')) return true;
+    if (
+      filter === 'mod' &&
+      (ek.startsWith('mod_') ||
+        ek === 'mod_install' ||
+        ek === 'mod_remove' ||
+        ek === 'mod_update')
+    )
+      return true;
+    if (
+      filter === 'server_settings' &&
+      (ek === 'server_settings' ||
+        ek === 'server_config' ||
+        ek === 'mod_settings')
+    )
+      return true;
     if (filter === 'save' && ek.startsWith('save_')) return true;
     if (filter === 'modpack' && ek.startsWith('modpack_')) return true;
     if (filter === 'factorio_update' && ek === 'factorio_update') return true;
@@ -213,7 +325,8 @@ function reportContainsEventKind(rep: MaintenanceReport, filter: EventKindFilter
     for (const sub of subs) {
       const sk = String(sub?.kind || '');
       if (filter === 'factorio_update' && sk.includes('factorio')) return true;
-      if (filter === 'mod' && (sk.includes('mod') || sk.includes('mods'))) return true;
+      if (filter === 'mod' && (sk.includes('mod') || sk.includes('mods')))
+        return true;
     }
   }
   return false;
@@ -231,18 +344,26 @@ export function filterPeriodReports(
   });
   const iid = String(instanceId || '').trim();
   if (iid) out = out.filter((r) => String(r.instance_id || '') === iid);
-  if (reportKind) out = out.filter((r) => String(r.report_kind || r.event_kind || '') === reportKind);
+  if (reportKind)
+    out = out.filter(
+      (r) => String(r.report_kind || r.event_kind || '') === reportKind,
+    );
   if (eventKind) out = out.filter((r) => reportContainsEventKind(r, eventKind));
   return out;
 }
 
-export function reportActionCount(rep: { steps?: unknown[] } | null | undefined): number {
+export function reportActionCount(
+  rep: { steps?: unknown[] } | null | undefined,
+): number {
   return Array.isArray(rep?.steps) ? rep.steps.length : 0;
 }
 
-export function reportPeriodLabel(
-  rep: { report_kind?: string; event_kind?: string; period_label?: string; started_at?: string },
-): string {
+export function reportPeriodLabel(rep: {
+  report_kind?: string;
+  event_kind?: string;
+  period_label?: string;
+  started_at?: string;
+}): string {
   return reportListDateTime(rep.started_at);
 }
 
@@ -285,10 +406,13 @@ export function reportRunTypeLabel(
 ): string {
   const kind = String(rep.report_kind || rep.event_kind || '').trim();
   if (kind === 'manual_session') {
-    return rep.open ? t('audit_report_kind_manual_session_open') : t('audit_report_kind_manual_session');
+    return rep.open
+      ? t('audit_report_kind_manual_session_open')
+      : t('audit_report_kind_manual_session');
   }
   if (kind === 'maintenance_run') {
-    return String(rep.run_trigger || '') === 'manual' || String(rep.run_id || '').includes('-manual')
+    return String(rep.run_trigger || '') === 'manual' ||
+      String(rep.run_id || '').includes('-manual')
       ? t('maintenance_report_type_manual')
       : t('maintenance_report_type_scheduled');
   }
@@ -298,7 +422,12 @@ export function reportRunTypeLabel(
     const tr = t(key);
     const kindLabel = tr !== key ? tr : kind;
     let trig = rep?.run_trigger;
-    if (!trig && rep?.run_id != null && String(rep.run_id).indexOf('-manual') >= 0) trig = 'manual';
+    if (
+      !trig &&
+      rep?.run_id != null &&
+      String(rep.run_id).indexOf('-manual') >= 0
+    )
+      trig = 'manual';
     const trigLabel =
       String(trig || '') === 'manual'
         ? t('maintenance_report_type_manual')
@@ -308,10 +437,15 @@ export function reportRunTypeLabel(
     return trigLabel ? kindLabel + ' · ' + trigLabel : kindLabel;
   }
   let trig = rep?.run_trigger;
-  if (!trig && rep?.run_id != null && String(rep.run_id).indexOf('-manual') >= 0) {
+  if (
+    !trig &&
+    rep?.run_id != null &&
+    String(rep.run_id).indexOf('-manual') >= 0
+  ) {
     trig = 'manual';
   }
-  if (String(trig || '') === 'manual') return t('maintenance_report_type_manual');
+  if (String(trig || '') === 'manual')
+    return t('maintenance_report_type_manual');
   if (rep?.task_id) return t('maintenance_report_type_scheduled');
   return t('audit_report_kind_maintenance_task');
 }
@@ -325,8 +459,16 @@ export function reportDurationBetween(
   finishedAt: string | undefined,
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
-  const a = Date.parse(String(startedAt || '').replace(/-/g, '/').replace(' ', 'T'));
-  const b = Date.parse(String(finishedAt || '').replace(/-/g, '/').replace(' ', 'T'));
+  const a = Date.parse(
+    String(startedAt || '')
+      .replace(/-/g, '/')
+      .replace(' ', 'T'),
+  );
+  const b = Date.parse(
+    String(finishedAt || '')
+      .replace(/-/g, '/')
+      .replace(' ', 'T'),
+  );
   if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return '';
   let sec = Math.round((b - a) / 1000);
   const h = Math.floor(sec / 3600);
@@ -334,10 +476,14 @@ export function reportDurationBetween(
   const mi = Math.floor(sec / 60);
   const se = sec % 60;
   if (h > 0) {
-    return t('maintenance_report_duration_h_m').replace(/\{h\}/g, String(h)).replace(/\{m\}/g, String(mi));
+    return t('maintenance_report_duration_h_m')
+      .replace(/\{h\}/g, String(h))
+      .replace(/\{m\}/g, String(mi));
   }
   if (mi > 0) {
-    return t('maintenance_report_duration_m_s').replace(/\{m\}/g, String(mi)).replace(/\{s\}/g, String(se));
+    return t('maintenance_report_duration_m_s')
+      .replace(/\{m\}/g, String(mi))
+      .replace(/\{s\}/g, String(se));
   }
   return t('maintenance_report_duration_s').replace(/\{s\}/g, String(se));
 }

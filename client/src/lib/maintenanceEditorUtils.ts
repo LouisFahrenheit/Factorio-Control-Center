@@ -1,6 +1,8 @@
 import type { InstanceItem } from '../types/instance';
 import type {
   MaintenanceModsGameVersionPolicy,
+  MaintenancePlayersOnlinePolicy,
+  MaintenanceScheduleMode,
   MaintenanceTask,
 } from '../types/maintenance';
 import { INSTANCE_ALL } from '@fcc/shared/maintenance-time';
@@ -19,15 +21,96 @@ export interface InstancePickState {
 
 export interface MaintenanceEditorForm {
   taskId: string;
+  taskName: string;
   manualOnly: boolean;
+  scheduleMode: MaintenanceScheduleMode;
+  intervalValue: number;
+  intervalUnit: 'minutes' | 'hours';
   timeHhmm: string;
   weekdays: number[];
   repeatWeekly: boolean;
+  optRcon: boolean;
+  optRestart: boolean;
   optMods: boolean;
   optFactorio: boolean;
   optMaintenance: boolean;
+  rconCommand: string;
+  skipIfPlayersOnline: boolean;
+  playersOnlinePolicy: MaintenancePlayersOnlinePolicy;
+  deferIntervalMinutes: number;
+  deferMaxAttempts: number;
+  restartOnlyIfUpdates: boolean;
   optModsGameVersionPolicy: MaintenanceModsGameVersionPolicy;
   instancePick: InstancePickState;
+}
+
+export function resolveTaskActionFlags(opts: Record<string, unknown>): {
+  runRcon: boolean;
+  updateFactorio: boolean;
+  updateMods: boolean;
+  restartServer: boolean;
+  maintenance: boolean;
+} {
+  const hasExplicit = 'run_rcon' in opts || 'restart_server' in opts;
+  if (hasExplicit) {
+    const maintenance = !!opts.maintenance;
+    return {
+      runRcon: !!opts.run_rcon,
+      updateFactorio: !!opts.update_factorio,
+      updateMods: !!opts.update_mods,
+      restartServer: !maintenance && !!opts.restart_server,
+      maintenance,
+    };
+  }
+  const raw = String(opts.action_type || '').trim();
+  if (raw === 'rcon_command') {
+    return {
+      runRcon: true,
+      updateFactorio: false,
+      updateMods: false,
+      restartServer: false,
+      maintenance: false,
+    };
+  }
+  if (raw === 'maintenance') {
+    return {
+      runRcon: false,
+      updateFactorio: false,
+      updateMods: false,
+      restartServer: false,
+      maintenance: true,
+    };
+  }
+  if (raw === 'restart') {
+    return {
+      runRcon: false,
+      updateFactorio: false,
+      updateMods: false,
+      restartServer: true,
+      maintenance: false,
+    };
+  }
+  if (raw === 'update') {
+    const updateFactorio = !!opts.update_factorio;
+    const updateMods = !!opts.update_mods;
+    return {
+      runRcon: false,
+      updateFactorio,
+      updateMods,
+      restartServer: !updateFactorio && !updateMods,
+      maintenance: false,
+    };
+  }
+  const maintenance = !!opts.maintenance;
+  const updateFactorio = !maintenance && !!opts.update_factorio;
+  const updateMods = !maintenance && !!opts.update_mods;
+  return {
+    runRcon: false,
+    updateFactorio,
+    updateMods,
+    restartServer: !maintenance && !updateFactorio && !updateMods,
+    maintenance,
+  };
 }
 
 function readModsGameVersionPolicy(
@@ -52,13 +135,25 @@ export function emptyEditorForm(defaultInstanceId = ''): MaintenanceEditorForm {
   const ids = defaultInstanceId.trim() ? [defaultInstanceId.trim()] : [];
   return {
     taskId: '',
+    taskName: '',
     manualOnly: false,
+    scheduleMode: 'clock',
+    intervalValue: 2,
+    intervalUnit: 'hours',
     timeHhmm: '04:00',
     weekdays: [],
     repeatWeekly: false,
+    optRcon: false,
+    optRestart: true,
     optMods: false,
     optFactorio: false,
     optMaintenance: false,
+    rconCommand: '',
+    skipIfPlayersOnline: false,
+    playersOnlinePolicy: 'skip',
+    deferIntervalMinutes: 5,
+    deferMaxAttempts: 24,
+    restartOnlyIfUpdates: false,
     optModsGameVersionPolicy: 'skip',
     instancePick: { all: false, ids },
   };
@@ -69,6 +164,17 @@ export function editorFormFromTask(
 ): MaintenanceEditorForm {
   const opts =
     task.options && typeof task.options === 'object' ? task.options : {};
+  const rawOpts = opts as Record<string, unknown>;
+  const flags = resolveTaskActionFlags(rawOpts);
+  const scheduleMode: MaintenanceScheduleMode =
+    opts.schedule_mode === 'interval' ? 'interval' : 'clock';
+  const rawIntervalMin = Number(opts.interval_minutes || 60);
+  const clampedMin = Number.isFinite(rawIntervalMin)
+    ? Math.max(5, Math.min(10080, Math.round(rawIntervalMin)))
+    : 60;
+  const useHours = clampedMin >= 60 && clampedMin % 60 === 0;
+  const intervalUnit: 'minutes' | 'hours' = useHours ? 'hours' : 'minutes';
+  const intervalValue = useHours ? clampedMin / 60 : clampedMin;
   const ids = Array.isArray(task.instance_ids)
     ? task.instance_ids.map((x) => String(x || '').trim()).filter(Boolean)
     : [];
@@ -85,18 +191,38 @@ export function editorFormFromTask(
   );
   return {
     taskId: String(task.id || ''),
+    taskName: String(task.name || opts.task_name || '').trim(),
     manualOnly: !!task.manual_only,
+    scheduleMode,
+    intervalValue,
+    intervalUnit,
     timeHhmm,
     weekdays: Array.isArray(task.weekdays)
       ? task.weekdays.slice().sort((a, b) => a - b)
       : [],
     repeatWeekly: task.repeat_weekly !== false,
-    optMods: !!opts.update_mods,
-    optFactorio: !!opts.update_factorio,
-    optMaintenance: !!opts.maintenance,
-    optModsGameVersionPolicy: readModsGameVersionPolicy(
-      opts as Record<string, unknown>,
-    ),
+    optRcon: flags.runRcon,
+    optRestart: flags.restartServer,
+    optMods: flags.updateMods,
+    optFactorio: flags.updateFactorio,
+    optMaintenance: flags.maintenance,
+    rconCommand: String(opts.rcon_command || ''),
+    skipIfPlayersOnline: !!opts.skip_if_players_online,
+    playersOnlinePolicy:
+      opts.players_online_policy === 'defer' ? 'defer' : 'skip',
+    deferIntervalMinutes: Number.isFinite(Number(opts.defer_interval_minutes))
+      ? Math.max(
+          1,
+          Math.min(60, Math.round(Number(opts.defer_interval_minutes))),
+        )
+      : 5,
+    deferMaxAttempts: Number.isFinite(Number(opts.defer_max_attempts))
+      ? Math.max(1, Math.min(144, Math.round(Number(opts.defer_max_attempts))))
+      : 24,
+    restartOnlyIfUpdates:
+      (flags.updateMods || flags.updateFactorio) &&
+      !!opts.restart_only_if_updates,
+    optModsGameVersionPolicy: readModsGameVersionPolicy(rawOpts),
     instancePick,
   };
 }
@@ -148,6 +274,14 @@ export function nextFirePreviewLabel(
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
   if (form.manualOnly) return t('maintenance_editor_next_manual');
+  if (form.scheduleMode === 'interval') {
+    const rawVal = Math.max(1, Math.round(Number(form.intervalValue) || 1));
+    const mins =
+      form.intervalUnit === 'hours' ? rawVal * 60 : Math.max(5, rawVal);
+    return mins >= 60 && mins % 60 === 0
+      ? t('maintenance_interval_every_hours', mins / 60)
+      : t('maintenance_interval_every_minutes', mins);
+  }
   const next = nextFireFromForm(form);
   if (!next) return '—';
   const iso = next.toISOString();
@@ -167,10 +301,16 @@ export function syncScheduleDerived(
     next.repeatWeekly = false;
   } else if (!next.weekdays.length) {
     next.repeatWeekly = false;
+  } else if (!next.repeatWeekly && next.weekdays.length > 1) {
+    next.weekdays = [next.weekdays[0]];
   }
-  if (next.optMaintenance) {
-    next.optMods = false;
-    next.optFactorio = false;
+  if (patch.optMaintenance) {
+    next.optRestart = false;
+  } else if (patch.optRestart) {
+    next.optMaintenance = false;
+  }
+  if (!next.optMods && !next.optFactorio) {
+    next.restartOnlyIfUpdates = false;
   }
   return next;
 }
@@ -180,7 +320,33 @@ export function collectTaskFromForm(
   existingTasks: MaintenanceTask[],
 ): MaintenanceTask {
   const id = String(form.taskId || '').trim();
+  const runRcon = !!form.optRcon;
+  const updateFactorio = !!form.optFactorio;
+  const updateMods = !!form.optMods;
   const maintenance = !!form.optMaintenance;
+  const restartServer = !maintenance && !!form.optRestart;
+  const hasUpdates = updateFactorio || updateMods;
+  if (
+    !runRcon &&
+    !updateFactorio &&
+    !updateMods &&
+    !restartServer &&
+    !maintenance
+  ) {
+    const err = new Error('maintenance_editor_action_required');
+    (
+      err as Error & { fccMaintenanceInstanceToast?: boolean }
+    ).fccMaintenanceInstanceToast = true;
+    throw err;
+  }
+  const rconCommand = String(form.rconCommand || '').trim();
+  if (runRcon && !rconCommand) {
+    const err = new Error('maintenance_rcon_command_required');
+    (
+      err as Error & { fccMaintenanceInstanceToast?: boolean }
+    ).fccMaintenanceInstanceToast = true;
+    throw err;
+  }
   let weekdays = form.weekdays.slice().sort((a, b) => a - b);
   let repeatWeekly = !!form.repeatWeekly;
   if (form.manualOnly) {
@@ -199,24 +365,68 @@ export function collectTaskFromForm(
   }
   const existing = existingTasks.find((x) => String(x.id) === id);
   const active = existing ? !!existing.active : true;
+  const taskName = String(form.taskName || '')
+    .trim()
+    .slice(0, 80);
+  const isInterval = !form.manualOnly && form.scheduleMode === 'interval';
+  const rawVal = Math.max(1, Math.round(Number(form.intervalValue) || 1));
+  const intervalMinutes = Math.max(
+    5,
+    Math.min(10080, form.intervalUnit === 'hours' ? rawVal * 60 : rawVal),
+  );
   const task: MaintenanceTask = {
     id:
       id ||
       (typeof crypto !== 'undefined' && crypto.randomUUID
         ? crypto.randomUUID()
         : String(Date.now())),
+    ...(taskName ? { name: taskName } : {}),
     active,
     manual_only: form.manualOnly,
     time_hhmm: String(form.timeHhmm || '04:00').trim() || '04:00',
     timezone: getBrowserTimezone(),
-    weekdays,
-    repeat_weekly: repeatWeekly,
+    weekdays: isInterval ? [] : weekdays,
+    repeat_weekly: isInterval ? true : repeatWeekly,
     options: {
-      update_mods: !!form.optMods && !maintenance,
-      update_factorio: !!form.optFactorio && !maintenance,
+      ...(taskName ? { task_name: taskName } : {}),
+      ...(isInterval
+        ? { schedule_mode: 'interval', interval_minutes: intervalMinutes }
+        : {}),
+      run_rcon: runRcon,
+      update_factorio: updateFactorio,
+      update_mods: updateMods,
+      restart_server: restartServer,
       maintenance,
-      ...(form.optMods && !maintenance && !form.optFactorio
+      ...(runRcon ? { rcon_command: rconCommand } : {}),
+      ...(updateMods && !updateFactorio
         ? { mods_game_version_policy: form.optModsGameVersionPolicy }
+        : {}),
+      ...(hasUpdates && form.restartOnlyIfUpdates
+        ? { restart_only_if_updates: true }
+        : {}),
+      ...(form.skipIfPlayersOnline
+        ? {
+            skip_if_players_online: true,
+            players_online_policy: form.playersOnlinePolicy,
+            ...(form.playersOnlinePolicy === 'defer'
+              ? {
+                  defer_interval_minutes: Math.max(
+                    1,
+                    Math.min(
+                      60,
+                      Math.round(Number(form.deferIntervalMinutes) || 5),
+                    ),
+                  ),
+                  defer_max_attempts: Math.max(
+                    1,
+                    Math.min(
+                      144,
+                      Math.round(Number(form.deferMaxAttempts) || 24),
+                    ),
+                  ),
+                }
+              : {}),
+          }
         : {}),
     },
     instance_ids: ids.slice(),

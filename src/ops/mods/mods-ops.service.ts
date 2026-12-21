@@ -1612,9 +1612,11 @@ export class ModsOpsService {
 
     const modsNeedGame = await this.modPlan.scanUpdatesNeedingNewerGame(sel.pm);
     const depsExtra: string[] = [];
+    let updatesCount = 0;
 
     try {
       const plan = await this.modPlan.planUpdateAll(sel.pm, true, true);
+      updatesCount = plan.length;
       const seen = new Set<string>();
       for (const item of plan) {
         const n = String(item.name || '').trim();
@@ -1641,6 +1643,8 @@ export class ModsOpsService {
     });
     return {
       ok: true,
+      updates_count: updatesCount,
+      has_updates: updatesCount > 0,
       dependencies: depsExtra,
       requires_confirmation:
         depsExtra.length > 0 || conflictMeta.conflicts_to_disable.length > 0,

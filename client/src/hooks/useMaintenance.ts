@@ -285,8 +285,19 @@ export function useMaintenance(
     [putTasks, tasks],
   );
 
+  const runningCount = Array.isArray(tasksQuery.data?.running_instance_ids)
+    ? tasksQuery.data.running_instance_ids.length
+    : tasksQuery.data?.job_running
+      ? 1
+      : 0;
+  const queuedCount = Number(tasksQuery.data?.queued_count || 0);
+  const deferredCount = Number(tasksQuery.data?.deferred_count || 0);
+
   return {
     tasks,
+    runningCount,
+    queuedCount,
+    deferredCount,
     tasksLoading: tasksQuery.isLoading && tasks.length === 0,
     reports,
     reportsLoading: reportsQuery.isLoading,

@@ -51,9 +51,8 @@ export function useMaintenanceTaskEditor(
     (patch: Partial<MaintenanceEditorForm>) => {
       setFormState((prev) => {
         let next = syncScheduleDerived(prev, patch);
-        const wantUpd =
-          !next.optMaintenance && (next.optMods || next.optFactorio);
-        const wantFact = !next.optMaintenance && next.optFactorio;
+        const wantUpd = next.optMods || next.optFactorio;
+        const wantFact = next.optFactorio;
         if ((wantUpd || wantFact) && next.instancePick.ids.length) {
           next = {
             ...next,
@@ -86,10 +85,8 @@ export function useMaintenanceTaskEditor(
 
   const scheduleDisabled = form.manualOnly;
   const repeatDisabled = form.manualOnly || form.weekdays.length === 0;
-  const optsDisabled = form.optMaintenance;
-  const wantUpdates =
-    !form.optMaintenance && (form.optMods || form.optFactorio);
-  const wantFactorio = !form.optMaintenance && form.optFactorio;
+  const wantUpdates = form.optMods || form.optFactorio;
+  const wantFactorio = form.optFactorio;
 
   const openAdd = useCallback(() => {
     setMode('add');
@@ -186,6 +183,11 @@ export function useMaintenanceTaskEditor(
 
   const toggleWeekday = useCallback((wd: number, checked: boolean) => {
     setFormState((prev) => {
+      if (!prev.repeatWeekly) {
+        return syncScheduleDerived(prev, {
+          weekdays: checked ? [wd] : prev.weekdays.filter((x) => x !== wd),
+        });
+      }
       const set = new Set(prev.weekdays);
       if (checked) set.add(wd);
       else set.delete(wd);
@@ -204,7 +206,6 @@ export function useMaintenanceTaskEditor(
     nextPreview,
     scheduleDisabled,
     repeatDisabled,
-    optsDisabled,
     wantUpdates,
     wantFactorio,
     pickerOpen,
