@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { from, lastValueFrom } from 'rxjs';
+import { AUTH_INSTANCE_KEY } from '../auth/auth.guard';
 import { requestBearerToken } from '../auth/auth.util';
 import { SessionService } from '../auth/session.service';
 import { FccConfigService } from '../config/fcc-config.service';
@@ -45,11 +46,18 @@ export class InstanceContextInterceptor implements NestInterceptor {
 
     let instanceId: string | null = null;
     if (!SKIP_PREFIXES.some((p) => path === p || path.startsWith(p))) {
-      const token = requestBearerToken(req);
-      if (token) {
-        const candidate = this.sessions.getSelectedInstanceId(token);
-        if (candidate && this.instances.getById(candidate)) {
-          instanceId = candidate;
+      const preResolved = (req as Request & { [AUTH_INSTANCE_KEY]?: string })[
+        AUTH_INSTANCE_KEY
+      ];
+      if (preResolved && this.instances.getById(preResolved)) {
+        instanceId = preResolved;
+      } else {
+        const token = requestBearerToken(req);
+        if (token) {
+          const candidate = this.sessions.getSelectedInstanceId(token);
+          if (candidate && this.instances.getById(candidate)) {
+            instanceId = candidate;
+          }
         }
       }
     }

@@ -1,11 +1,13 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  ArrayMaxSize,
   IsArray,
   IsBoolean,
   IsEnum,
   IsNotEmpty,
   IsOptional,
   IsString,
+  MaxLength,
   MinLength,
 } from 'class-validator';
 import { ALL_ROLES } from '../../shared/fcc-roles';
@@ -15,11 +17,13 @@ export class LoginDto {
   @ApiProperty({ example: 'admin', description: 'Username' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   username: string;
 
   @ApiProperty({ example: 'password', description: 'User password' })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(256)
   password: string;
 }
 
@@ -27,6 +31,7 @@ export class CreateUserDto {
   @ApiProperty({ example: 'john' })
   @IsString()
   @MinLength(2, { message: 'invalid_username' })
+  @MaxLength(64, { message: 'invalid_username' })
   username: string;
 
   @ApiProperty({
@@ -35,6 +40,7 @@ export class CreateUserDto {
   })
   @IsString()
   @MinLength(8, { message: 'invalid_password' })
+  @MaxLength(256, { message: 'invalid_password' })
   password: string;
 
   @ApiProperty({
@@ -58,7 +64,9 @@ export class CreateUserDto {
   })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(32)
   @IsString({ each: true })
+  @MaxLength(32, { each: true })
   tabs?: string[];
 
   @ApiProperty({
@@ -69,7 +77,9 @@ export class CreateUserDto {
   })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(256)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   instance_ids?: string[];
 }
 
@@ -78,6 +88,7 @@ export class UpdateUserDto {
   @IsOptional()
   @IsString()
   @MinLength(8, { message: 'invalid_password' })
+  @MaxLength(256, { message: 'invalid_password' })
   password?: string;
 
   @ApiProperty({
@@ -96,13 +107,17 @@ export class UpdateUserDto {
   @ApiProperty({ required: false, type: [String] })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(32)
   @IsString({ each: true })
+  @MaxLength(32, { each: true })
   tabs?: string[];
 
   @ApiProperty({ required: false, type: [String] })
   @IsOptional()
   @IsArray()
+  @ArrayMaxSize(256)
   @IsString({ each: true })
+  @MaxLength(64, { each: true })
   instance_ids?: string[];
 }
 
@@ -112,6 +127,7 @@ export class Verify2faDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(128)
   challengeToken: string;
 
   @ApiProperty({
@@ -120,6 +136,7 @@ export class Verify2faDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(64)
   code: string;
 }
 
@@ -130,6 +147,7 @@ export class Enable2faDto {
   })
   @IsString()
   @IsNotEmpty()
+  @MaxLength(32)
   code: string;
 }
 
@@ -140,6 +158,7 @@ export class Disable2faDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(256)
   password?: string;
 
   @ApiProperty({
@@ -148,6 +167,7 @@ export class Disable2faDto {
   })
   @IsOptional()
   @IsString()
+  @MaxLength(32)
   code?: string;
 }
 
@@ -155,6 +175,7 @@ export class SetupAdminDto {
   @ApiProperty({ example: 'admin', description: 'Administrator username' })
   @IsString()
   @MinLength(2)
+  @MaxLength(64)
   username: string;
 
   @ApiProperty({
@@ -163,5 +184,6 @@ export class SetupAdminDto {
   })
   @IsString()
   @MinLength(8, { message: 'invalid_password' })
+  @MaxLength(256, { message: 'invalid_password' })
   password: string;
 }

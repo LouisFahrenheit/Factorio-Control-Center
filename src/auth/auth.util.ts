@@ -103,8 +103,20 @@ export function extractClientIp(
   if (shouldTrustProxy) {
     const forwarded = req?.headers?.['x-forwarded-for'];
     if (typeof forwarded === 'string' && forwarded.trim()) {
-      const first = forwarded.split(',')[0].trim();
-      if (first) return normalizeClientIp(first);
+      const chain = forwarded
+        .split(',')
+        .map((part) => normalizeClientIp(part.trim()))
+        .filter(Boolean);
+      // Walk right-to-left past internal reverse-proxy hops so client-prepended
+      // X-Forwarded-For entries cannot spoof public client addresses.
+      for (let i = chain.length - 1; i >= 0; i--) {
+        if (!isPrivateOrLoopbackIp(chain[i])) {
+          return chain[i];
+        }
+      }
+      if (chain.length > 0) {
+        return chain[0];
+      }
     }
     const realIp = req?.headers?.['x-real-ip'];
     if (typeof realIp === 'string' && realIp.trim()) {

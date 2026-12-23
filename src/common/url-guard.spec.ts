@@ -14,6 +14,11 @@ describe('isBlockedOutboundAddress', () => {
     'fe80::1',
     '::ffff:127.0.0.1',
     '::ffff:169.254.169.254',
+    '::ffff:7f00:1',
+    '::ffff:a9fe:a9fe',
+    '::7f00:1',
+    '64:ff9b::7f00:1',
+    'fd00:ec2::254',
   ])('blocks %s', (ip) => {
     expect(isBlockedOutboundAddress(ip)).toBe(true);
   });
@@ -52,6 +57,12 @@ describe('assertSafeOutboundUrl', () => {
     ).rejects.toThrow('url_target_not_allowed');
     await expect(
       assertSafeOutboundUrl('http://[::1]/', resolve),
+    ).rejects.toThrow('url_target_not_allowed');
+    await expect(
+      assertSafeOutboundUrl('http://[::ffff:127.0.0.1]:8080/', resolve),
+    ).rejects.toThrow('url_target_not_allowed');
+    await expect(
+      assertSafeOutboundUrl('http://[::ffff:169.254.169.254]/latest', resolve),
     ).rejects.toThrow('url_target_not_allowed');
     expect(resolve).not.toHaveBeenCalled();
   });

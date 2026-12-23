@@ -26,15 +26,53 @@ describe('FccWsAdapter', () => {
     expect(adapter).toBeDefined();
   });
 
-  it('should create Socket.IO server with cors origin * and passed options', () => {
+  it('should create Socket.IO server with origin validation and passed options', () => {
     const server = adapter.createIOServer(3000, {
       path: '/custom-socket',
     });
 
-    expect(Server).toHaveBeenCalledWith({
-      path: '/custom-socket',
-      cors: { origin: '*' },
-    });
+    const serverMock = Server as unknown as jest.Mock;
+    expect(serverMock).toHaveBeenCalledTimes(1);
+    const passedOpts = (
+      serverMock.mock.calls as Array<
+        [
+          {
+            path?: string;
+            allowRequest?: (
+              req: { headers: Record<string, string> },
+              fn: (err: string | null, ok: boolean) => void,
+            ) => void;
+          },
+        ]
+      >
+    )[0][0];
+    expect(passedOpts.path).toBe('/custom-socket');
+    expect(typeof passedOpts.allowRequest).toBe('function');
+
+    const cbAllowed = jest.fn();
+    passedOpts.allowRequest?.(
+      { headers: { origin: 'http://localhost:8080', host: 'localhost:8080' } },
+      cbAllowed,
+    );
+    expect(cbAllowed).toHaveBeenCalledWith(null, true);
+
+    const prevEnv = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const cbBlocked = jest.fn();
+      passedOpts.allowRequest?.(
+        {
+          headers: {
+            origin: 'https://evil.example.com',
+            host: 'localhost:8080',
+          },
+        },
+        cbBlocked,
+      );
+      expect(cbBlocked).toHaveBeenCalledWith('Origin not allowed', false);
+    } finally {
+      process.env.NODE_ENV = prevEnv;
+    }
     expect(server).toBeDefined();
   });
 

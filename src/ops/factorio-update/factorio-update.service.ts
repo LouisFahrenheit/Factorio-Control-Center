@@ -148,9 +148,14 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
-  async checkAll(): Promise<OpResult> {
+  async checkAll(kwargs: Record<string, unknown> = {}): Promise<OpResult> {
     const st = this.instances.load();
     const selectedId = String(st.selectedId || '').trim();
+    const allowedRaw = Array.isArray(kwargs.allowed_instance_ids)
+      ? (kwargs.allowed_instance_ids as unknown[]).map((x) => safeTrim(x))
+      : null;
+    const allowedSet =
+      allowedRaw && !allowedRaw.includes('*') ? new Set(allowedRaw) : null;
     const out: Record<string, unknown>[] = [];
     const pendingUpdates: Array<{
       instanceId: string;
@@ -162,6 +167,7 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
     for (const item of st.items) {
       const iid = String(item.id || '').trim();
       if (!iid) continue;
+      if (allowedSet && !allowedSet.has(iid)) continue;
       const nm = String(item.name || iid).trim() || iid;
       if (
         item.blockUpdates ||
@@ -224,7 +230,7 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
-    if (selectedId) {
+    if (selectedId && !allowedSet) {
       try {
         await this.instances.select(selectedId);
       } catch {
@@ -232,11 +238,13 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    if (pendingUpdates.length > 0) {
+    if (pendingUpdates.length > 0 && !allowedSet) {
       void this.notifications.onFactorioUpdatesBatch(pendingUpdates);
     }
 
-    return { ok: true, items: out, selectedId };
+    const effectiveSelected =
+      allowedSet && selectedId && !allowedSet.has(selectedId) ? '' : selectedId;
+    return { ok: true, items: out, selectedId: effectiveSelected };
   }
 
   async releases(): Promise<OpResult> {
@@ -495,7 +503,12 @@ export class FactorioUpdateService implements OnModuleInit, OnModuleDestroy {
       typeof this.instances.getSelectedId === 'function'
         ? String(this.instances.getSelectedId() || '').trim()
         : '';
-    const st = (iid && this.statesByInstance.get(iid)) || this.state;
+    const st = iid
+      ? (this.statesByInstance.get(iid) ??
+        (!this.state.instance_id || this.state.instance_id === iid
+          ? this.state
+          : this.idle()))
+      : this.state;
     const queueIdx =
       st.phase === 'queued'
         ? this.queue.findIndex((q) => q.instanceId === st.instance_id)

@@ -5,21 +5,72 @@ type LookupFn = (host: string) => Promise<{ address: string }[]>;
 
 const defaultLookup: LookupFn = (host) => lookup(host, { all: true });
 
-/** Loopback, link-local (incl. cloud metadata 169.254.169.254) and unspecified addresses. */
+function isBlockedIpv4Octets(a: number, b: number): boolean {
+  return a === 127 || a === 0 || (a === 169 && b === 254);
+}
+
+function extractEmbeddedIpv4FromIpv6(
+  ip: string,
+): [number, number, number, number] | null {
+  const dotted =
+    /^(?:::ffff:|::)(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (dotted) {
+    return [
+      Number(dotted[1]),
+      Number(dotted[2]),
+      Number(dotted[3]),
+      Number(dotted[4]),
+    ];
+  }
+
+  // RFC 5952 canonical hex form produced by WHATWG URL (e.g. ::ffff:7f00:1, ::7f00:1, 64:ff9b::7f00:1)
+  const hexMapped =
+    /^(?:::ffff:|::|0:0:0:0:0:ffff:|0:0:0:0:0:0:|64:ff9b::)([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(
+      ip,
+    );
+  if (hexMapped) {
+    const hi = parseInt(hexMapped[1], 16);
+    const lo = parseInt(hexMapped[2], 16);
+    return [(hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff];
+  }
+
+  const nat64Dotted =
+    /^64:ff9b::(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+  if (nat64Dotted) {
+    return [
+      Number(nat64Dotted[1]),
+      Number(nat64Dotted[2]),
+      Number(nat64Dotted[3]),
+      Number(nat64Dotted[4]),
+    ];
+  }
+
+  return null;
+}
+
+/** Loopback, link-local (incl. cloud metadata 169.254.169.254 / fd00:ec2::254) and unspecified addresses. */
 export function isBlockedOutboundAddress(rawAddress: string): boolean {
   let ip = rawAddress.trim().toLowerCase();
   if (ip.startsWith('[') && ip.endsWith(']')) ip = ip.slice(1, -1);
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-  if (mapped) ip = mapped[1];
+
+  const embeddedV4 = extractEmbeddedIpv4FromIpv6(ip);
+  if (embeddedV4) {
+    return isBlockedIpv4Octets(embeddedV4[0], embeddedV4[1]);
+  }
 
   if (isIP(ip) === 4) {
     const [a, b] = ip.split('.').map(Number);
-    return a === 127 || a === 0 || (a === 169 && b === 254);
+    return isBlockedIpv4Octets(a, b);
   }
   if (isIP(ip) === 6) {
-    return (
-      ip === '::1' || ip === '::' || /^fe[89ab][0-9a-f]:/.test(ip) // fe80::/10
-    );
+    if (ip === '::1' || ip === '::' || /^fe[89ab][0-9a-f]:/.test(ip)) {
+      return true;
+    }
+    // AWS EC2 IPv6 Instance Metadata Service (fd00:ec2::254)
+    if (ip === 'fd00:ec2::254' || ip.startsWith('fd00:ec2:')) {
+      return true;
+    }
+    return false;
   }
   return false;
 }

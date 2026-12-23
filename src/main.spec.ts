@@ -16,6 +16,7 @@ const mockAutostart = {
 };
 
 const mockApp = {
+  use: jest.fn(),
   setGlobalPrefix: jest.fn(),
   enableShutdownHooks: jest.fn(),
   useGlobalPipes: jest.fn(),
@@ -90,10 +91,7 @@ import { backupDbBeforeStartup } from './config/db-bootstrap-backup';
 import './main';
 
 interface NestCreateOptions {
-  cors?: {
-    origin?: boolean;
-    credentials?: boolean;
-  };
+  cors?: unknown;
 }
 
 describe('main bootstrap', () => {
@@ -111,8 +109,8 @@ describe('main bootstrap', () => {
     const calls = createMock.mock.calls as Array<[unknown, NestCreateOptions]>;
     const [moduleArg, optionsArg] = calls[0];
     expect(moduleArg).toBe(AppModule);
-    expect(optionsArg.cors?.origin).toBe(true);
-    expect(optionsArg.cors?.credentials).toBe(true);
+    expect(typeof optionsArg.cors).toBe('function');
+    expect(mockApp.use).toHaveBeenCalled();
   });
 
   it('should configure global prefix, shutdown hooks and global pipes', () => {

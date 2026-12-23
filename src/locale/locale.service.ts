@@ -5,6 +5,8 @@ import { PathsService } from '../config/paths.service';
 import { FccConfigService } from '../config/fcc-config.service';
 import { CommandsCatalogService } from '../ops/commands-catalog.service';
 
+const SAFE_LANG_CODE_RE = /^[a-z]{2}(?:[-_][a-z0-9]{2,8})?$/i;
+
 @Injectable()
 export class LocaleService {
   constructor(
@@ -13,8 +15,16 @@ export class LocaleService {
     private readonly commandsCatalog: CommandsCatalogService,
   ) {}
 
+  private sanitizeLangCode(raw?: string): string {
+    const c = String(raw || '')
+      .trim()
+      .slice(0, 12)
+      .toLowerCase();
+    return SAFE_LANG_CODE_RE.test(c) ? c : 'en';
+  }
+
   readLang(code: string): Record<string, string> | null {
-    const c = (code || 'en').slice(0, 12).toLowerCase();
+    const c = this.sanitizeLangCode(code);
     const candidates = [
       join(this.paths.localeDir, `server_lang_${c}.json`),
       join(this.paths.localeDir, `server_lang_${c.slice(0, 2)}.json`),
@@ -39,9 +49,19 @@ export class LocaleService {
     lang: string;
     strings: Record<string, string>;
   } {
-    const requested = (lang || this.config.langCode || 'en').slice(0, 12);
-    let strings = this.readLang(requested);
-    let outLang = requested;
+    const candidate = String(lang || this.config.langCode || 'en')
+      .trim()
+      .slice(0, 12)
+      .toLowerCase();
+    if (!SAFE_LANG_CODE_RE.test(candidate)) {
+      return {
+        ok: true,
+        lang: 'en',
+        strings: this.readLang('en') || {},
+      };
+    }
+    let strings = this.readLang(candidate);
+    let outLang = candidate;
     if (!strings) {
       strings = this.readLang('en') || {};
       outLang = 'en';

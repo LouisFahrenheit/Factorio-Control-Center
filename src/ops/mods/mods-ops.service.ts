@@ -28,6 +28,7 @@ import {
   modNameFromZip,
   readModList,
   readModManifest,
+  safeJoin,
   safeName,
   selectedInstance,
   writeModList,
@@ -393,32 +394,42 @@ export class ModsOpsService {
     if (isErrorResult(sel)) return sel;
     if (this.runtime.isRunning(sel.item.id))
       return { ok: false, error: 'server_running' };
-    if (this.portal.isBuiltin(name)) return { ok: false, error: 'builtin' };
+    const cleanName = safeTrim(name);
+    if (!this.isValidModIdentifier(cleanName)) {
+      return { ok: false, error: 'invalid_name' };
+    }
+    if (this.portal.isBuiltin(cleanName))
+      return { ok: false, error: 'builtin' };
     const rows = readModList(sel.pm).mods;
     if (scope === 'version' || scope === 'one') {
-      if (!version) return { ok: false, error: 'empty_version' };
-      const zp = join(sel.pm.modsDir, `${name}_${version}.zip`);
-      const dirPath = join(sel.pm.modsDir, `${name}_${version}`);
-      const targetPath = existsSync(zp)
-        ? zp
-        : existsSync(dirPath)
-          ? dirPath
-          : '';
+      const cleanVersion = safeTrim(version);
+      if (!cleanVersion) return { ok: false, error: 'empty_version' };
+      if (!this.isValidModVersion(cleanVersion)) {
+        return { ok: false, error: 'invalid_version' };
+      }
+      const zp = safeJoin(sel.pm.modsDir, `${cleanName}_${cleanVersion}.zip`);
+      const dirPath = safeJoin(sel.pm.modsDir, `${cleanName}_${cleanVersion}`);
+      const targetPath =
+        zp && existsSync(zp)
+          ? zp
+          : dirPath && existsSync(dirPath)
+            ? dirPath
+            : '';
       if (!targetPath) return { ok: false, error: 'zip_not_found' };
       rmSync(targetPath, { recursive: true, force: true });
-      const remaining = installedModVersions(sel.pm.modsDir, name);
+      const remaining = installedModVersions(sel.pm.modsDir, cleanName);
       if (!remaining.length) {
         writeModList(
           sel.pm,
           rows.filter(
-            (r) => safeTrim(r.name).toLowerCase() !== name.toLowerCase(),
+            (r) => safeTrim(r.name).toLowerCase() !== cleanName.toLowerCase(),
           ),
         );
       } else {
         const row = rows.find(
-          (r) => safeTrim(r.name).toLowerCase() === name.toLowerCase(),
+          (r) => safeTrim(r.name).toLowerCase() === cleanName.toLowerCase(),
         );
-        if (row && row.version === version) {
+        if (row && row.version === cleanVersion) {
           row.version = latestVersion(remaining);
           writeModList(sel.pm, rows);
         }
@@ -435,18 +446,33 @@ export class ModsOpsService {
         if (code !== 'ENOENT') throw err;
       }
       for (const f of entries) {
-        if (modNameFromZip(f).toLowerCase() === name.toLowerCase()) {
-          rmSync(join(sel.pm.modsDir, f), { recursive: true, force: true });
+        if (modNameFromZip(f).toLowerCase() === cleanName.toLowerCase()) {
+          const entryPath = safeJoin(sel.pm.modsDir, f);
+          if (entryPath) {
+            rmSync(entryPath, { recursive: true, force: true });
+          }
         }
       }
       writeModList(
         sel.pm,
         rows.filter(
-          (r) => safeTrim(r.name).toLowerCase() !== name.toLowerCase(),
+          (r) => safeTrim(r.name).toLowerCase() !== cleanName.toLowerCase(),
         ),
       );
     }
     return { ok: true };
+  }
+
+  private isValidModIdentifier(raw: string): boolean {
+    if (!raw || raw.length > 120) return false;
+    if (raw === '.' || raw === '..' || raw.includes('..')) return false;
+    // eslint-disable-next-line no-control-regex
+    if (/[<>:"/\\|?*\x00-\x1f]/.test(raw)) return false;
+    return true;
+  }
+
+  private isValidModVersion(raw: string): boolean {
+    return /^\d+(?:\.\d+){1,3}$/.test(raw);
   }
 
   uploadArchive(tmpPath: string, name: string, actor = ''): OpResult {
@@ -475,6 +501,16 @@ export class ModsOpsService {
 
     const modName = manifest.name.trim();
     const modVersion = manifest.version.trim();
+    if (
+      !this.isValidModIdentifier(modName) ||
+      !this.isValidModVersion(modVersion)
+    ) {
+      return {
+        ok: false,
+        error: 'invalid_mod_archive',
+        mod_name: modNameFromZip(basename(name || tmpPath)),
+      };
+    }
     const serverHasSpaceAge = hasSpaceAge(sel.item.serverPath);
     if (!serverHasSpaceAge && manifestRequiresSpaceAge(manifest)) {
       return { ok: false, error: 'requires_space_age', mod_name: modName };
@@ -482,7 +518,14 @@ export class ModsOpsService {
 
     mkdirSync(sel.pm.modsDir, { recursive: true });
     const final = `${modName}_${modVersion}.zip`;
-    const zipPath = join(sel.pm.modsDir, final);
+    const zipPath = safeJoin(sel.pm.modsDir, final);
+    if (!zipPath) {
+      return {
+        ok: false,
+        error: 'invalid_mod_archive',
+        mod_name: modNameFromZip(basename(name || tmpPath)),
+      };
+    }
 
     copyFileSync(tmpPath, zipPath);
 

@@ -56,6 +56,7 @@ export const ENDPOINT_TAB_MAP: Record<string, FccTab> = {
   '/api/config/web-tls/': 'control',
   '/api/factorio/update': 'control',
   '/api/maintenance': 'maintenance',
+  '/api/server-backups': 'maintenance',
   '/api/logs': 'control',
   '/api/logs/history': 'control',
   '/api/map-presets': 'control',

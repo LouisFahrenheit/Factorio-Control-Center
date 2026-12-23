@@ -1,8 +1,11 @@
 import {
+  closeSync,
   copyFileSync,
   existsSync,
   mkdirSync,
+  openSync,
   readFileSync,
+  readSync,
   rmSync,
   statSync,
 } from 'fs';
@@ -65,8 +68,28 @@ export function readBaseDataVersion(serverRoot: string): string {
   }
 }
 
+function hasPeMzHeader(exePath: string): boolean {
+  let fd: number | null = null;
+  try {
+    fd = openSync(exePath, 'r');
+    const header = Buffer.alloc(2);
+    const bytesRead = readSync(fd, header, 0, 2, 0);
+    return bytesRead === 2 && header[0] === 0x4d && header[1] === 0x5a;
+  } catch {
+    return false;
+  } finally {
+    if (fd !== null) {
+      try {
+        closeSync(fd);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
+}
+
 export async function readFactorioExeVersion(exePath: string): Promise<string> {
-  if (!existsSync(exePath)) return '';
+  if (!existsSync(exePath) || !hasPeMzHeader(exePath)) return '';
   try {
     const { stdout, stderr } = await execFileAsync(exePath, ['--version'], {
       timeout: 15_000,

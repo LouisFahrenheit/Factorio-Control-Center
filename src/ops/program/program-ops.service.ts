@@ -5,7 +5,12 @@ import { FccConfigService } from '../../config/fcc-config.service';
 import { PathsService } from '../../config/paths.service';
 import { InstancesService } from '../../instances/instances.service';
 import { InstanceItem } from '../../common/types';
-import { OpResult, readLogFile, LOG_HISTORY_DEFAULT_TAIL } from '../ops-utils';
+import {
+  OpResult,
+  readLogFile,
+  safeZipName,
+  LOG_HISTORY_DEFAULT_TAIL,
+} from '../ops-utils';
 import { LogRotationService } from '../../logging/log-rotation.service';
 import { WebPanelListenerService } from '../../http/web-panel-listener.service';
 import { tlsFilesExist } from '../../http/tls-path.util';
@@ -541,7 +546,19 @@ export class ProgramOpsService {
       patch.port = port;
     }
     if ('save' in kwargs) {
-      const next = safeTrim(kwargs.save) || 'latest';
+      const rawSave = safeTrim(kwargs.save);
+      let next = 'latest';
+      if (rawSave && rawSave !== 'latest') {
+        if (
+          /[/\\]/.test(rawSave) ||
+          rawSave === '.' ||
+          rawSave.includes('..') ||
+          !safeZipName(rawSave)
+        ) {
+          return { ok: false, error: 'invalid_name' };
+        }
+        next = rawSave;
+      }
       const prev = String(selected.launchSave || 'latest');
       if (next !== prev) changes.push({ key: 'save', from: prev, to: next });
       patch.launchSave = next;

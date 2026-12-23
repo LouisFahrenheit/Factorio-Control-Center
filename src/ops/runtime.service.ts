@@ -30,6 +30,7 @@ import {
   ensureServerSettingsOptionsFromWebPanel,
   gameVersion,
   hasSpaceAge,
+  safeJoin,
 } from './ops-utils';
 import {
   parseIncompatibleStartupMods,
@@ -289,8 +290,12 @@ export class RuntimeService implements OnModuleDestroy {
     let saveName = (item.launchSave || '').trim();
     if (!saveName || saveName === 'latest') saveName = pm.latestSave() || '';
     if (!saveName) return { ok: false, error: 'no_saves' };
-    const savePath = join(pm.savesDir, saveName);
-    if (!existsSync(savePath)) return { ok: false, error: 'save_not_found' };
+    if (/[/\\]/.test(saveName) || saveName === '.' || saveName.includes('..')) {
+      return { ok: false, error: 'save_not_found' };
+    }
+    const savePath = safeJoin(pm.savesDir, saveName);
+    if (!savePath || !existsSync(savePath))
+      return { ok: false, error: 'save_not_found' };
 
     const exe = pm.findFactorioExe();
     if (!exe) return { ok: false, error: 'no_factorio_exe' };

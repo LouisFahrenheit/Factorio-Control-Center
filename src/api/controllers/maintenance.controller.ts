@@ -82,8 +82,12 @@ export class MaintenanceController {
   @Get('maintenance/reports')
   @ApiOperation({ summary: 'Get maintenance task execution reports' })
   @ApiResponse({ status: 200, description: 'Maintenance reports list' })
-  maintenanceReports() {
-    return this.bridge.submit('maintenance_reports');
+  maintenanceReports(@Req() req?: Request) {
+    if (!req) return this.bridge.submit('maintenance_reports');
+    const kwargs = this.scopedKwargs(req, {}, []);
+    return Object.keys(kwargs).length
+      ? this.bridge.submit('maintenance_reports', kwargs)
+      : this.bridge.submit('maintenance_reports');
   }
 
   @Post('maintenance/run')

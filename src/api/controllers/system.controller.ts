@@ -34,6 +34,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { AdminGuard } from '../../auth/admin.guard';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
 import { extractBearerToken, extractClientIp } from '../../auth/auth.util';
 import { SessionService } from '../../auth/session.service';
@@ -542,8 +543,11 @@ export class SystemController {
   @ApiBearerAuth('bearer')
   @ApiOperation({ summary: 'Read server-settings.json' })
   @ApiResponse({ status: 200, description: 'Server settings JSON' })
-  serverSettings() {
-    return this.bridge.submit('read_server_settings');
+  serverSettings(@Req() req?: Request) {
+    const actorIsAdmin = !req || this.user(req)?.role === 'administrator';
+    return actorIsAdmin
+      ? this.bridge.submit('read_server_settings')
+      : this.bridge.submit('read_server_settings', { actor_is_admin: false });
   }
 
   @UseGuards(AuthGuard)
@@ -553,9 +557,12 @@ export class SystemController {
   @ApiOperation({ summary: 'Write server-settings.json' })
   @ApiResponse({ status: 200, description: 'Settings saved' })
   serverSettingsWrite(@Body() body: unknown, @Req() req: Request) {
+    const u = this.user(req);
+    const actorIsAdmin = !u || u.role === 'administrator';
     return this.bridge.submit('write_server_settings', {
       data: body,
-      actor: this.bridge.webActor(this.user(req)),
+      actor: this.bridge.webActor(u),
+      ...(actorIsAdmin ? {} : { actor_is_admin: false }),
     });
   }
 
@@ -608,11 +615,19 @@ export class SystemController {
   @ApiOperation({ summary: 'Save the RCON commands catalog' })
   @ApiResponse({ status: 200, description: 'Catalog saved' })
   commandsPut(@Body() body: unknown, @Req() req: Request) {
+    const u = this.user(req);
+    if (
+      u &&
+      u.role !== 'administrator' &&
+      !(Array.isArray(u.instance_ids) && u.instance_ids.includes('*'))
+    ) {
+      throw new ForbiddenException('admin_required');
+    }
     const lang = String(req.headers['x-fcc-ui-lang'] || '').slice(0, 12);
     return this.bridge.submit('write_commands_catalog', {
       data: body,
       ui_lang: lang,
-      web_actor: this.bridge.webActor(this.user(req)),
+      web_actor: this.bridge.webActor(u),
     });
   }
 
@@ -637,7 +652,13 @@ export class SystemController {
     status: 200,
     description: 'Update availability info for all instances',
   })
-  factorioCheckAll() {
+  factorioCheckAll(@Req() req?: Request) {
+    const u = req ? this.user(req) : undefined;
+    if (u && u.role !== 'administrator' && !u.instance_ids?.includes('*')) {
+      return this.bridge.submit('factorio_update_check_all', {
+        allowed_instance_ids: u.instance_ids ?? [],
+      });
+    }
     return this.bridge.submit('factorio_update_check_all');
   }
 
@@ -684,7 +705,7 @@ export class SystemController {
     return this.bridge.submit('factorio_update_stop');
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AdminGuard)
   @Get('factorio/update/hybrid-clients')
   @ApiTags('Factorio')
   @ApiBearerAuth('bearer')
@@ -693,13 +714,17 @@ export class SystemController {
   })
   @ApiResponse({ status: 200, description: 'Discovered Windows clients' })
   hybridClients(@Req() req: Request) {
+    const u = this.user(req);
+    if (u && u.role !== 'administrator') {
+      throw new ForbiddenException('admin_required');
+    }
     const excludeInstanceId = safeStr(req.query?.excludeInstanceId || '');
     return this.bridge.submit('instance_bootstrap_windows_clients', {
       excludeInstanceId,
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AdminGuard)
   @Post('factorio/update/rebuild-hybrid')
   @ApiTags('Factorio')
   @ApiBearerAuth('bearer')
@@ -707,17 +732,17 @@ export class SystemController {
   @ApiResponse({ status: 200, description: 'Rebuild started' })
   rebuildHybrid(@Body() body: Record<string, unknown>, @Req() req: Request) {
     const u = this.user(req);
-    const tabs = Array.isArray(u?.tabs) ? u.tabs : [];
-    if (u?.role !== 'administrator' && !tabs.includes('control')) {
-      throw new ForbiddenException('forbidden_tab');
+    if (u?.role !== 'administrator') {
+      throw new ForbiddenException('admin_required');
     }
     return this.bridge.submit('instance_bootstrap_rebuild_hybrid', {
-      ...body,
+      instanceId: safeStr(body?.instanceId),
+      hybridClientPath: safeStr(body?.hybridClientPath),
       actor: this.bridge.webActor(u),
     });
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AdminGuard)
   @Post('factorio/update/rebuild-hybrid/upload')
   @ApiTags('Factorio')
   @ApiBearerAuth('bearer')
@@ -733,7 +758,6 @@ export class SystemController {
     @Req() req: Request,
   ) {
     const u = this.user(req);
-    const tabs = Array.isArray(u?.tabs) ? u.tabs : [];
     const cleanup = () => {
       if (file?.path) {
         try {
@@ -743,9 +767,9 @@ export class SystemController {
         }
       }
     };
-    if (u?.role !== 'administrator' && !tabs.includes('control')) {
+    if (u?.role !== 'administrator') {
       cleanup();
-      throw new ForbiddenException('forbidden_tab');
+      throw new ForbiddenException('admin_required');
     }
     if (!file?.path) {
       throw new BadRequestException('hybrid_rebuild_upload_exe_only');
@@ -775,7 +799,7 @@ export class SystemController {
     }
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AdminGuard)
   @Get('factorio/update/rebuild-hybrid/status')
   @ApiTags('Factorio')
   @ApiBearerAuth('bearer')
@@ -785,7 +809,7 @@ export class SystemController {
     return this.bridge.submit('instance_bootstrap_status');
   }
 
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AdminGuard)
   @Post('factorio/update/rebuild-hybrid/stop')
   @ApiTags('Factorio')
   @ApiBearerAuth('bearer')

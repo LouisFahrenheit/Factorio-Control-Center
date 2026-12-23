@@ -78,9 +78,12 @@ interface SchemaJob {
   error: string;
 }
 
+const MAX_ICON_CACHE_ENTRIES = 512;
+
 @Injectable()
 export class ModSettingsSchemaService {
   private readonly cache = new Map<string, SchemaPayload>();
+  private readonly iconCache = new Map<string, Buffer | null>();
   private job: SchemaJob | null = null;
 
   constructor(
@@ -191,6 +194,9 @@ export class ModSettingsSchemaService {
     const prefix = `${instanceId}:`;
     for (const key of [...this.cache.keys()]) {
       if (key.startsWith(prefix)) this.cache.delete(key);
+    }
+    for (const key of [...this.iconCache.keys()]) {
+      if (key.startsWith(prefix)) this.iconCache.delete(key);
     }
   }
 
@@ -1018,6 +1024,22 @@ export class ModSettingsSchemaService {
     return null;
   }
 
+  private storePrototypeIconCache(
+    key: string,
+    value: Buffer | null,
+  ): Buffer | null {
+    if (this.iconCache.has(key)) {
+      this.iconCache.delete(key);
+    } else if (this.iconCache.size >= MAX_ICON_CACHE_ENTRIES) {
+      for (const firstKey of this.iconCache.keys()) {
+        this.iconCache.delete(firstKey);
+        break;
+      }
+    }
+    this.iconCache.set(key, value);
+    return value;
+  }
+
   getPrototypeIcon(id: string): Buffer | null {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return null;
@@ -1027,6 +1049,20 @@ export class ModSettingsSchemaService {
       .trim();
     if (!clean || /[^a-z0-9_-]/i.test(clean)) return null;
 
+    const iconCacheKey = `${sel.item.id}:${this.fileMtime(sel.pm.modList)}:${clean}`;
+    if (this.iconCache.has(iconCacheKey)) {
+      const cached = this.iconCache.get(iconCacheKey) ?? null;
+      return this.storePrototypeIconCache(iconCacheKey, cached);
+    }
+
+    const resolved = this.resolvePrototypeIconUncached(sel, clean);
+    return this.storePrototypeIconCache(iconCacheKey, resolved);
+  }
+
+  private resolvePrototypeIconUncached(
+    sel: SelectedInstance,
+    clean: string,
+  ): Buffer | null {
     const dataDir = join(sel.item.serverPath, 'data');
     const modsDir = sel.pm.modsDir;
 

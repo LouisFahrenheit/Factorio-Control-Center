@@ -30,7 +30,7 @@ export class CommandsCatalogService {
   constructor(
     private readonly paths: PathsService,
     private readonly config: FccConfigService,
-  ) {}
+  ) { }
 
   read(uiLang?: string): OpResult {
     const lang = this.resolveLangCode(uiLang);
@@ -112,7 +112,7 @@ export class CommandsCatalogService {
       .trim()
       .toLowerCase()
       .slice(0, 12);
-    if (ui) {
+    if (ui && /^[a-z]{2}(?:[-_][a-z0-9]{2,8})?$/.test(ui)) {
       if (ui.startsWith('ru')) return 'ru';
       if (ui.startsWith('en')) return 'en';
       if (ui.startsWith('zh')) return 'zh';

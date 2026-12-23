@@ -122,6 +122,15 @@ export class BanPlayerDto {
   @ApiProperty({ example: 'PlayerName', description: 'Player username to ban' })
   @IsOptional()
   @IsString()
+  player?: string;
+
+  @ApiProperty({
+    required: false,
+    example: 'PlayerName',
+    description: 'Alias for player username',
+  })
+  @IsOptional()
+  @IsString()
   name?: string;
 
   @ApiProperty({
@@ -136,6 +145,15 @@ export class BanPlayerDto {
 
 export class PlayerActionDto {
   @ApiProperty({ example: 'PlayerName', description: 'Player username' })
+  @IsOptional()
+  @IsString()
+  player?: string;
+
+  @ApiProperty({
+    required: false,
+    example: 'PlayerName',
+    description: 'Alias for player username',
+  })
   @IsOptional()
   @IsString()
   name?: string;

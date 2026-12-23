@@ -121,9 +121,13 @@ export class ConfigController {
   private sanitizeProgramSettingsPayload(
     body: Record<string, unknown>,
     admin: boolean,
+    hasWildcardAccess: boolean,
   ): Record<string, unknown> {
     const payload = { ...body };
     if (admin) return payload;
+    if (!hasWildcardAccess) {
+      throw new ForbiddenException('admin_required');
+    }
     for (const key of Object.keys(payload)) {
       if (!NON_ADMIN_PROGRAM_SETTING_KEYS.has(key)) {
         throw new ForbiddenException('admin_required');
@@ -173,13 +177,17 @@ export class ConfigController {
     @Req() req: Request,
     @Body() body: Record<string, unknown>,
   ): Promise<Record<string, unknown>> {
+    const user = this.me(req);
+    const hasWildcard =
+      Array.isArray(user?.instance_ids) && user.instance_ids.includes('*');
     const payload = this.sanitizeProgramSettingsPayload(
       body,
       this.isAdmin(req),
+      hasWildcard,
     );
     return this.bridge.submit('set_program_settings', {
       ...payload,
-      web_actor: this.bridge.webActor(this.me(req)),
+      web_actor: this.bridge.webActor(user),
     });
   }
 

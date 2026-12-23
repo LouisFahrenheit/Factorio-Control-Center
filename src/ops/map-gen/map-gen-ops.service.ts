@@ -236,7 +236,7 @@ export class MapGenOpsService {
     return new Set(dump.controls.keys());
   }
 
-  async getIcon(
+  getIcon(
     kind: string,
     id: string,
     instanceId?: string,
@@ -246,15 +246,15 @@ export class MapGenOpsService {
       !cleanId ||
       (kind !== 'planet' && kind !== 'control' && kind !== 'rich')
     ) {
-      return null;
+      return Promise.resolve(null);
     }
     const instId = String(instanceId || '').trim();
     const item = instId
       ? this.instances.getById(instId)
       : this.instances.getSelected();
-    if (!item?.serverPath) return null;
+    if (!item?.serverPath) return Promise.resolve(null);
     const pm = new PathManager(item.serverPath);
-    const dump = await getModMapGenDump(pm.findFactorioExe(), item.serverPath);
+    const dump = getCachedModMapGenDump(pm.findFactorioExe(), item.serverPath);
     const virtualPath = dump
       ? kind === 'planet'
         ? dump.planetIcons.get(cleanId)
@@ -264,9 +264,9 @@ export class MapGenOpsService {
       : undefined;
     if (virtualPath) {
       const buf = readFactorioVirtualAssetPng(item.serverPath, virtualPath);
-      if (buf) return buf;
+      if (buf) return Promise.resolve(buf);
     }
-    return readBundledMapGenIconPng(kind, cleanId);
+    return Promise.resolve(readBundledMapGenIconPng(kind, cleanId));
   }
 
   parseExchangeString(raw: string): OpResult {

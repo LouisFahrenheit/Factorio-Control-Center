@@ -436,9 +436,15 @@ export function buildRedactedConfigsZipBuffer(zipPath: string): Buffer {
           string,
           unknown
         >;
-        if ('token' in doc && safeStr(doc.token)) doc.token = '';
-        if ('service-token' in doc && safeStr(doc['service-token'])) {
-          doc['service-token'] = '';
+        for (const secretKey of [
+          'token',
+          'service-token',
+          'password',
+          'admin_password',
+        ]) {
+          if (secretKey in doc && safeStr(doc[secretKey])) {
+            doc[secretKey] = '';
+          }
         }
         data = Buffer.from(JSON.stringify(doc, null, 2) + '\n', 'utf-8');
       } catch {

@@ -26,6 +26,7 @@ import {
 import type { Request, Response } from 'express';
 import { unlinkSync } from 'fs';
 import { diskUpload, UPLOAD_LIMITS } from '../common/upload.config';
+import { AdminGuard } from '../auth/admin.guard';
 import { AuthGuard, AUTH_USER_KEY } from '../auth/auth.guard';
 import type { SessionUser } from '../common/types';
 import { safeStr } from '../common/trim.util';
@@ -35,7 +36,7 @@ import { BackupSchedulerService } from './backup-scheduler.service';
 
 @ApiTags('Backup')
 @ApiBearerAuth('bearer')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, AdminGuard)
 @Controller('api/backup')
 export class BackupController {
   constructor(
@@ -88,16 +89,18 @@ export class BackupController {
     @Req() req: Request,
     @UploadedFile() file?: { originalname: string; path: string },
   ) {
-    this.requireAdmin(req);
-    if (!file?.path) throw new BadRequestException('backup_upload_empty');
     try {
+      this.requireAdmin(req);
+      if (!file?.path) throw new BadRequestException('backup_upload_empty');
       const entry = await this.backups.saveUploadedBackup(file);
       return { ok: true, entry };
     } finally {
-      try {
-        unlinkSync(file.path);
-      } catch {
-        /* ignore */
+      if (file?.path) {
+        try {
+          unlinkSync(file.path);
+        } catch {
+          /* ignore */
+        }
       }
     }
   }

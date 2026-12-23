@@ -91,6 +91,7 @@ interface ControlTabProps {
   colorizeLog?: boolean;
   blockUpdates: boolean;
   isHybridHeadless?: boolean;
+  canRebuildHybrid?: boolean;
   canCommands: boolean;
   canMods?: boolean;
   incompatibleStartupMods?: IncompatibleStartupMod[];
@@ -110,6 +111,7 @@ export function ControlTab({
   colorizeLog = true,
   blockUpdates,
   isHybridHeadless = false,
+  canRebuildHybrid = true,
   canCommands,
   canMods = false,
   incompatibleStartupMods = [],
@@ -617,7 +619,10 @@ export function ControlTab({
                 id="btnFactorioUpdate"
                 data-i18n="about_check_factorio_updates"
                 disabled={
-                  control.busy || blockUpdates || factorioUpdate.checking
+                  control.busy ||
+                  blockUpdates ||
+                  factorioUpdate.checking ||
+                  (isHybridHeadless && !canRebuildHybrid)
                 }
                 title={isHybridHeadless ? t('hybrid_rebuild_title') : undefined}
                 onClick={() => {

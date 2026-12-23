@@ -295,11 +295,14 @@ export class DispatchService {
           s(kwargs.name, ''),
         );
       case 'read_server_settings':
-        return this.files.readServerSettings();
+        return this.files.readServerSettings(kwargs.actor_is_admin !== false);
       case 'create_server_settings_from_example':
         return this.files.createServerSettingsFromExample();
       case 'write_server_settings':
-        return this.files.writeServerSettings(kwargs.data);
+        return this.files.writeServerSettings(
+          kwargs.data,
+          kwargs.actor_is_admin !== false,
+        );
       case 'read_mod_list':
         return this.files.readModList();
       case 'write_mod_list':
@@ -351,37 +354,46 @@ export class DispatchService {
         return this.players.syncBans();
       case 'ban_player':
         return this.players.ban(
-          s(kwargs.player, ''),
+          s(kwargs.player ?? kwargs.name, ''),
           s(kwargs.reason, ''),
           s(kwargs.actor, 'Web'),
         );
       case 'unban_player':
-        return this.players.unban(s(kwargs.player, ''), s(kwargs.actor, 'Web'));
+        return this.players.unban(
+          s(kwargs.player ?? kwargs.name, ''),
+          s(kwargs.actor, 'Web'),
+        );
       case 'bans_clear':
         return this.players.bansClear(s(kwargs.actor, 'Web'));
       case 'mute_player':
-        return this.players.mute(s(kwargs.player, ''), s(kwargs.actor, 'Web'));
+        return this.players.mute(
+          s(kwargs.player ?? kwargs.name, ''),
+          s(kwargs.actor, 'Web'),
+        );
       case 'unmute_player':
         return this.players.unmute(
-          s(kwargs.player, ''),
+          s(kwargs.player ?? kwargs.name, ''),
           s(kwargs.actor, 'Web'),
         );
       case 'kick_player':
         return this.players.kick(
-          s(kwargs.player, ''),
+          s(kwargs.player ?? kwargs.name, ''),
           s(kwargs.reason, ''),
           s(kwargs.actor, 'Web'),
         );
       case 'purge_player':
-        return this.players.purge(s(kwargs.player, ''), s(kwargs.actor, 'Web'));
+        return this.players.purge(
+          s(kwargs.player ?? kwargs.name, ''),
+          s(kwargs.actor, 'Web'),
+        );
       case 'whitelist_add':
         return this.players.whitelistAdd(
-          s(kwargs.player, ''),
+          s(kwargs.player ?? kwargs.name, ''),
           s(kwargs.actor, 'Web'),
         );
       case 'whitelist_remove':
         return this.players.whitelistRemove(
-          s(kwargs.player, ''),
+          s(kwargs.player ?? kwargs.name, ''),
           s(kwargs.actor, 'Web'),
         );
       case 'whitelist_clear':
@@ -471,7 +483,7 @@ export class DispatchService {
           notify: kwargs.notify !== false,
         });
       case 'factorio_update_check_all':
-        return this.factorioUpdate.checkAll();
+        return this.factorioUpdate.checkAll(kwargs);
       case 'factorio_releases':
         return this.factorioUpdate.releases();
       case 'factorio_update':
@@ -498,7 +510,10 @@ export class DispatchService {
           s(kwargs.actor, 'Web'),
         );
       case 'modpack_rename':
-        return this.modpacks.rename(s(kwargs.old, ''), s(kwargs.new, ''));
+        return this.modpacks.rename(
+          s(kwargs.old ?? kwargs.name, ''),
+          s(kwargs.new ?? kwargs.new_name, ''),
+        );
       case 'modpack_delete':
         return this.modpacks.delete(s(kwargs.name, ''));
       case 'modpack_reset':
@@ -569,7 +584,7 @@ export class DispatchService {
       case 'maintenance_set':
         return this.maintenance.set(kwargs);
       case 'maintenance_reports':
-        return this.maintenance.reports();
+        return this.maintenance.reports(kwargs);
       case 'maintenance_run_now':
         return this.maintenance.runNow(kwargs);
       case 'maintenance_clear_manual':
@@ -654,6 +669,7 @@ export class DispatchService {
         };
       case 'modpack_activate':
       case 'modpack_save_current':
+        return { name: s(kwargs.name ?? result.name) };
       case 'modpack_import_preview':
         return this.modpacks.importPreviewZip(s(kwargs.tmp_path, ''));
       case 'modpack_import_upload':

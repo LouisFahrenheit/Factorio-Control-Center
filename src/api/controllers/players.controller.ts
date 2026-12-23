@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Post,
   Put,
@@ -80,11 +81,19 @@ export class PlayersController {
     return this.bridge.submit('read_ban_list');
   }
 
+  private assertAdminForMassListAction(req?: Request): void {
+    const u = this.user(req);
+    if (!u) return;
+    if (u.role === 'administrator') return;
+    throw new ForbiddenException('admin_required');
+  }
+
   @Post('bans/sync')
   @ApiTags('Moderation')
   @ApiOperation({ summary: 'Sync ban list across all instances' })
   @ApiResponse({ status: 200, description: 'Bans synced' })
-  bansSync() {
+  bansSync(@Req() req?: Request) {
+    this.assertAdminForMassListAction(req);
     return this.bridge.submit('sync_bans');
   }
 
@@ -117,6 +126,7 @@ export class PlayersController {
   @ApiOperation({ summary: 'Clear the entire ban list' })
   @ApiResponse({ status: 200, description: 'Ban list cleared' })
   bansClear(@Req() req: Request) {
+    this.assertAdminForMassListAction(req);
     return this.bridge.submit('bans_clear', {
       actor: this.bridge.webActor(this.user(req)),
     });
@@ -199,6 +209,7 @@ export class PlayersController {
   @ApiOperation({ summary: 'Clear the entire whitelist' })
   @ApiResponse({ status: 200, description: 'Whitelist cleared' })
   wlClear(@Req() req: Request) {
+    this.assertAdminForMassListAction(req);
     return this.bridge.submit('whitelist_clear', {
       actor: this.bridge.webActor(this.user(req)),
     });

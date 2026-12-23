@@ -221,13 +221,13 @@ export class AuthController {
       };
     }
 
-    this.rateLimiter.recordSuccessfulLogin(ip, u);
-
     if (record.twoFactorEnabled) {
       const challengeToken = this.twoFactor.createChallenge(record.username);
       this.log.debug(`Login requires 2FA for user '${u}'. Challenge issued.`);
       return { ok: true, requires2fa: true, challengeToken };
     }
+
+    this.rateLimiter.recordSuccessfulLogin(ip, u);
 
     const token = await this.sessions.createSession(record.username, ip);
     this.log.debug(
@@ -246,12 +246,19 @@ export class AuthController {
     @Req() req: Request,
   ) {
     const ip = this.extractClientIp(req, fallbackIp);
+    const pendingUser = this.twoFactor.peekChallengeUsername?.(
+      body.challengeToken,
+    );
 
-    const check = this.rateLimiter.check2faAllowed(ip, body.challengeToken);
+    const check = this.rateLimiter.check2faAllowed(
+      ip,
+      body.challengeToken,
+      pendingUser,
+    );
     if (!check.allowed) {
       this.eventLog.logAuth(
         'login_locked',
-        ip,
+        pendingUser || ip,
         `2FA limit exceeded: ${check.reason}`,
       );
       throw new HttpException(
@@ -271,16 +278,18 @@ export class AuthController {
       body.code,
     );
     if (!res.ok) {
+      const targetUser = res.username || pendingUser;
       this.log.debug(`2FA verification failed: ${res.error}`);
       const limitResult = this.rateLimiter.recordFailed2fa(
         ip,
         body.challengeToken,
+        targetUser,
       );
-      this.eventLog.logAuth('login_failed', res.username || 'unknown');
+      this.eventLog.logAuth('login_failed', targetUser || 'unknown');
       if (limitResult.locked) {
         this.eventLog.logAuth(
           'login_locked',
-          res.username || ip,
+          targetUser || ip,
           `2FA locked for ${limitResult.retryAfterMin}m`,
         );
         throw new HttpException(
@@ -297,7 +306,8 @@ export class AuthController {
       return { ok: false, error: res.error };
     }
 
-    this.rateLimiter.recordSuccessful2fa(ip, body.challengeToken);
+    this.rateLimiter.recordSuccessful2fa(ip, body.challengeToken, res.username);
+    this.rateLimiter.recordSuccessfulLogin(ip, res.username);
 
     const record = await this.users.findUser(res.username!);
     if (!record || !record.enabled) {
@@ -339,12 +349,48 @@ export class AuthController {
   async enable2fa(
     @CurrentUser() sessionUser: SessionUser,
     @Body() body: Enable2faDto,
+    @Headers('authorization') auth?: string,
+    @Ip() fallbackIp?: string,
+    @Req() req?: Request,
   ) {
+    const ip = this.extractClientIp(req, fallbackIp);
+    const check = this.rateLimiter.check2faAllowed(
+      ip,
+      `enable:${sessionUser.username}`,
+      sessionUser.username,
+    );
+    if (!check.allowed) {
+      throw new HttpException(
+        {
+          ok: false,
+          error: 'auth_rate_limit_locked',
+          retryAfterSec: check.retryAfterSec,
+          retryAfterMin: check.retryAfterMin,
+          message: 'auth_rate_limit_locked',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const res = await this.twoFactor.confirmSetup(
       sessionUser.username,
       body.code,
     );
-    if (!res.ok) return { ok: false, error: res.error };
+    if (!res.ok) {
+      this.rateLimiter.recordFailed2fa(
+        ip,
+        `enable:${sessionUser.username}`,
+        sessionUser.username,
+      );
+      return { ok: false, error: res.error };
+    }
+    this.rateLimiter.recordSuccessful2fa(
+      ip,
+      `enable:${sessionUser.username}`,
+      sessionUser.username,
+    );
+    const currentToken = extractBearerToken(auth) ?? undefined;
+    this.sessions.revokeAllForUser?.(sessionUser.username, currentToken);
     this.eventLog.logAuth('2fa_enable', sessionUser.username);
     return { ok: true, recoveryCodes: res.recoveryCodes };
   }
@@ -357,13 +403,58 @@ export class AuthController {
   async disable2fa(
     @CurrentUser() sessionUser: SessionUser,
     @Body() body: Disable2faDto,
+    @Ip() fallbackIp?: string,
+    @Req() req?: Request,
   ) {
+    const ip = this.extractClientIp(req, fallbackIp);
+    const check = this.rateLimiter.check2faAllowed(
+      ip,
+      `disable:${sessionUser.username}`,
+      sessionUser.username,
+    );
+    if (!check.allowed) {
+      throw new HttpException(
+        {
+          ok: false,
+          error: 'auth_rate_limit_locked',
+          retryAfterSec: check.retryAfterSec,
+          retryAfterMin: check.retryAfterMin,
+          message: 'auth_rate_limit_locked',
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const res = await this.twoFactor.disable(
       sessionUser.username,
       body.password,
       body.code,
     );
-    if (!res.ok) return { ok: false, error: res.error };
+    if (!res.ok) {
+      const limitResult = this.rateLimiter.recordFailed2fa(
+        ip,
+        `disable:${sessionUser.username}`,
+        sessionUser.username,
+      );
+      if (limitResult.locked) {
+        throw new HttpException(
+          {
+            ok: false,
+            error: 'auth_rate_limit_locked',
+            retryAfterSec: limitResult.retryAfterSec,
+            retryAfterMin: limitResult.retryAfterMin,
+            message: 'auth_rate_limit_locked',
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+      return { ok: false, error: res.error };
+    }
+    this.rateLimiter.recordSuccessful2fa(
+      ip,
+      `disable:${sessionUser.username}`,
+      sessionUser.username,
+    );
     this.eventLog.logAuth('2fa_disable', sessionUser.username);
     return { ok: true };
   }

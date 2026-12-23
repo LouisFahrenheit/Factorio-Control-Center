@@ -406,8 +406,15 @@ export class MaintenanceService implements OnModuleInit, OnModuleDestroy {
     return this.get(kwargs);
   }
 
-  reports(): Record<string, unknown> {
-    const reports = this.auditLog.listReports();
+  reports(kwargs: Record<string, unknown> = {}): Record<string, unknown> {
+    const scope = this.scopeOf(kwargs);
+    let reports = this.auditLog.listReports();
+    if (scope && !scope.all) {
+      reports = reports.filter((r) => {
+        const iid = safeTrim(r.instance_id);
+        return Boolean(iid && scope.ids.has(iid));
+      });
+    }
     return { ok: true, reports, items: reports };
   }
 

@@ -4,10 +4,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { AuthGuard, AUTH_USER_KEY } from './auth.guard';
+import { AuthGuard, AUTH_INSTANCE_KEY, AUTH_USER_KEY } from './auth.guard';
 import { SessionService } from './session.service';
 import { UsersService } from './users.service';
 import { FccConfigService } from '../config/fcc-config.service';
+import { InstancesService } from '../instances/instances.service';
 import { AUTH_TOKEN_KEY } from './auth.util';
 
 describe('AuthGuard', () => {
@@ -511,6 +512,89 @@ describe('AuthGuard', () => {
         headers: { authorization: 'Bearer mod-token' },
       });
       await expect(guard.canActivate(allowedCtx)).resolves.toBe(true);
+    });
+
+    it('auto-binds first accessible server when restricted user session has no selected instance', async () => {
+      const setSelected = jest.fn();
+      mockSessions.setSelectedInstanceId = setSelected;
+      (mockSessions.getSelectedInstanceId as jest.Mock).mockReturnValue('');
+      (mockSessions.resolve as jest.Mock).mockResolvedValue({
+        username: 'engineer',
+        role: 'server_engineer',
+        tabs: ['control'],
+        instance_ids: ['srv-2'],
+        enabled: true,
+      });
+      (mockUsers.cleanTabs as jest.Mock).mockReturnValue(['control']);
+
+      const mockInstances = {
+        list: jest.fn().mockReturnValue({
+          items: [{ id: 'srv-1' }, { id: 'srv-2' }],
+        }),
+        getById: jest
+          .fn()
+          .mockImplementation((id: string) =>
+            id === 'srv-1' || id === 'srv-2' ? { id } : undefined,
+          ),
+        getSelectedId: jest.fn().mockReturnValue('srv-1'),
+      } as unknown as InstancesService;
+
+      const guardWithInstances = new AuthGuard(
+        mockSessions as SessionService,
+        mockConfig as unknown as FccConfigService,
+        mockUsers as UsersService,
+        mockReflector as Reflector,
+        mockInstances,
+      );
+
+      const req: MockRequest & { [AUTH_INSTANCE_KEY]?: string } = {
+        path: '/api/server/start',
+        headers: { authorization: 'Bearer engineer-token' },
+      };
+      await expect(
+        guardWithInstances.canActivate(createMockContext(req)),
+      ).resolves.toBe(true);
+      expect(setSelected).toHaveBeenCalledWith('engineer-token', 'srv-2');
+      expect(req[AUTH_INSTANCE_KEY]).toBe('srv-2');
+    });
+
+    it('blocks restricted user with zero accessible instances and rejects unauthorized camelCase instanceId', async () => {
+      (mockSessions.getSelectedInstanceId as jest.Mock).mockReturnValue('');
+      (mockSessions.resolve as jest.Mock).mockResolvedValue({
+        username: 'empty_user',
+        role: 'moderator',
+        tabs: ['players'],
+        instance_ids: [],
+        enabled: true,
+      });
+      (mockUsers.cleanTabs as jest.Mock).mockReturnValue(['players']);
+
+      await expect(
+        guard.canActivate(
+          createMockContext({
+            path: '/api/players/summary',
+            headers: { authorization: 'Bearer empty-token' },
+          }),
+        ),
+      ).rejects.toThrow('forbidden_instance');
+
+      (mockSessions.resolve as jest.Mock).mockResolvedValue({
+        username: 'scoped_user',
+        role: 'server_engineer',
+        tabs: ['control'],
+        instance_ids: ['srv-1'],
+        enabled: true,
+      });
+      (mockUsers.cleanTabs as jest.Mock).mockReturnValue(['control']);
+      await expect(
+        guard.canActivate(
+          createMockContext({
+            path: '/api/factorio/update/rebuild-hybrid',
+            headers: { authorization: 'Bearer scoped-token' },
+            body: { instanceId: 'srv-2' },
+          }),
+        ),
+      ).rejects.toThrow('forbidden_instance');
     });
   });
 });

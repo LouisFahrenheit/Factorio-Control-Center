@@ -6,9 +6,12 @@ import {
 } from '@nestjs/common';
 import * as OTPAuth from 'otpauth';
 import * as QRCode from 'qrcode';
-import { randomBytes, createHash } from 'crypto';
+import { randomBytes, scryptSync, timingSafeEqual } from 'crypto';
 import { UsersService } from './users.service';
 import { verifyPassword } from './password.util';
+
+const MAX_ACTIVE_CHALLENGES = 5_000;
+const RECOVERY_SCRYPT_SALT = 'fcc-2fa-recovery-v2';
 
 interface ChallengeRecord {
   username: string;
@@ -53,6 +56,15 @@ export class TwoFactorService implements OnModuleInit, OnModuleDestroy {
   }
 
   createChallenge(username: string): string {
+    if (this.challenges.size >= MAX_ACTIVE_CHALLENGES) {
+      this.cleanup();
+      if (this.challenges.size >= MAX_ACTIVE_CHALLENGES) {
+        for (const firstKey of this.challenges.keys()) {
+          this.challenges.delete(firstKey);
+          break;
+        }
+      }
+    }
     const token = randomBytes(32).toString('hex');
     this.challenges.set(token, {
       username,
@@ -60,6 +72,13 @@ export class TwoFactorService implements OnModuleInit, OnModuleDestroy {
       attempts: 0,
     });
     return token;
+  }
+
+  peekChallengeUsername(challengeToken?: string): string | undefined {
+    if (!challengeToken) return undefined;
+    const rec = this.challenges.get(challengeToken);
+    if (!rec || rec.expiresAt < Date.now()) return undefined;
+    return rec.username;
   }
 
   async verifyLogin(
@@ -121,11 +140,13 @@ export class TwoFactorService implements OnModuleInit, OnModuleDestroy {
 
     // 2. Try recovery code verification
     const hashed = this.hashRecoveryCode(code);
-    if (
-      user.twoFactorRecoveryCodes &&
-      user.twoFactorRecoveryCodes.includes(hashed)
-    ) {
-      await this.users.removeRecoveryCode(user.username, hashed);
+    const matchedStored = (user.twoFactorRecoveryCodes || []).find((stored) => {
+      const a = Buffer.from(stored, 'utf8');
+      const b = Buffer.from(hashed, 'utf8');
+      return a.length === b.length && timingSafeEqual(a, b);
+    });
+    if (matchedStored) {
+      await this.users.removeRecoveryCode(user.username, matchedStored);
       this.challenges.delete(challengeToken);
       this.log.log(
         `User '${user.username}' successfully authenticated using a backup recovery code.`,
@@ -203,12 +224,12 @@ export class TwoFactorService implements OnModuleInit, OnModuleDestroy {
       return { ok: false, error: 'invalid_code' };
     }
 
-    // Generate 8 recovery codes
+    // Generate 8 high-entropy recovery codes (64 bits each)
     const recoveryCodes: string[] = [];
     const hashedCodes: string[] = [];
     for (let i = 0; i < 8; i++) {
-      const raw = randomBytes(4).toString('hex').toLowerCase();
-      const formatted = `${raw.slice(0, 4)}-${raw.slice(4)}`;
+      const raw = randomBytes(8).toString('hex').toLowerCase();
+      const formatted = `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}`;
       recoveryCodes.push(formatted);
       hashedCodes.push(this.hashRecoveryCode(formatted));
     }
@@ -267,6 +288,6 @@ export class TwoFactorService implements OnModuleInit, OnModuleDestroy {
 
   hashRecoveryCode(code: string): string {
     const normalized = code.replace(/[\s-]/g, '').toLowerCase();
-    return createHash('sha256').update(normalized).digest('hex');
+    return scryptSync(normalized, RECOVERY_SCRYPT_SALT, 32).toString('hex');
   }
 }

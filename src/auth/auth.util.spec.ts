@@ -125,7 +125,7 @@ describe('auth.util', () => {
       expect(isLoopbackIp('127.0.0.1')).toBe(true);
     });
 
-    it('parses the first IP from a comma-separated X-Forwarded-For list', () => {
+    it('parses the real public IP past internal proxy hops while ignoring spoofed prepended IPs', () => {
       const req = {
         ip: '127.0.0.1',
         headers: {
@@ -133,8 +133,15 @@ describe('auth.util', () => {
         },
       } as unknown as Request;
 
-      const ip = extractClientIp(req);
-      expect(ip).toBe('203.0.113.10');
+      expect(extractClientIp(req)).toBe('203.0.113.10');
+
+      const spoofedBehindProxy = {
+        ip: '127.0.0.1',
+        headers: {
+          'x-forwarded-for': '1.2.3.4, 198.51.100.88',
+        },
+      } as unknown as Request;
+      expect(extractClientIp(spoofedBehindProxy)).toBe('198.51.100.88');
     });
 
     it('reads X-Real-IP when X-Forwarded-For is absent and proxy is trusted', () => {

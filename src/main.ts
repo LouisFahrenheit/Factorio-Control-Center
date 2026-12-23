@@ -90,6 +90,10 @@ import { WebPanelListenerService } from './http/web-panel-listener.service';
 import { InstanceAutostartService } from './instances/instance-autostart.service';
 import { PanelStartupLogService } from './logging/panel-startup-log.service';
 import { FccWsAdapter } from './ws/ws-adapter';
+import {
+  applySecurityHeadersMiddleware,
+  createPanelCorsDelegate,
+} from './http/cors-security.util';
 import { APP_NAME, APP_VERSION } from './constants/fcc.constants';
 import { backupDbBeforeStartup } from './config/db-bootstrap-backup';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
@@ -106,13 +110,10 @@ async function bootstrap() {
     : ['log', 'error', 'warn'];
 
   const app = await NestFactory.create(AppModule, {
-    cors: {
-      origin: true,
-      credentials: true,
-      exposedHeaders: ['Content-Disposition', 'Content-Length'],
-    },
+    cors: createPanelCorsDelegate(),
     logger: loggerLevels,
   });
+  app.use(applySecurityHeadersMiddleware);
   const rootLogger = new Logger('Bootstrap');
 
   if (isDebug) {

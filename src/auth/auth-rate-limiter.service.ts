@@ -37,6 +37,8 @@ export function normalizeClientIp(rawIp?: string | null): string {
   return ip || '127.0.0.1';
 }
 
+const MAX_TRACKER_MAP_ENTRIES = 10_000;
+
 @Injectable()
 export class AuthRateLimiterService implements OnModuleDestroy {
   private readonly log = new Logger(AuthRateLimiterService.name);
@@ -102,6 +104,14 @@ export class AuthRateLimiterService implements OnModuleDestroy {
 
   // ── Burst rate check (rapid fire DoS prevention) ───────────────────────
 
+  private enforceMapCap<T>(map: Map<string, T>): void {
+    if (map.size < MAX_TRACKER_MAP_ENTRIES) return;
+    for (const firstKey of map.keys()) {
+      map.delete(firstKey);
+      break;
+    }
+  }
+
   private checkBurst(ip: string): boolean {
     const now = Date.now();
     const timestamps = this.burstTimestamps.get(ip) || [];
@@ -110,6 +120,9 @@ export class AuthRateLimiterService implements OnModuleDestroy {
     if (recent.length >= this.burstLimitPerMinute) {
       this.burstTimestamps.set(ip, recent);
       return false;
+    }
+    if (!this.burstTimestamps.has(ip)) {
+      this.enforceMapCap(this.burstTimestamps);
     }
     recent.push(now);
     this.burstTimestamps.set(ip, recent);
@@ -174,6 +187,9 @@ export class AuthRateLimiterService implements OnModuleDestroy {
       tracker.lockedUntil = lockedUntil;
     }
 
+    if (!map.has(key)) {
+      this.enforceMapCap(map);
+    }
     map.set(key, tracker);
     return { count: tracker.count, locked, lockedUntil };
   }
@@ -305,10 +321,38 @@ export class AuthRateLimiterService implements OnModuleDestroy {
   check2faAllowed(
     rawIp?: string | null,
     challengeToken?: string,
+    username?: string,
   ): RateLimitCheckResult {
     const ip = normalizeClientIp(rawIp);
-    const token = String(challengeToken || '').trim();
+    const token = String(challengeToken || '')
+      .trim()
+      .slice(0, 128);
+    const u = String(username || '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 64);
     const now = Date.now();
+
+    if (!this.checkBurst(ip)) {
+      return {
+        allowed: false,
+        retryAfterSec: 60,
+        retryAfterMin: 1,
+        reason: 'burst_limit_exceeded',
+      };
+    }
+
+    if (u) {
+      const userLock = this.isTrackerLocked(this.userAttempts.get(u), now);
+      if (userLock.locked) {
+        return {
+          allowed: false,
+          retryAfterSec: userLock.retryAfterSec,
+          retryAfterMin: userLock.retryAfterMin,
+          reason: 'username_locked',
+        };
+      }
+    }
 
     if (token) {
       const tokenLock = this.isTrackerLocked(
@@ -339,7 +383,10 @@ export class AuthRateLimiterService implements OnModuleDestroy {
     const tokenActive = token
       ? this.getActiveAttempts(this.tokenAttempts.get(token), now)
       : 0;
-    const currentMax = Math.max(ipActive, tokenActive);
+    const userActive = u
+      ? this.getActiveAttempts(this.userAttempts.get(u), now)
+      : 0;
+    const currentMax = Math.max(ipActive, tokenActive, userActive);
 
     return {
       allowed: true,
@@ -350,9 +397,16 @@ export class AuthRateLimiterService implements OnModuleDestroy {
   recordFailed2fa(
     rawIp?: string | null,
     challengeToken?: string,
+    username?: string,
   ): RateLimitRecordResult {
     const ip = normalizeClientIp(rawIp);
-    const token = String(challengeToken || '').trim();
+    const token = String(challengeToken || '')
+      .trim()
+      .slice(0, 128);
+    const u = String(username || '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 64);
     const now = Date.now();
 
     const ipRes = this.recordFailureOnMap(this.ipAttempts, ip, now);
@@ -360,26 +414,37 @@ export class AuthRateLimiterService implements OnModuleDestroy {
       count: 0,
       locked: false,
     };
+    let userRes: { count: number; locked: boolean; lockedUntil?: number } = {
+      count: 0,
+      locked: false,
+    };
 
     if (token) {
       tokenRes = this.recordFailureOnMap(this.tokenAttempts, token, now);
     }
+    if (u) {
+      userRes = this.recordFailureOnMap(this.userAttempts, u, now);
+    }
 
-    const isLocked = ipRes.locked || tokenRes.locked;
+    const isLocked = ipRes.locked || tokenRes.locked || userRes.locked;
     const lockedUntil = Math.max(
       ipRes.lockedUntil || 0,
       tokenRes.lockedUntil || 0,
+      userRes.lockedUntil || 0,
     );
 
     if (isLocked) {
       const retryAfterSec = Math.max(1, Math.ceil((lockedUntil - now) / 1000));
       const retryAfterMin = Math.max(1, Math.ceil(retryAfterSec / 60));
-      const reason: 'ip_locked' | 'token_locked' = tokenRes.locked
-        ? 'token_locked'
-        : 'ip_locked';
+      const reason: 'ip_locked' | 'token_locked' | 'username_locked' =
+        userRes.locked
+          ? 'username_locked'
+          : tokenRes.locked
+            ? 'token_locked'
+            : 'ip_locked';
 
       this.log.warn(
-        `2FA rate limiter: ${reason === 'token_locked' ? `Challenge token` : `IP '${ip}'`} locked out for ${retryAfterMin} min after ${this.maxAttempts} failed 2FA verification attempts.`,
+        `2FA rate limiter: ${reason === 'token_locked' ? 'Challenge token' : reason === 'username_locked' ? `User '${u}'` : `IP '${ip}'`} locked out for ${retryAfterMin} min after ${this.maxAttempts} failed 2FA verification attempts.`,
       );
 
       return {
@@ -391,20 +456,33 @@ export class AuthRateLimiterService implements OnModuleDestroy {
       };
     }
 
-    const maxCount = Math.max(ipRes.count, tokenRes.count);
+    const maxCount = Math.max(ipRes.count, tokenRes.count, userRes.count);
     return {
       locked: false,
       attemptsRemaining: Math.max(0, this.maxAttempts - maxCount),
     };
   }
 
-  recordSuccessful2fa(rawIp?: string | null, challengeToken?: string): void {
+  recordSuccessful2fa(
+    rawIp?: string | null,
+    challengeToken?: string,
+    username?: string,
+  ): void {
     const ip = normalizeClientIp(rawIp);
-    const token = String(challengeToken || '').trim();
+    const token = String(challengeToken || '')
+      .trim()
+      .slice(0, 128);
+    const u = String(username || '')
+      .trim()
+      .toLowerCase()
+      .slice(0, 64);
 
     this.ipAttempts.delete(ip);
     if (token) {
       this.tokenAttempts.delete(token);
+    }
+    if (u) {
+      this.userAttempts.delete(u);
     }
   }
 

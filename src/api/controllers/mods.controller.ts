@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Delete,
+  ForbiddenException,
   Get,
   Param,
   Post,
@@ -44,8 +45,27 @@ function safeStr(val: unknown, fallback = ''): string {
 export class ModsController {
   constructor(private readonly bridge: ApiBridgeService) {}
 
-  private me(req: Request): SessionUser | undefined {
+  private me(req?: Request): SessionUser | undefined {
+    if (!req) return undefined;
     return (req as Request & { [AUTH_USER_KEY]?: SessionUser })[AUTH_USER_KEY];
+  }
+
+  private assertCanMutateGlobalStorage(req?: Request): void {
+    const u = this.me(req);
+    if (!u) return;
+    if (u.role === 'administrator') return;
+    if (Array.isArray(u.instance_ids) && u.instance_ids.includes('*')) return;
+    throw new ForbiddenException('admin_required');
+  }
+
+  private sanitizeModJobPayload(
+    body: Record<string, unknown> | undefined,
+  ): Record<string, unknown> {
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return {};
+    const out = { ...body };
+    delete out.mods_dir;
+    delete out.mode;
+    return out;
   }
 
   private explicitInstanceId(val?: string): string | undefined {
@@ -623,8 +643,8 @@ export class ModsController {
     return this.bridge.submit(
       'mods_job_start',
       {
+        ...this.sanitizeModJobPayload(body),
         mode: 'install',
-        ...body,
         actor: this.bridge.webActor(this.me(req)),
       },
       iid,
@@ -646,8 +666,8 @@ export class ModsController {
     return this.bridge.submit(
       'mods_job_start',
       {
+        ...this.sanitizeModJobPayload(body),
         mode: 'install_many',
-        ...body,
         actor: this.bridge.webActor(this.me(req)),
       },
       iid,
@@ -667,8 +687,8 @@ export class ModsController {
     return this.bridge.submit(
       'mods_job_start',
       {
+        ...this.sanitizeModJobPayload(body),
         mode: 'update_one',
-        ...body,
         actor: this.bridge.webActor(this.me(req)),
       },
       iid,
@@ -688,8 +708,8 @@ export class ModsController {
     return this.bridge.submit(
       'mods_job_start',
       {
+        ...this.sanitizeModJobPayload(body),
         mode: 'update_all',
-        ...body,
         actor: this.bridge.webActor(this.me(req)),
       },
       iid,
@@ -856,7 +876,9 @@ export class ModsController {
   modpackImportAppendDeps(
     @Param('name') name: string,
     @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit(
       'modpack_import_append_dependencies',
@@ -876,12 +898,13 @@ export class ModsController {
     @Req() req: Request,
     @Query('instance_id') instanceId?: string,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit(
       'modpack_import_start_download',
       {
+        ...this.sanitizeModJobPayload(body),
         name,
-        ...body,
         actor: this.bridge.webActor(this.me(req)),
       },
       iid,
@@ -976,11 +999,12 @@ export class ModsController {
     @Query('instance_id') instanceId?: string,
     @Body() body?: { name?: string; apply_settings?: string },
   ) {
-    if (!file?.path) {
-      throw new BadRequestException('File is required');
-    }
-    const tmp = file.path;
+    const tmp = file?.path;
     try {
+      this.assertCanMutateGlobalStorage(req);
+      if (!tmp) {
+        throw new BadRequestException('File is required');
+      }
       const iid = this.explicitInstanceId(instanceId);
       return await this.bridge.submit(
         'modpack_import_upload',
@@ -994,10 +1018,12 @@ export class ModsController {
         iid,
       );
     } finally {
-      try {
-        unlinkSync(tmp);
-      } catch {
-        /* ignore */
+      if (tmp) {
+        try {
+          unlinkSync(tmp);
+        } catch {
+          /* ignore */
+        }
       }
     }
   }
@@ -1026,6 +1052,7 @@ export class ModsController {
     @Req() req: Request,
     @Query('instance_id') instanceId?: string,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit(
       'modpack_save_current',
@@ -1052,8 +1079,8 @@ export class ModsController {
     return this.bridge.submit(
       'modpack_activate',
       {
-        name,
         ...body,
+        name,
         actor: this.bridge.webActor(this.me(req)),
       },
       iid,
@@ -1071,6 +1098,7 @@ export class ModsController {
     @Req() req: Request,
     @Query('instance_id') instanceId?: string,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit(
       'modpack_rename',
@@ -1093,6 +1121,7 @@ export class ModsController {
     @Req() req: Request,
     @Query('instance_id') instanceId?: string,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit(
       'modpack_delete',
@@ -1120,7 +1149,9 @@ export class ModsController {
   mapPresetSave(
     @Body() body: { name?: string; state?: unknown },
     @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit(
       'map_preset_save',
@@ -1140,7 +1171,9 @@ export class ModsController {
   mapPresetDelete(
     @Param('id') id: string,
     @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit('map_preset_delete', { id }, iid);
   }
@@ -1154,12 +1187,14 @@ export class ModsController {
     @UploadedFile() file: Express.Multer.File,
     @Body() body: { name?: string },
     @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
   ) {
-    if (!file?.path) {
-      throw new BadRequestException('File is required');
-    }
-    const tmp = file.path;
+    const tmp = file?.path;
     try {
+      this.assertCanMutateGlobalStorage(req);
+      if (!tmp) {
+        throw new BadRequestException('File is required');
+      }
       const iid = this.explicitInstanceId(instanceId);
       return await this.bridge.submit(
         'map_preset_import_upload',
@@ -1170,10 +1205,12 @@ export class ModsController {
         iid,
       );
     } finally {
-      try {
-        unlinkSync(tmp);
-      } catch {
-        /* ignore */
+      if (tmp) {
+        try {
+          unlinkSync(tmp);
+        } catch {
+          /* ignore */
+        }
       }
     }
   }
@@ -1185,7 +1222,9 @@ export class ModsController {
   mapPresetImportBatch(
     @Body() body: { presets?: { name?: string; state?: unknown }[] },
     @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
   ) {
+    this.assertCanMutateGlobalStorage(req);
     const iid = this.explicitInstanceId(instanceId);
     return this.bridge.submit(
       'map_preset_import_batch',

@@ -219,6 +219,7 @@ function PanelInstanceWorkspace({
                 colorizeLog={colorizeLog}
                 blockUpdates={blockUpdates}
                 isHybridHeadless={isHybridHeadless}
+                canRebuildHybrid={isAdmin(user)}
                 gameVersion={status?.game_version}
                 canCommands={userHasTab(user, 'commands')}
                 canMods={userHasTab(user, 'mods')}

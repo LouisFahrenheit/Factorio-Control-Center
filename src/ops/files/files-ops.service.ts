@@ -43,6 +43,13 @@ interface ModSettingsJsonDoc {
 }
 
 const MOD_SETTINGS_MAX_BYTES = 32 * 1024 * 1024;
+const REDACTED_SECRET_MASK = '********';
+const SERVER_SETTINGS_ADMIN_SECRET_KEYS = [
+  'token',
+  'service-token',
+  'password',
+  'admin_password',
+] as const;
 
 @Injectable()
 export class FilesOpsService {
@@ -55,13 +62,31 @@ export class FilesOpsService {
     private readonly portal: ModPortalService,
   ) {}
 
-  readServerSettings(): OpResult {
+  readServerSettings(actorIsAdmin = true): OpResult {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
-    return readJsonPath(sel.pm.serverSettings);
+    const res = readJsonPath(sel.pm.serverSettings);
+    if (
+      actorIsAdmin ||
+      res.ok === false ||
+      !res.data ||
+      typeof res.data !== 'object' ||
+      Array.isArray(res.data)
+    ) {
+      return res;
+    }
+    const redacted: Record<string, unknown> = {
+      ...(res.data as Record<string, unknown>),
+    };
+    for (const secretKey of SERVER_SETTINGS_ADMIN_SECRET_KEYS) {
+      if (secretKey in redacted && safeTrim(redacted[secretKey])) {
+        redacted[secretKey] = REDACTED_SECRET_MASK;
+      }
+    }
+    return { ...res, data: redacted };
   }
 
-  writeServerSettings(data: unknown): OpResult {
+  writeServerSettings(data: unknown, actorIsAdmin = true): OpResult {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
     if (!data || typeof data !== 'object' || Array.isArray(data))
@@ -75,6 +100,20 @@ export class FilesOpsService {
         ? (beforeRes.data as Record<string, unknown>)
         : {};
     const normalized = { ...(data as Record<string, unknown>) };
+    if (!actorIsAdmin) {
+      for (const secretKey of SERVER_SETTINGS_ADMIN_SECRET_KEYS) {
+        if (
+          normalized[secretKey] === REDACTED_SECRET_MASK ||
+          normalized[secretKey] === undefined
+        ) {
+          if (secretKey in before) {
+            normalized[secretKey] = before[secretKey];
+          } else {
+            delete normalized[secretKey];
+          }
+        }
+      }
+    }
     normalized.game_password =
       normalized.game_password == null ||
       typeof normalized.game_password === 'boolean'
