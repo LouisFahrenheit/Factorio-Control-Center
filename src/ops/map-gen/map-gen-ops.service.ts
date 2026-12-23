@@ -305,8 +305,15 @@ export class MapGenOpsService {
     seed?: number,
     mapSettings?: MapSettingsJson,
     previewPlanet?: string,
-    opts?: { skipMapSettings?: boolean; previewSize?: number },
+    opts?: {
+      skipMapSettings?: boolean;
+      previewSize?: number;
+      signal?: AbortSignal;
+    },
   ): Promise<OpResult> {
+    if (opts?.signal?.aborted) {
+      return { ok: false, error: 'preview_aborted' };
+    }
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
     const exe = sel.pm.findFactorioExe();
@@ -357,16 +364,19 @@ export class MapGenOpsService {
     }
 
     return this.enqueuePreview(serverPath, () =>
-      this.runFactorioPreview(
-        exe,
-        serverPath,
-        gen,
-        seed,
-        planet,
-        previewSize,
-        mergedSettings,
-        cacheKey,
-      ),
+      opts?.signal?.aborted
+        ? Promise.resolve({ ok: false, error: 'preview_aborted' })
+        : this.runFactorioPreview(
+            exe,
+            serverPath,
+            gen,
+            seed,
+            planet,
+            previewSize,
+            mergedSettings,
+            cacheKey,
+            opts?.signal,
+          ),
     );
   }
 
@@ -376,7 +386,7 @@ export class MapGenOpsService {
     seed: number | undefined,
     previewPlanet: string | undefined,
     onFrame: (frame: PreviewStreamFrame) => void,
-    opts?: { skipMapSettings?: boolean },
+    opts?: { skipMapSettings?: boolean; signal?: AbortSignal },
   ): Promise<OpResult> {
     const result = await this.generatePreview(
       mapGenSettings,
@@ -386,9 +396,10 @@ export class MapGenOpsService {
       {
         skipMapSettings: opts?.skipMapSettings,
         previewSize: FCC_PREVIEW_UI_SIZE,
+        ...(opts?.signal ? { signal: opts.signal } : {}),
       },
     );
-    if (result.ok && result.preview_png_base64) {
+    if (result.ok && result.preview_png_base64 && !opts?.signal?.aborted) {
       onFrame({
         preview_size: FCC_PREVIEW_UI_SIZE,
         preview_png_base64: safeStr(result.preview_png_base64),
@@ -407,6 +418,7 @@ export class MapGenOpsService {
     previewSize: number,
     mergedSettings: MapSettingsJson | undefined,
     cacheKey: string,
+    signal?: AbortSignal,
   ): Promise<OpResult> {
     const workDir = join(
       tmpdir(),
@@ -441,7 +453,7 @@ export class MapGenOpsService {
       if (planet) args.push('--map-preview-planet', planet);
       args.push(...factorioThreadArgs());
 
-      await execFactorio(exe, args, serverPath, 120_000);
+      await execFactorio(exe, args, serverPath, 120_000, signal);
 
       if (!existsSync(previewPath))
         return { ok: false, error: 'preview_not_created' };

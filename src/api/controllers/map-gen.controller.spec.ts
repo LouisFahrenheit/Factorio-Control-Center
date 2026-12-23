@@ -215,5 +215,39 @@ describe('MapGenController', () => {
         error: 'generator_crashed',
       });
     });
+
+    it('aborts preview generation signal when client disconnects mid-stream', async () => {
+      let capturedSignal: AbortSignal | undefined;
+      let closeHandler: (() => void) | undefined;
+
+      mockMapGen.generatePreviewProgressive.mockImplementation(
+        (
+          _settings: Record<string, unknown>,
+          _seed: number | undefined,
+          _planet: string | undefined,
+          _onFrame: (frame: Record<string, unknown>) => void,
+          opts?: { signal?: AbortSignal },
+        ) => {
+          capturedSignal = opts?.signal;
+          closeHandler?.();
+          return Promise.resolve({ ok: false, error: 'preview_aborted' });
+        },
+      );
+
+      const offMock = jest.fn();
+      const fakeReq = {
+        on: jest.fn((ev: string, fn: () => void) => {
+          if (ev === 'close') closeHandler = fn;
+        }),
+        off: offMock,
+      } as unknown as Parameters<typeof controller.mapGenPreviewStream>[2];
+
+      const { res, written } = mockResponse();
+      await controller.mapGenPreviewStream({ seed: 123 }, res, fakeReq);
+
+      expect(capturedSignal?.aborted).toBe(true);
+      expect(written).toEqual([]);
+      expect(offMock).toHaveBeenCalled();
+    });
   });
 });

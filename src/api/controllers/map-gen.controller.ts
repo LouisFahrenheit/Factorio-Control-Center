@@ -5,6 +5,7 @@ import {
   Headers,
   Post,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
@@ -15,7 +16,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthGuard } from '../../auth/auth.guard';
 import { Public } from '../../auth/public.decorator';
 import { MapGenOpsService } from '../../ops/map-gen/map-gen-ops.service';
@@ -110,12 +111,22 @@ export class MapGenController {
       skip_map_settings?: boolean;
     },
     @Res() res: Response,
+    @Req() req?: Request,
   ) {
     res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('X-Accel-Buffering', 'no');
 
+    const abortController = new AbortController();
+    const onClientClose = () => {
+      if (!res.writableEnded) {
+        abortController.abort();
+      }
+    };
+    req?.on('close', onClientClose);
+
     const write = (payload: Record<string, unknown>) => {
+      if (abortController.signal.aborted || res.writableEnded) return;
       res.write(`${JSON.stringify(payload)}\n`);
       const flush = (res as Response & { flush?: () => void }).flush;
       if (typeof flush === 'function') flush.call(res);
@@ -127,27 +138,39 @@ export class MapGenController {
         body?.seed,
         body?.preview_planet,
         (frame) => write({ ok: true, type: 'frame', ...frame }),
-        { skipMapSettings: body?.skip_map_settings },
+        {
+          skipMapSettings: body?.skip_map_settings,
+          ...(req ? { signal: abortController.signal } : {}),
+        },
       );
+      if (abortController.signal.aborted) {
+        return;
+      }
       if (!result.ok) {
+        if (!res.headersSent) res.status(400);
         write({
           ok: false,
           type: 'error',
           error: result.error || 'preview_failed',
         });
-        res.status(400);
       } else {
         write({ ok: true, type: 'done', seed: result.seed ?? null });
       }
-    } catch (e) {
-      write({
-        ok: false,
-        type: 'error',
-        error: e instanceof Error ? e.message : String(e),
-      });
-      res.status(500);
+    } catch (e: unknown) {
+      if (!abortController.signal.aborted) {
+        if (!res.headersSent) res.status(500);
+        write({
+          ok: false,
+          type: 'error',
+          error: e instanceof Error ? e.message : String(e),
+        });
+      }
+    } finally {
+      req?.off?.('close', onClientClose);
+      if (!res.writableEnded) {
+        res.end();
+      }
     }
-    res.end();
   }
 
   @Post('preview')

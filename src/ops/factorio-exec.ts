@@ -40,12 +40,18 @@ export function execFactorio(
   args: string[],
   cwd: string,
   timeout: number,
+  signal?: AbortSignal,
 ): Promise<void> {
   return new Promise((resolve, reject) => {
     execFile(
       exe,
       args,
-      { cwd, timeout, maxBuffer: 8 * 1024 * 1024 },
+      {
+        cwd,
+        timeout,
+        maxBuffer: 8 * 1024 * 1024,
+        ...(signal ? { signal } : {}),
+      },
       (err, stdout, stderr) => {
         if (err) {
           reject(

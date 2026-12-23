@@ -1,5 +1,5 @@
 // eslint-disable-next-line no-control-regex
-const SPLIT_CHARS = /[\r\n\x00\x85\u2028\u2029]/;
+const CONTROL_OR_WHITESPACE_RE = /[\s\x00-\x1f\x7f-\x9f\u2028\u2029]/;
 // eslint-disable-next-line no-control-regex
 const SPLIT_G = /[\r\n\x00\x85\u2028\u2029]/g;
 const STDIN_LINE_MAX = 512;
@@ -22,6 +22,6 @@ export function validateBanPlayer(player: string): {
   const n = (player || '').trim();
   if (!n) return { error: 'empty' };
   if (n.length > PLAYER_MAX) return { error: 'invalid_ban_player' };
-  if (SPLIT_CHARS.test(n)) return { error: 'invalid_ban_player' };
+  if (CONTROL_OR_WHITESPACE_RE.test(n)) return { error: 'invalid_ban_player' };
   return { name: n };
 }

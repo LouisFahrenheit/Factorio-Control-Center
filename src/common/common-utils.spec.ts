@@ -80,6 +80,15 @@ describe('common utils', () => {
       expect(validateBanPlayer('Alice\nBob')).toEqual({
         error: 'invalid_ban_player',
       });
+      expect(validateBanPlayer('Alice FakeReason')).toEqual({
+        error: 'invalid_ban_player',
+      });
+      expect(validateBanPlayer('Alice\tBob')).toEqual({
+        error: 'invalid_ban_player',
+      });
+      expect(validateBanPlayer('Player_1.test-2')).toEqual({
+        name: 'Player_1.test-2',
+      });
     });
   });
 

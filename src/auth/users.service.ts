@@ -290,6 +290,7 @@ export class UsersService implements OnModuleInit {
     enabled: boolean,
     secret: string | null = null,
     recoveryCodes: string[] | null = null,
+    exceptToken?: string,
   ): Promise<boolean> {
     const user = await this.findUser(username);
     if (!user) return false;
@@ -299,6 +300,8 @@ export class UsersService implements OnModuleInit {
     await this.persistUser(user);
     if (!enabled) {
       this.sessions?.revokeAllForUser(username);
+    } else if (exceptToken !== undefined) {
+      this.sessions?.revokeAllForUser(username, exceptToken);
     }
     return true;
   }

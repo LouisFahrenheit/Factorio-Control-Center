@@ -677,7 +677,9 @@ export class DispatchService {
       case 'modpack_save_current':
         return { name: s(kwargs.name ?? result.name) };
       case 'modpack_import_preview':
-        return this.modpacks.importPreviewZip(s(kwargs.tmp_path, ''));
+        return {
+          count: Array.isArray(result.mods) ? result.mods.length : 0,
+        };
       case 'modpack_import_upload':
         return {
           name: s(kwargs.name ?? result.name),
