@@ -331,29 +331,27 @@ export function ModpacksTab({
                   }}
                 />
                 {canManageModpacks && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn btn--with-icon"
-                      id="btnModpackSave"
-                      disabled={!modpacks.canSaveCurrent || modpacks.serverBusy}
-                      onClick={modpacks.saveCurrent}
-                    >
-                      <AppIcon name="save" size={16} />
-                      {t('modpack_save_btn')}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--danger btn--with-icon"
-                      id="btnModpackReset"
-                      disabled={modpacks.serverBusy}
-                      onClick={() => void modpacks.reset()}
-                    >
-                      <AppIcon name="reset" size={16} />
-                      {t('reset_btn')}
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    className="btn btn--with-icon"
+                    id="btnModpackSave"
+                    disabled={!modpacks.canSaveCurrent || modpacks.serverBusy}
+                    onClick={modpacks.saveCurrent}
+                  >
+                    <AppIcon name="save" size={16} />
+                    {t('modpack_save_btn')}
+                  </button>
                 )}
+                <button
+                  type="button"
+                  className="btn btn--danger btn--with-icon"
+                  id="btnModpackReset"
+                  disabled={modpacks.serverBusy}
+                  onClick={() => void modpacks.reset()}
+                >
+                  <AppIcon name="reset" size={16} />
+                  {t('reset_btn')}
+                </button>
               </div>
               <span className="mods-toolbar__sep" aria-hidden="true" />
               <div className="mods-toolbar__btn-group">
