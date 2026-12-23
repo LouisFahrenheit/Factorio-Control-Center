@@ -238,6 +238,7 @@ function stageAppTree(destNest) {
   for (const file of [
     'load-bind-port.bat',
     'read-bind-port.mjs',
+    'healthcheck.mjs',
     'read-app-version.mjs',
     'read-panel-log.mjs',
     'fcc-backup.mjs',

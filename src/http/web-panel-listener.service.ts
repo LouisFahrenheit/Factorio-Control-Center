@@ -32,6 +32,7 @@ export class WebPanelListenerService implements OnModuleDestroy {
   private readonly log = new Logger(WebPanelListenerService.name);
   private app: INestApplication | null = null;
   private server: ListenerServer | null = null;
+  private stopPromise: Promise<void> | null = null;
   private lastError = '';
 
   constructor(
@@ -123,13 +124,34 @@ export class WebPanelListenerService implements OnModuleDestroy {
   }
 
   async stop(): Promise<void> {
+    if (this.stopPromise) {
+      await this.stopPromise;
+      return;
+    }
     const srv = this.server;
     this.server = null;
     if (!srv) return;
 
-    await new Promise<void>((resolvePromise) => {
-      srv.close(() => resolvePromise());
+    this.stopPromise = new Promise<void>((resolvePromise) => {
+      const forceTimer = setTimeout(() => {
+        if (typeof srv.closeAllConnections === 'function') {
+          srv.closeAllConnections();
+        }
+      }, 1500);
+      forceTimer.unref();
+
+      if (typeof srv.closeIdleConnections === 'function') {
+        srv.closeIdleConnections();
+      }
+      srv.close(() => {
+        clearTimeout(forceTimer);
+        resolvePromise();
+      });
+    }).finally(() => {
+      this.stopPromise = null;
     });
+
+    await this.stopPromise;
     this.webLog.logEvent('web_panel', 'Web panel listener stopped');
   }
 

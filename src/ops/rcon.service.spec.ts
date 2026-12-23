@@ -150,16 +150,21 @@ describe('RconService', () => {
       await expect(runPromise).resolves.toBe('ok');
     });
 
-    it('should reject pending commands if authentication fails (reqId -1)', async () => {
+    it('should reject pending commands if authentication fails (reqId -1) and not enter an infinite reconnect loop', async () => {
       const runPromise = service.run('127.0.0.1', 27015, 'wrong-pw', '/time');
       const sock = mockSocketInstances[0];
 
-      // Send auth fail packet
+      // Send auth fail packet and close event
       const failResp = makeRconPacket(-1, 2, '');
       sock.emit('data', failResp);
+      sock.emit('close');
 
       await expect(runPromise).rejects.toThrow('rcon_auth_failed');
       expect(sock.destroy).toHaveBeenCalled();
+
+      // Background timer must not auto-reconnect endlessly with bad password
+      jest.advanceTimersByTime(15000);
+      expect(mockSocketInstances.length).toBe(1);
     });
   });
 
@@ -216,6 +221,20 @@ describe('RconService', () => {
       expect(sock.destroy).toHaveBeenCalled();
 
       // Ensure pending command does not linger
+      service.close('127.0.0.1', 27015);
+      await expect(runPromise).rejects.toThrow('rcon_connection_closed');
+    });
+
+    it('should drop connection when packet length exceeds MAX_RCON_PACKET_BYTES', async () => {
+      const runPromise = service.run('127.0.0.1', 27015, 'pass', '/huge');
+      const sock = mockSocketInstances[0];
+      sock.emit('data', makeRconPacket(1, 2, ''));
+
+      const oversized = Buffer.alloc(8);
+      oversized.writeInt32LE(32 * 1024 * 1024, 0);
+      sock.emit('data', oversized);
+
+      expect(sock.destroy).toHaveBeenCalled();
       service.close('127.0.0.1', 27015);
       await expect(runPromise).rejects.toThrow('rcon_connection_closed');
     });

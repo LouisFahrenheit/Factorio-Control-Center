@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import {
@@ -35,7 +35,11 @@ import {
   gameBelowModFactorioReq,
   type ModGameUpgradeHint,
 } from './mod-game-req';
-import { resolveModDisplayTitlesBatch } from '../mod-display-titles.util';
+import {
+  normalizeModUiLang,
+  resolveModDisplayTitlesBatch,
+} from '../mod-display-titles.util';
+import { FccConfigService } from '../../config/fcc-config.service';
 import { safeTrim } from '../../common/trim.util';
 
 export interface ModPlanItem {
@@ -78,7 +82,10 @@ export interface ModPlanLogHooks {
 
 @Injectable()
 export class ModPlanService {
-  constructor(private readonly portal: ModPortalService) {}
+  constructor(
+    private readonly portal: ModPortalService,
+    @Optional() private readonly config?: FccConfigService,
+  ) {}
 
   modBlockedWithoutSpaceAge(
     serverPath: string,
@@ -391,6 +398,7 @@ export class ModPlanService {
     pm: PathManager,
     modId: string,
     requestedVersion?: string,
+    uiLangRaw?: string,
   ): Promise<
     ModInstallPlanResult | { ok: false; error: string; mod?: string }
   > {
@@ -563,12 +571,13 @@ export class ModPlanService {
       ...recommendedMods,
       ...Array.from(conflictTargets.values()).map((c) => c.name),
     ];
+    const uiLang = normalizeModUiLang(uiLangRaw, this.config?.langCode || 'en');
     const localTitles = resolveModDisplayTitlesBatch({
       serverPath: pm.serverPath,
       modsDir: pm.modsDir,
       modNames: allModNames,
-      uiLang: 'ru',
-      translateModNames: true,
+      uiLang,
+      translateModNames: this.config?.translateModNames ?? true,
     });
     for (const [k, v] of Object.entries(localTitles)) {
       if (v && v !== k && !titlesMap.has(k)) {

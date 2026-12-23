@@ -410,5 +410,65 @@ describe('BackupService', () => {
       const escaped = path.resolve(mockPaths.tlsDir, '../../../escaped.txt');
       expect(fs.existsSync(escaped)).toBe(false);
     });
+
+    it('backs up and restores custom commands catalog, verifies manifest sha256, and syncs panel-secrets.json', async () => {
+      const commandsDir = path.join(mockPaths.storageDir, 'commands');
+      fs.mkdirSync(commandsDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(commandsDir, 'server_commands.json'),
+        '{"version":"2.0","categories":{}}',
+      );
+      fs.writeFileSync(
+        mockPaths.envFilePath,
+        'API_TOKEN=restored-tok\nAPP_SECRET=restored-sec\n',
+      );
+
+      const entry = await service.createBackup({ type: 'manual' });
+      expect(entry.sections).toContain('commands');
+
+      // Mutate commands and create existing panel-secrets.json
+      fs.unlinkSync(path.join(commandsDir, 'server_commands.json'));
+      const secretsPath = path.join(
+        path.dirname(mockPaths.tlsDir),
+        'panel-secrets.json',
+      );
+      fs.writeFileSync(
+        secretsPath,
+        JSON.stringify({ apiToken: 'old', appSecret: 'old' }),
+      );
+
+      await service.restoreBackup(entry.filename, {
+        mode: 'files_only',
+        restoreEnv: true,
+      });
+
+      expect(
+        fs.existsSync(path.join(commandsDir, 'server_commands.json')),
+      ).toBe(true);
+      const syncedSecrets = JSON.parse(
+        fs.readFileSync(secretsPath, 'utf-8'),
+      ) as { apiToken?: string; appSecret?: string };
+      expect(syncedSecrets.apiToken).toBe('restored-tok');
+      expect(syncedSecrets.appSecret).toBe('restored-sec');
+
+      // Tamper checksum in manifest -> restoreBackup must reject
+      const badId = 'fcc-backup-bad-checksum.zip';
+      fs.writeFileSync(
+        path.join(mockPaths.backupsDir, badId),
+        buildRawZip([
+          [
+            'manifest.json',
+            JSON.stringify({
+              sections: ['env'],
+              sha256: { 'env/.env': '0'.repeat(64) },
+            }),
+          ],
+          ['env/.env', 'API_TOKEN=tampered\n'],
+        ]),
+      );
+      await expect(
+        service.restoreBackup(badId, { mode: 'all', restoreEnv: true }),
+      ).rejects.toThrow('backup_checksum_mismatch');
+    });
   });
 });

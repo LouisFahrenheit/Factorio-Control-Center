@@ -8,6 +8,7 @@ import { ConfigModule } from '@nestjs/config';
 
 // Entities
 import { User } from './auth/user.entity';
+import { UserSession } from './auth/user-session.entity';
 import { SystemPreference } from './config/system-preference.entity';
 import { GameInstance } from './instances/game-instance.entity';
 import { MaintenanceSchedule } from './maintenance/maintenance-schedule.entity';
@@ -135,6 +136,7 @@ const configureSqlitePragmas = (db: unknown): void => {
       database: join(dbDir, 'fcc_database.sqlite'),
       entities: [
         User,
+        UserSession,
         SystemPreference,
         GameInstance,
         MaintenanceSchedule,
@@ -158,6 +160,7 @@ const configureSqlitePragmas = (db: unknown): void => {
     }),
     TypeOrmModule.forFeature([
       User,
+      UserSession,
       SystemPreference,
       GameInstance,
       MaintenanceSchedule,
@@ -223,8 +226,8 @@ const configureSqlitePragmas = (db: unknown): void => {
   providers: [
     PathsService,
     FccConfigService,
-    UsersService,
     SessionService,
+    UsersService,
     TwoFactorService,
     AuthRateLimiterService,
     InstancesService,

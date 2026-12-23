@@ -48,6 +48,18 @@ describe('cors-security.util', () => {
           { nodeEnv: 'production', publicHostEnv: 'public.domain.tld' },
         ),
       ).toBe(true);
+      expect(
+        isAllowedRequestOrigin(
+          {
+            origin: 'https://ui-configured.domain.tld',
+            host: '127.0.0.1:8080',
+          },
+          {
+            nodeEnv: 'production',
+            configuredPublicHost: 'https://ui-configured.domain.tld/',
+          },
+        ),
+      ).toBe(true);
     });
 
     it('blocks untrusted external origins in production', () => {

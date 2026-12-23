@@ -697,5 +697,59 @@ describe('RuntimeService', () => {
       fakeProc.exitCode = 0;
       fakeProc.emit('close', 0);
     });
+
+    it('prevents concurrent duplicate start() spawns and buffers split UTF-8 stdout lines', async () => {
+      setupValidServerFiles();
+      const fakeProc = createFakeChildProcess();
+      mockedSpawn.mockReturnValue(
+        fakeProc as unknown as ChildProcessWithoutNullStreams,
+      );
+
+      let releaseFirewall!: () => void;
+      (mockFirewall.tryApplyOnGameStart as jest.Mock).mockImplementationOnce(
+        () =>
+          new Promise<void>((r) => {
+            releaseFirewall = r;
+          }),
+      );
+
+      const firstStart = service.start(makeInstanceItem());
+      const duplicateStart = await service.start(makeInstanceItem());
+      expect(duplicateStart).toEqual({ ok: false, error: 'already_busy' });
+
+      releaseFirewall();
+      expect(await firstStart).toEqual({ ok: true });
+      expect(mockedSpawn).toHaveBeenCalledTimes(1);
+
+      const rt = service.get('inst-1');
+      expect(rt).toBeDefined();
+
+      // Emit a startup line, then transition to InGame and verify sessionRawLines is cleared
+      fakeProc.stdout.emit('data', Buffer.from('0.100 Loading mod base\n'));
+      expect(rt?.sessionRawLines.length).toBe(1);
+
+      fakeProc.stdout.emit(
+        'data',
+        Buffer.from('1.000 changing state from(CreatingGame) to(InGame)\n'),
+      );
+      expect(rt?.wasEverInGame).toBe(true);
+      expect(rt?.sessionRawLines.length).toBe(0);
+
+      // Split a multi-byte UTF-8 [JOIN] line across two TCP/pipe chunks mid-character
+      const joinBuf = Buffer.from(
+        '2026-01-01 12:00:00 [JOIN] Инженер joined the game\n',
+        'utf8',
+      );
+      const splitIdx = joinBuf.indexOf(Buffer.from('Инженер', 'utf8')) + 1;
+      fakeProc.stdout.emit('data', joinBuf.subarray(0, splitIdx));
+      expect(rt?.onlinePlayers['Инженер']).toBeUndefined();
+
+      fakeProc.stdout.emit('data', joinBuf.subarray(splitIdx));
+      expect(rt?.onlinePlayers['Инженер']).toBeDefined();
+      expect(rt?.sessionRawLines.length).toBe(0);
+
+      fakeProc.exitCode = 0;
+      fakeProc.emit('close', 0);
+    });
   });
 });

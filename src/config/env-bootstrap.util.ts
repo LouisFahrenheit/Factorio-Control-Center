@@ -84,13 +84,44 @@ function extractEnvValue(content: string, key: string): string {
     .trim();
 }
 
+function upsertEnvKey(content: string, key: string, value: string): string {
+  const keyRegex = new RegExp(`^\\s*#?\\s*${key}\\s*=.*$`, 'm');
+  if (keyRegex.test(content)) {
+    return content.replace(keyRegex, () => `${key}=${value}`);
+  }
+  const suffix = content.endsWith('\n') || content.length === 0 ? '' : '\n';
+  return `${content}${suffix}${key}=${value}\n`;
+}
+
+function tryWriteEnvFile(envPath: string, content: string): boolean {
+  try {
+    writeFileSync(envPath, content, { encoding: 'utf8', mode: 0o600 });
+    if (process.platform !== 'win32') {
+      try {
+        chmodSync(envPath, 0o600);
+      } catch {
+        /* ignore */
+      }
+    }
+    return true;
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'EACCES' || code === 'EROFS' || code === 'EPERM') {
+      return false;
+    }
+    throw err;
+  }
+}
+
 /**
- * Ensures `.env` exists and holds non-empty `API_TOKEN` and `APP_SECRET`.
+ * Ensures `.env` (or in-memory environment when `/app` is read-only) holds
+ * non-empty `API_TOKEN` and `APP_SECRET`.
  *
- * Outside Docker, secrets live exclusively in the root `.env` (separate from
- * `data/`). Inside Docker, any auto-generated secret not supplied via container
- * `environment:` is mirrored to `<dataDir>/security/panel-secrets.json` (`0600`)
- * so `docker compose pull && up -d` preserves encryption keys across image updates.
+ * Outside Docker, secrets live exclusively in the root `.env` unless `.env`
+ * is read-only. Inside Docker, auto-generated secrets not supplied via
+ * container `environment:` are mirrored to `<dataDir>/security/panel-secrets.json`
+ * (`0600`) so `docker compose pull && up -d` and non-root containers preserve
+ * encryption keys across image updates.
  */
 export function ensureBootstrapEnv(opts: EnsureBootstrapEnvOptions): void {
   const {
@@ -103,96 +134,95 @@ export function ensureBootstrapEnv(opts: EnsureBootstrapEnvOptions): void {
   } = opts;
 
   const secretsPath = join(dataDir, 'security', 'panel-secrets.json');
-  const persisted = isDocker ? readPersistedSecrets(secretsPath) : {};
+  const persisted =
+    isDocker || existsSync(secretsPath)
+      ? readPersistedSecrets(secretsPath)
+      : {};
   const envApiToken = (processEnv.API_TOKEN || '').trim();
   const envAppSecret = (processEnv.APP_SECRET || '').trim();
 
-  if (!existsSync(envPath) && existsSync(envExamplePath)) {
-    let content = readFileSync(envExamplePath, 'utf8');
+  if (!existsSync(envPath)) {
+    let content = existsSync(envExamplePath)
+      ? readFileSync(envExamplePath, 'utf8')
+      : 'API_TOKEN=\nAPP_SECRET=\n';
     const reusedFromVolume = Boolean(
-      isDocker && !envAppSecret && (persisted.appSecret || persisted.apiToken),
+      (isDocker || existsSync(secretsPath)) &&
+      !envAppSecret &&
+      (persisted.appSecret || persisted.apiToken),
     );
     const apiToken =
       envApiToken || persisted.apiToken || randomBytes(32).toString('hex');
     const appSecret =
       envAppSecret || persisted.appSecret || randomBytes(32).toString('base64');
 
-    content = content.replace('API_TOKEN=', () => `API_TOKEN=${apiToken}`);
-    content = content.replace('APP_SECRET=', () => `APP_SECRET=${appSecret}`);
+    content = upsertEnvKey(content, 'API_TOKEN', apiToken);
+    content = upsertEnvKey(content, 'APP_SECRET', appSecret);
 
-    writeFileSync(envPath, content, { encoding: 'utf8', mode: 0o600 });
-    if (process.platform !== 'win32') {
-      try {
-        chmodSync(envPath, 0o600);
-      } catch {
-        /* ignore */
-      }
-    }
+    if (!envApiToken) processEnv.API_TOKEN = apiToken;
+    if (!envAppSecret) processEnv.APP_SECRET = appSecret;
 
-    if (isDocker) {
+    const wroteEnv = tryWriteEnvFile(envPath, content);
+
+    if (isDocker || !wroteEnv) {
       syncPersistedSecrets(secretsPath, {
         apiToken: envApiToken ? undefined : apiToken,
         appSecret: envAppSecret ? undefined : appSecret,
       });
+    }
+
+    if (!wroteEnv) {
+      log(
+        '[Bootstrap] Root .env path is read-only; persisted generated tokens to data/security.',
+      );
+      return;
     }
 
     log(
       reusedFromVolume
         ? '[Bootstrap] Restored .env tokens from persistent data volume.'
-        : '[Bootstrap] Created new .env file from .env.example with secure tokens.',
+        : '[Bootstrap] Created new .env file with secure tokens.',
     );
     return;
   }
 
-  if (existsSync(envPath)) {
-    let content = readFileSync(envPath, 'utf8');
-    let modified = false;
+  let content = readFileSync(envPath, 'utf8');
+  let modified = false;
 
-    let apiToken = extractEnvValue(content, 'API_TOKEN');
-    if (!apiToken) {
-      apiToken =
-        envApiToken || persisted.apiToken || randomBytes(32).toString('hex');
-      const keyRegex = /^\s*#?\s*API_TOKEN\s*=.*$/m;
-      if (keyRegex.test(content)) {
-        content = content.replace(keyRegex, () => `API_TOKEN=${apiToken}`);
-      } else {
-        content += `\nAPI_TOKEN=${apiToken}`;
-      }
-      modified = true;
-    }
+  let apiToken = extractEnvValue(content, 'API_TOKEN');
+  if (!apiToken) {
+    apiToken =
+      envApiToken || persisted.apiToken || randomBytes(32).toString('hex');
+    content = upsertEnvKey(content, 'API_TOKEN', apiToken);
+    modified = true;
+  }
 
-    let appSecret = extractEnvValue(content, 'APP_SECRET');
-    if (!appSecret) {
-      appSecret =
-        envAppSecret ||
-        persisted.appSecret ||
-        randomBytes(32).toString('base64');
-      const keyRegex = /^\s*#?\s*APP_SECRET\s*=.*$/m;
-      if (keyRegex.test(content)) {
-        content = content.replace(keyRegex, () => `APP_SECRET=${appSecret}`);
-      } else {
-        content += `\nAPP_SECRET=${appSecret}`;
-      }
-      modified = true;
-    }
+  let appSecret = extractEnvValue(content, 'APP_SECRET');
+  if (!appSecret) {
+    appSecret =
+      envAppSecret || persisted.appSecret || randomBytes(32).toString('base64');
+    content = upsertEnvKey(content, 'APP_SECRET', appSecret);
+    modified = true;
+  }
 
-    if (modified) {
-      writeFileSync(envPath, content, { encoding: 'utf8', mode: 0o600 });
-      if (process.platform !== 'win32') {
-        try {
-          chmodSync(envPath, 0o600);
-        } catch {
-          /* ignore */
-        }
-      }
+  if (!envApiToken) processEnv.API_TOKEN = apiToken;
+  if (!envAppSecret) processEnv.APP_SECRET = appSecret;
+
+  let wroteEnv = true;
+  if (modified) {
+    wroteEnv = tryWriteEnvFile(envPath, content);
+    if (wroteEnv) {
       log('[Bootstrap] Generated missing secure tokens in existing .env file.');
+    } else {
+      log(
+        '[Bootstrap] Existing .env is read-only; keeping generated tokens in memory and data/security.',
+      );
     }
+  }
 
-    if (isDocker) {
-      syncPersistedSecrets(secretsPath, {
-        apiToken: envApiToken ? undefined : apiToken,
-        appSecret: envAppSecret ? undefined : appSecret,
-      });
-    }
+  if (isDocker || !wroteEnv) {
+    syncPersistedSecrets(secretsPath, {
+      apiToken: envApiToken ? undefined : apiToken,
+      appSecret: envAppSecret ? undefined : appSecret,
+    });
   }
 }

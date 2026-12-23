@@ -23,6 +23,7 @@ export class PathsService {
   // Specific storage subdirs
   readonly modpacksDir: string;
   readonly mapPresetsDir: string;
+  readonly commandsDir: string;
   readonly tlsDir: string;
 
   // Database file paths
@@ -67,6 +68,7 @@ export class PathsService {
     // Storage folders
     this.modpacksDir = join(this.storageDir, 'modpacks');
     this.mapPresetsDir = join(this.storageDir, 'map_presets');
+    this.commandsDir = join(this.storageDir, 'commands');
     this.tlsDir = join(this.securityDir, 'tls');
 
     // Databases
@@ -101,6 +103,7 @@ export class PathsService {
       this.securityDir,
       this.modpacksDir,
       this.mapPresetsDir,
+      this.commandsDir,
       this.tlsDir,
       this.backupsDir,
       this.saveBackupsDir,

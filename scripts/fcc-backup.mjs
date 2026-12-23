@@ -15,6 +15,7 @@
  */
 import { createHash } from 'crypto';
 import {
+  chmodSync,
   copyFileSync,
   createWriteStream,
   existsSync,
@@ -63,8 +64,10 @@ const dataDir = resolve(
 );
 const dbDir = join(dataDir, 'db');
 const backupsDir = join(dataDir, 'backups');
-const tlsDir = join(dataDir, 'security', 'tls');
+const securityDir = join(dataDir, 'security');
+const tlsDir = join(securityDir, 'tls');
 const mapPresetsDir = join(dataDir, 'storage', 'map_presets');
+const commandsDir = join(dataDir, 'storage', 'commands');
 const instanceLogsDir = join(dataDir, 'logs', 'instances');
 const envFilePath = join(rootDir, '.env');
 const mainDbPath = join(dbDir, 'fcc_database.sqlite');
@@ -98,6 +101,42 @@ function hasFiles(dirPath) {
     return readdirSync(dirPath).length > 0;
   } catch {
     return false;
+  }
+}
+
+function extractDotenvValue(content, key) {
+  const match = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`, 'm').exec(content);
+  if (!match) return '';
+  return match[1]
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
+}
+
+function syncRestoredSecretsFile(envText) {
+  const secretsPath = join(securityDir, 'panel-secrets.json');
+  const inDocker =
+    existsSync('/.dockerenv') || existsSync('/run/.containerenv');
+  if (!existsSync(secretsPath) && !inDocker) return;
+
+  const apiToken = extractDotenvValue(envText, 'API_TOKEN');
+  const appSecret = extractDotenvValue(envText, 'APP_SECRET');
+  const payload = {};
+  if (apiToken) payload.apiToken = apiToken;
+  if (appSecret) payload.appSecret = appSecret;
+  if (!payload.apiToken && !payload.appSecret) return;
+
+  try {
+    mkdirSync(securityDir, { recursive: true, mode: 0o700 });
+    writeFileSync(secretsPath, JSON.stringify(payload, null, 2) + '\n', {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
+    if (process.platform !== 'win32') {
+      chmodSync(secretsPath, 0o600);
+    }
+  } catch {
+    // best-effort volume sync
   }
 }
 
@@ -283,6 +322,11 @@ async function createBackup({
         sections.push('map_presets');
       }
 
+      if (hasFiles(commandsDir)) {
+        archive.directory(commandsDir, 'storage/commands');
+        sections.push('commands');
+      }
+
       if (includeLogs && hasFiles(instanceLogsDir)) {
         archive.directory(instanceLogsDir, 'logs/instances');
         sections.push('instance_logs');
@@ -460,9 +504,19 @@ async function restoreBackup(
 
       if (pathStr === 'env/.env' || pathStr === '.env') {
         if (!restoreEnv) continue;
-        mkdirSync(dirname(envFilePath), { recursive: true });
-        await zip.extract(file.name, envFilePath);
-        restoredItems.push('.env');
+        const envText = (await zip.entryData(file)).toString('utf8');
+        syncRestoredSecretsFile(envText);
+        try {
+          mkdirSync(dirname(envFilePath), { recursive: true });
+          writeFileSync(envFilePath, envText, {
+            encoding: 'utf8',
+            mode: 0o600,
+          });
+          restoredItems.push('.env');
+        } catch (err) {
+          if (err?.code !== 'EACCES' && err?.code !== 'EROFS') throw err;
+          restoredItems.push('panel-secrets.json (read-only .env)');
+        }
         continue;
       }
 
@@ -496,6 +550,14 @@ async function restoreBackup(
         destPath = safeJoin(
           mapPresetsDir,
           pathStr.replace(/^(storage\/map_presets|map_presets)\//, ''),
+        );
+      } else if (
+        pathStr.startsWith('storage/commands/') ||
+        pathStr.startsWith('commands/')
+      ) {
+        destPath = safeJoin(
+          commandsDir,
+          pathStr.replace(/^(storage\/commands|commands)\//, ''),
         );
       } else if (
         pathStr.startsWith('logs/instances/') ||

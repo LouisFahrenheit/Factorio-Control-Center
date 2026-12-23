@@ -8,6 +8,7 @@ import {
 import { InjectDataSource } from '@nestjs/typeorm';
 import { DataSource } from 'typeorm';
 import {
+  chmodSync,
   copyFileSync,
   existsSync,
   mkdirSync,
@@ -22,6 +23,7 @@ import {
 import { join, basename, dirname } from 'path';
 import { createHash } from 'crypto';
 import { PathsService } from '../config/paths.service';
+import { isDockerContainer } from '../common/docker.util';
 import { safeJoin } from '../ops/ops-utils';
 import { APP_VERSION } from '../constants/fcc.constants';
 import StreamZip from 'node-stream-zip';
@@ -66,6 +68,15 @@ export interface RestoreOptions {
   restoreEnv?: boolean;
 }
 
+function extractDotenvKey(content: string, key: string): string {
+  const match = new RegExp(`^\\s*${key}\\s*=\\s*(.*)$`, 'm').exec(content);
+  if (!match) return '';
+  return match[1]
+    .trim()
+    .replace(/^(['"])(.*)\1$/, '$2')
+    .trim();
+}
+
 @Injectable()
 export class BackupService {
   private readonly log = new Logger(BackupService.name);
@@ -88,6 +99,45 @@ export class BackupService {
 
   registerPruneHook(fn: () => Promise<void>): void {
     this.pruneHook = fn;
+  }
+
+  private resolveCommandsDir(): string {
+    if (this.paths.commandsDir) return this.paths.commandsDir;
+    if (this.paths.storageDir) return join(this.paths.storageDir, 'commands');
+    return '';
+  }
+
+  private resolveSecurityDir(): string {
+    if (this.paths.securityDir) return this.paths.securityDir;
+    if (this.paths.tlsDir) return dirname(this.paths.tlsDir);
+    return '';
+  }
+
+  private syncRestoredSecretsToVolume(envContent: string): void {
+    const securityDir = this.resolveSecurityDir();
+    if (!securityDir) return;
+    const secretsPath = join(securityDir, 'panel-secrets.json');
+    if (!existsSync(secretsPath) && !isDockerContainer()) return;
+
+    const apiToken = extractDotenvKey(envContent, 'API_TOKEN');
+    const appSecret = extractDotenvKey(envContent, 'APP_SECRET');
+    const payload: Record<string, string> = {};
+    if (apiToken) payload.apiToken = apiToken;
+    if (appSecret) payload.appSecret = appSecret;
+    if (!payload.apiToken && !payload.appSecret) return;
+
+    try {
+      mkdirSync(securityDir, { recursive: true, mode: 0o700 });
+      writeFileSync(secretsPath, JSON.stringify(payload, null, 2) + '\n', {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
+      if (process.platform !== 'win32') {
+        chmodSync(secretsPath, 0o600);
+      }
+    } catch {
+      /* best-effort volume sync */
+    }
   }
 
   private pinnedFilePath(): string {
@@ -175,6 +225,7 @@ export class BackupService {
     const tmpPath = destPath + '.tmp';
     const sections: string[] = [];
     const sha256: Record<string, string> = {};
+    const commandsDir = this.resolveCommandsDir();
 
     try {
       await new Promise<void>((resolve, reject) => {
@@ -182,6 +233,7 @@ export class BackupService {
         const archive = createZipArchive({ zlib: { level: 6 } });
 
         output.on('close', resolve);
+        output.on('error', reject);
         archive.on('error', reject);
         archive.pipe(output);
 
@@ -207,11 +259,12 @@ export class BackupService {
           if (existsSync(metPath)) {
             archive.file(metPath, { name: 'database/fcc_metrics.sqlite' });
             if (!sections.includes('metrics')) sections.push('metrics');
+            sha256['database/fcc_metrics.sqlite'] = this.hashFile(metPath);
           }
         }
 
         const hasFiles = (dirPath: string): boolean => {
-          if (!existsSync(dirPath)) return false;
+          if (!dirPath || !existsSync(dirPath)) return false;
           try {
             return readdirSync(dirPath).length > 0;
           } catch {
@@ -229,6 +282,12 @@ export class BackupService {
         if (hasFiles(this.paths.mapPresetsDir)) {
           archive.directory(this.paths.mapPresetsDir, 'storage/map_presets');
           sections.push('map_presets');
+        }
+
+        // Storage: Custom RCON commands catalog (only if not empty)
+        if (hasFiles(commandsDir)) {
+          archive.directory(commandsDir, 'storage/commands');
+          sections.push('commands');
         }
 
         // Logs: Instance logs (optional, only if not empty)
@@ -273,7 +332,7 @@ export class BackupService {
         await this.pruneHook().catch(() => undefined);
       }
       return entry;
-    } catch (err) {
+    } catch (err: unknown) {
       if (existsSync(tmpPath)) {
         try {
           unlinkSync(tmpPath);
@@ -312,39 +371,35 @@ export class BackupService {
 
       let sections: string[] = [];
       let fccVersion = '';
+      let manifest: BackupManifest | null = null;
+      let actualFiles: string[] = [];
 
-      const manifest = await this.readManifest(fullPath);
-      if (manifest) {
-        if (Array.isArray(manifest.sections)) sections = [...manifest.sections];
-        fccVersion = manifest.fccVersion || '';
-        if (manifest.createdAt) createdAt = manifest.createdAt;
-      }
-
-      let type: 'manual' | 'auto' | 'uploaded' = 'manual';
-      if (filename.includes('-uploaded-')) {
-        type = 'uploaded';
-      } else if (filename.includes('-auto-')) {
-        type = 'auto';
-      } else if (filename.includes('-manual-')) {
-        type = 'manual';
-      } else if (manifest?.type) {
-        type = manifest.type;
-      }
-
-      // If sections is missing/empty or we need to verify actual files
+      // Inspect manifest and archive entries in a single StreamZip open
       try {
         const zip = new StreamZip.async({ file: fullPath });
-        let actualFiles: string[] = [];
         try {
-          const entries = await zip.entries();
-          actualFiles = Object.values(entries)
+          const allEntries = await zip.entries();
+          actualFiles = Object.values(allEntries)
             .filter((f) => !f.isDirectory)
             .map((f) => String(f.name).replace(/\\/g, '/'));
+
+          const manifestEntry = allEntries['manifest.json'];
+          if (manifestEntry) {
+            const buf = await zip.entryData(manifestEntry);
+            manifest = JSON.parse(buf.toString('utf-8')) as BackupManifest;
+          }
         } finally {
           await zip.close().catch(() => undefined);
         }
 
-        // If manifest didn't have sections, build them
+        if (manifest) {
+          if (Array.isArray(manifest.sections)) {
+            sections = [...manifest.sections];
+          }
+          fccVersion = manifest.fccVersion || '';
+          if (manifest.createdAt) createdAt = manifest.createdAt;
+        }
+
         if (!sections.length) {
           if (
             actualFiles.some((p: string) => p.includes('fcc_database.sqlite'))
@@ -361,11 +416,17 @@ export class BackupService {
             sections.push('instance_logs');
           if (actualFiles.some((p: string) => p.includes('map_presets/')))
             sections.push('map_presets');
+          if (
+            actualFiles.some(
+              (p: string) =>
+                p.startsWith('storage/commands/') || p.startsWith('commands/'),
+            )
+          )
+            sections.push('commands');
           if (actualFiles.some((p: string) => p.includes('.env')))
             sections.push('env');
         }
 
-        // Only keep 'tls' if there are actual non-directory files inside tls
         const hasTlsFiles = actualFiles.some(
           (p: string) => p.startsWith('security/tls/') || p.startsWith('tls/'),
         );
@@ -376,6 +437,17 @@ export class BackupService {
         }
       } catch {
         /* */
+      }
+
+      let type: 'manual' | 'auto' | 'uploaded' = 'manual';
+      if (filename.includes('-uploaded-')) {
+        type = 'uploaded';
+      } else if (filename.includes('-auto-')) {
+        type = 'auto';
+      } else if (filename.includes('-manual-')) {
+        type = 'manual';
+      } else if (manifest?.type) {
+        type = manifest.type;
       }
 
       const pinMeta = pinnedMap[filename];
@@ -431,7 +503,7 @@ export class BackupService {
       if (manifest && Array.isArray(manifest.sections)) {
         sections = [...manifest.sections];
       }
-    } catch (e) {
+    } catch (e: unknown) {
       if (e instanceof BadRequestException) throw e;
       throw new BadRequestException('backup_invalid_zip');
     } finally {
@@ -530,15 +602,37 @@ export class BackupService {
   async restoreBackup(id: string, opts: RestoreOptions = {}): Promise<void> {
     const zipPath = this.getBackupPath(id);
     const mode = opts.mode ?? 'all';
+    const commandsDir = this.resolveCommandsDir();
     this.log.warn(`Starting restore from ${id}, mode=${mode}`);
 
     const zip = new StreamZip.async({ file: zipPath });
     try {
       const manifestEntry = await zip.entry('manifest.json');
-      if (!manifestEntry)
+      if (!manifestEntry) {
         throw new BadRequestException('backup_invalid_manifest');
+      }
 
+      const manifestRaw = (await zip.entryData(manifestEntry)).toString(
+        'utf-8',
+      );
+      const manifest = JSON.parse(manifestRaw) as Partial<BackupManifest>;
       const entries = await zip.entries();
+
+      // Verify SHA-256 checksums recorded in manifest before overwriting files
+      if (manifest.sha256 && typeof manifest.sha256 === 'object') {
+        for (const [entryName, expectedHex] of Object.entries(
+          manifest.sha256,
+        )) {
+          if (typeof expectedHex !== 'string' || !expectedHex) continue;
+          if (!entries[entryName]) continue;
+          const data = await zip.entryData(entryName);
+          const actualHex = createHash('sha256').update(data).digest('hex');
+          if (actualHex !== expectedHex) {
+            throw new BadRequestException('backup_checksum_mismatch');
+          }
+        }
+      }
+
       for (const file of Object.values(entries)) {
         if (file.name === 'manifest.json') continue;
         if (file.isDirectory) continue;
@@ -550,12 +644,37 @@ export class BackupService {
         if (mode === 'db_only' && !isDb) continue;
         if (mode === 'files_only' && isDb) continue;
 
-        let destPath: string;
-        if (pathStr.startsWith('env/')) {
+        if (pathStr === 'env/.env' || pathStr === '.env') {
           if (!opts.restoreEnv) continue;
-          destPath = this.paths.envFilePath;
-        } else if (isDb) {
-          destPath = join(this.paths.dbDir, basename(pathStr) + '.restore');
+          const envText = (await zip.entryData(file)).toString('utf-8');
+          this.syncRestoredSecretsToVolume(envText);
+          try {
+            const envDir = dirname(this.paths.envFilePath);
+            if (!existsSync(envDir)) mkdirSync(envDir, { recursive: true });
+            writeFileSync(this.paths.envFilePath, envText, {
+              encoding: 'utf-8',
+              mode: 0o600,
+            });
+          } catch (err: unknown) {
+            const code = (err as NodeJS.ErrnoException)?.code;
+            if (code !== 'EACCES' && code !== 'EROFS') throw err;
+            this.log.warn(
+              'Root .env is read-only; synced restored tokens to data/security/panel-secrets.json.',
+            );
+          }
+          continue;
+        }
+
+        let destPath: string;
+        if (isDb) {
+          const dbName = basename(pathStr);
+          if (
+            dbName !== 'fcc_database.sqlite' &&
+            dbName !== 'fcc_metrics.sqlite'
+          ) {
+            continue;
+          }
+          destPath = join(this.paths.dbDir, dbName + '.restore');
         } else if (
           pathStr.startsWith('security/tls/') ||
           pathStr.startsWith('tls/')
@@ -564,10 +683,7 @@ export class BackupService {
             this.paths.tlsDir,
             pathStr.replace(/^(security\/tls|tls)\//, ''),
           );
-          if (!safe) {
-            this.log.warn(`Skipped unsafe backup entry: ${pathStr}`);
-            continue;
-          }
+          if (!safe) throw new BadRequestException('backup_unsafe_entry');
           destPath = safe;
         } else if (
           pathStr.startsWith('storage/map_presets/') ||
@@ -577,10 +693,18 @@ export class BackupService {
             this.paths.mapPresetsDir,
             pathStr.replace(/^(storage\/map_presets|map_presets)\//, ''),
           );
-          if (!safe) {
-            this.log.warn(`Skipped unsafe backup entry: ${pathStr}`);
-            continue;
-          }
+          if (!safe) throw new BadRequestException('backup_unsafe_entry');
+          destPath = safe;
+        } else if (
+          commandsDir &&
+          (pathStr.startsWith('storage/commands/') ||
+            pathStr.startsWith('commands/'))
+        ) {
+          const safe = safeJoin(
+            commandsDir,
+            pathStr.replace(/^(storage\/commands|commands)\//, ''),
+          );
+          if (!safe) throw new BadRequestException('backup_unsafe_entry');
           destPath = safe;
         } else if (
           pathStr.startsWith('logs/instances/') ||
@@ -590,10 +714,7 @@ export class BackupService {
             this.paths.instanceLogsDir,
             pathStr.replace(/^(logs\/instances|instance_logs)\//, ''),
           );
-          if (!safe) {
-            this.log.warn(`Skipped unsafe backup entry: ${pathStr}`);
-            continue;
-          }
+          if (!safe) throw new BadRequestException('backup_unsafe_entry');
           destPath = safe;
         } else {
           continue;

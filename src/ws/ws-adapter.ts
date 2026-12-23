@@ -5,6 +5,7 @@ import type { Server as HttpsServer } from 'https';
 import { Server } from 'socket.io';
 import type { ServerOptions } from 'socket.io';
 import { isAllowedRequestOrigin } from '../http/cors-security.util';
+
 /**
  * Custom Socket.IO adapter that attaches to the existing HTTP/HTTPS server
  * created by WebPanelListenerService, instead of creating its own.
@@ -12,12 +13,14 @@ import { isAllowedRequestOrigin } from '../http/cors-security.util';
 export class FccWsAdapter extends IoAdapter {
   private ioServer: Server | null = null;
 
-  constructor(app: INestApplication) {
+  constructor(
+    app: INestApplication,
+    private readonly getConfiguredPublicHost?: () => string,
+  ) {
     super(app);
   }
 
-  createIOServer(port: number, options?: Partial<ServerOptions>): Server {
-    // Create the Socket.IO server WITHOUT an http server bound yet
+  createIOServer(_port: number, options?: Partial<ServerOptions>): Server {
     this.ioServer = new Server({
       ...options,
       cors: {
@@ -31,7 +34,11 @@ export class FccWsAdapter extends IoAdapter {
         credentials: true,
       },
       allowRequest: (req, fn) => {
-        if (!isAllowedRequestOrigin(req.headers)) {
+        if (
+          !isAllowedRequestOrigin(req.headers, {
+            configuredPublicHost: this.getConfiguredPublicHost?.(),
+          })
+        ) {
           fn('Origin not allowed', false);
           return;
         }
@@ -43,7 +50,6 @@ export class FccWsAdapter extends IoAdapter {
 
   setHttpServer(server: HttpServer | HttpsServer): void {
     if (this.ioServer) {
-      // Attach Socket.IO to the existing HTTP server now that it's ready
       this.ioServer.attach(server);
     }
   }

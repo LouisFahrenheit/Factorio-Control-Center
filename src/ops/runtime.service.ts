@@ -7,9 +7,10 @@ import {
 } from '@nestjs/common';
 import { spawn, execFile, ChildProcessWithoutNullStreams } from 'child_process';
 import { promisify } from 'util';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, readFileSync } from 'fs';
 import { dirname, join } from 'path';
 import { randomBytes } from 'crypto';
+import { StringDecoder } from 'string_decoder';
 import { PathManager } from './path-manager';
 import { readJsonFile, writeJsonFile } from '../common/json-store';
 import { RconService } from './rcon.service';
@@ -94,6 +95,40 @@ const STOP_WATCHDOG_TIMEOUT_SEC = 30;
 const STOP_SAVE_FALLBACK_MS = 180_000;
 const STOP_MARKER_KILL_DELAY_MS = 4000;
 const STOP_WAIT_POLL_MS = 450;
+const MAX_STARTUP_RAW_LINES = 2000;
+
+function createUtf8LinePump(onLine: (line: string) => void): {
+  push: (chunk: Buffer | string) => void;
+  flush: () => void;
+} {
+  const decoder = new StringDecoder('utf8');
+  let remainder = '';
+
+  const drainText = (text: string): void => {
+    const combined = remainder + text;
+    const parts = combined.split(/\r?\n/);
+    remainder = parts.pop() ?? '';
+    for (const line of parts) {
+      if (!line) continue;
+      onLine(line);
+    }
+  };
+
+  return {
+    push: (chunk: Buffer | string) => {
+      const decoded = typeof chunk === 'string' ? chunk : decoder.write(chunk);
+      if (decoded) drainText(decoded);
+    },
+    flush: () => {
+      const tail = remainder + decoder.end();
+      remainder = '';
+      for (const line of tail.split(/\r?\n/)) {
+        if (!line) continue;
+        onLine(line);
+      }
+    },
+  };
+}
 
 const execFileAsync = promisify(execFile);
 
@@ -129,6 +164,7 @@ const SAVE_PROGRESS_100_RE = /saving progress:\s*100(?:\.0+)?%/i;
 export class RuntimeService implements OnModuleDestroy {
   private readonly log = new Logger(RuntimeService.name);
   readonly runtimes = new Map<string, InstanceRuntime>();
+  private readonly startingInstances = new Set<string>();
 
   private playerStatsTimer: NodeJS.Timeout | null = null;
   private readonly stopHooks: ((instanceId: string) => void)[] = [];
@@ -271,6 +307,21 @@ export class RuntimeService implements OnModuleDestroy {
 
   async start(item: InstanceItem): Promise<{ ok: boolean; error?: string }> {
     const iid = item.id;
+    if (this.isRunning(iid) || this.startingInstances.has(iid)) {
+      return { ok: false, error: 'already_busy' };
+    }
+    this.startingInstances.add(iid);
+    try {
+      return await this.startInternal(item);
+    } finally {
+      this.startingInstances.delete(iid);
+    }
+  }
+
+  private async startInternal(
+    item: InstanceItem,
+  ): Promise<{ ok: boolean; error?: string }> {
+    const iid = item.id;
     if (this.isRunning(iid)) return { ok: false, error: 'already_busy' };
 
     this.log.log(`Starting instance ${this.instanceLabel(iid, item.name)}`);
@@ -382,18 +433,23 @@ export class RuntimeService implements OnModuleDestroy {
     };
     this.runtimes.set(iid, rt);
 
-    const pump = (chunk: Buffer) => {
-      const text = chunk.toString('utf-8');
-      for (const line of text.split(/\r?\n/)) {
-        if (!line) continue;
-        if (this.parseRuntimeLine(rt, line)) continue;
+    const handleOutputLine = (line: string) => {
+      if (this.parseRuntimeLine(rt, line)) return;
+      if (!rt.wasEverInGame) {
+        if (rt.sessionRawLines.length >= MAX_STARTUP_RAW_LINES) {
+          rt.sessionRawLines.shift();
+        }
         rt.sessionRawLines.push(line);
-        this.appendGameLogLine(rt, rt.logSession.formatLine(line));
       }
+      this.appendGameLogLine(rt, rt.logSession.formatLine(line));
     };
-    proc.stdout.on('data', pump);
-    proc.stderr.on('data', pump);
+    const stdoutPump = createUtf8LinePump(handleOutputLine);
+    const stderrPump = createUtf8LinePump(handleOutputLine);
+    proc.stdout.on('data', stdoutPump.push);
+    proc.stderr.on('data', stderrPump.push);
     proc.on('close', (code) => {
+      stdoutPump.flush();
+      stderrPump.flush();
       rt.lastExitCode = code ?? 0;
       const graceful =
         rt.sawShutdownMarker || rt.sawRemoteQuit || rt.killRequested;
@@ -1223,6 +1279,7 @@ export class RuntimeService implements OnModuleDestroy {
       const wasInGame = rt.inGame;
       rt.inGame = true;
       rt.wasEverInGame = true;
+      rt.sessionRawLines = [];
       rt.lastStartFailed = false;
       rt.missingStartupDependencies = [];
       rt.missingStartupDepsSeen.clear();
@@ -1319,7 +1376,7 @@ export class RuntimeService implements OnModuleDestroy {
       const history = Array.isArray(doc.history) ? doc.history : [];
       history.push({ player, action, date: panelTimestamp() });
       doc.history = history.slice(-2000);
-      writeFileSync(path, JSON.stringify(doc, null, 2) + '\n', 'utf-8');
+      writeJsonFile(path, doc);
     } catch {
       /* ignore */
     }

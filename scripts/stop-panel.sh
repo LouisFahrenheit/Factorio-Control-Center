@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Stop panel process and optional systemd user service.
+# Stop panel process and optional systemd service, waiting gracefully for Factorio map saves.
 set -u
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -25,13 +25,53 @@ port_listen_pid() {
   printf '%s' "$pid"
 }
 
+is_fcc_pid() {
+  local pid="$1"
+  [[ -z "$pid" ]] && return 1
+
+  local cmdline=""
+  if [[ -r "/proc/${pid}/cmdline" ]]; then
+    cmdline="$(tr '\0' ' ' < "/proc/${pid}/cmdline" 2>/dev/null || true)"
+  elif command -v ps >/dev/null 2>&1; then
+    cmdline="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+  fi
+
+  if [[ "$cmdline" == *"Factorio Control Center"* || "$cmdline" == *"dist/main"* || "$cmdline" == *"$FCC_DIR"* ]]; then
+    return 0
+  fi
+
+  if [[ -L "/proc/${pid}/cwd" ]]; then
+    local proc_cwd=""
+    proc_cwd="$(readlink -f "/proc/${pid}/cwd" 2>/dev/null || true)"
+    if [[ -n "$proc_cwd" && "$proc_cwd" == "$FCC_DIR" ]]; then
+      return 0
+    fi
+  fi
+
+  return 1
+}
+
+wait_pid_exit() {
+  local pid="$1"
+  local max_sec="${2:-40}"
+  local elapsed=0
+  while kill -0 "$pid" 2>/dev/null; do
+    if (( elapsed >= max_sec )); then
+      return 1
+    fi
+    sleep 1
+    elapsed=$((elapsed + 1))
+  done
+  return 0
+}
+
 stopped=0
 SERVICE_NAME="factorio-control-center"
 
 if ! is_root && [[ -f "$HOME/.config/systemd/user/${SERVICE_NAME}.service" ]]; then
   state="$(systemctl_user show -p ActiveState --value "$SERVICE_NAME" 2>/dev/null || true)"
   if [[ "$state" == "active" || "$state" == "activating" ]]; then
-    echo "Stopping systemd user service..."
+    echo "Stopping systemd user service (waiting for running Factorio saves)..."
     systemctl_user stop "$SERVICE_NAME" || true
     stopped=1
   fi
@@ -40,44 +80,27 @@ fi
 if [[ -f "/etc/systemd/system/${SERVICE_NAME}.service" ]]; then
   state="$(systemctl show -p ActiveState --value "$SERVICE_NAME" 2>/dev/null || true)"
   if [[ "$state" == "active" || "$state" == "activating" ]]; then
-    echo "Stopping systemd system service..."
+    echo "Stopping systemd system service (waiting for running Factorio saves)..."
     systemctl_system stop "$SERVICE_NAME" || true
     stopped=1
   fi
 fi
-
-is_node_pid() {
-  local pid="$1"
-  [[ -z "$pid" ]] && return 1
-  local comm=""
-  if [[ -r "/proc/${pid}/comm" ]]; then
-    comm="$(tr -d '\0\r\n' < "/proc/${pid}/comm" 2>/dev/null || true)"
-  elif command -v ps >/dev/null 2>&1; then
-    comm="$(ps -p "$pid" -o comm= 2>/dev/null | awk '{print $1}' || true)"
-  fi
-  [[ "$comm" == "node" || "$comm" == "nodejs" ]]
-}
 
 nest_port=8080
 if command -v node >/dev/null 2>&1; then
   nest_port="$(node "$FCC_DIR/scripts/read-bind-port.mjs" 2>/dev/null || echo 8080)"
 fi
 
-ports_to_check=("$nest_port")
-if [[ "$nest_port" != "5173" ]]; then
-  ports_to_check+=("5173")
-fi
-
-for port in "${ports_to_check[@]}"; do
-  pid="$(port_listen_pid "$port")"
-  if [[ -n "$pid" ]] && is_node_pid "$pid"; then
-    echo "Stopping Node process on port ${port} (PID ${pid})..."
-    kill -TERM "$pid" 2>/dev/null || true
-    sleep 1
+pid="$(port_listen_pid "$nest_port")"
+if [[ -n "$pid" ]] && is_fcc_pid "$pid"; then
+  echo "Stopping FCC panel process on port ${nest_port} (PID ${pid})..."
+  kill -TERM "$pid" 2>/dev/null || true
+  if ! wait_pid_exit "$pid" 40; then
+    echo "Process ${pid} did not exit within 40s; sending SIGKILL..."
     kill -KILL "$pid" 2>/dev/null || true
-    stopped=1
   fi
-done
+  stopped=1
+fi
 
 if [[ "$stopped" -eq 1 ]]; then
   echo "Done."

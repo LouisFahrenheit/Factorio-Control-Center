@@ -449,6 +449,7 @@ export class DispatchService {
         return this.mods.installPlan(
           s(kwargs.mod, ''),
           kwargs.version ? s(kwargs.version) : undefined,
+          kwargs.ui_lang ? s(kwargs.ui_lang) : undefined,
         );
       case 'get_mod_portal_releases':
         return this.mods.portalReleases(s(kwargs.name, ''));
@@ -469,9 +470,14 @@ export class DispatchService {
           Boolean(kwargs.bookmarked),
         );
       case 'mods_install_plan_batch':
-        return this.mods.installPlanBatch(kwargs.mods);
+        return this.mods.installPlanBatch(
+          kwargs.mods,
+          kwargs.ui_lang ? s(kwargs.ui_lang) : undefined,
+        );
       case 'mods_update_all_plan':
-        return this.mods.updateAllPlan();
+        return this.mods.updateAllPlan(
+          kwargs.ui_lang ? s(kwargs.ui_lang) : undefined,
+        );
       case 'mods_job_start':
         return this.mods.jobStart(s(kwargs.mode, ''), kwargs);
       case 'mods_job_status':

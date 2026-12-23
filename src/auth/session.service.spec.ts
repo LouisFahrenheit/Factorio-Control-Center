@@ -1,7 +1,9 @@
+import type { Repository } from 'typeorm';
 import { SessionService } from './session.service';
 import { UsersService } from './users.service';
 import { SessionUser } from '../common/types';
 import type { User, UserRole } from './user.entity';
+import type { UserSession } from './user-session.entity';
 
 describe('SessionService', () => {
   let sessionService: SessionService;
@@ -220,6 +222,117 @@ describe('SessionService', () => {
 
       sessionService.setSelectedInstanceId(token, 'instance-42');
       expect(sessionService.getSelectedInstanceId(token)).toBe('instance-42');
+    });
+  });
+
+  describe('SQLite persistence and session cap', () => {
+    it('persists hashed tokens, hydrates sessions across restarts, and restores selectedInstanceId', async () => {
+      const store = new Map<string, UserSession>();
+      const mockRepo = {
+        save: jest.fn((row: Partial<UserSession>) => {
+          const entry: UserSession = {
+            tokenHash: String(row.tokenHash),
+            username: String(row.username),
+            exp: Number(row.exp),
+            selectedInstanceId: row.selectedInstanceId ?? null,
+            passwordHash: row.passwordHash ?? null,
+            createdAt: new Date(),
+          };
+          store.set(entry.tokenHash, entry);
+          return Promise.resolve(entry);
+        }),
+        findOne: jest.fn(({ where }: { where: { tokenHash: string } }) =>
+          Promise.resolve(store.get(where.tokenHash) ?? null),
+        ),
+        update: jest.fn(
+          (
+            where: { tokenHash: string },
+            patch: Partial<UserSession>,
+          ): Promise<unknown> => {
+            const cur = store.get(where.tokenHash);
+            if (cur) {
+              Object.assign(cur, patch);
+            }
+            return Promise.resolve({});
+          },
+        ),
+        delete: jest.fn((where: { tokenHash?: string }) => {
+          if (where.tokenHash) store.delete(where.tokenHash);
+          return Promise.resolve({});
+        }),
+        createQueryBuilder: jest.fn(() => {
+          const state = { needle: '', exceptHash: '' };
+          const qb = {
+            where: (_sql: string, params?: { needle?: string }) => {
+              if (params?.needle) state.needle = params.needle;
+              return qb;
+            },
+            andWhere: (_sql: string, params?: { exceptHash?: string }) => {
+              if (params?.exceptHash) state.exceptHash = params.exceptHash;
+              return qb;
+            },
+            orderBy: () => qb,
+            getMany: () =>
+              Promise.resolve(
+                [...store.values()]
+                  .filter((r) => r.username.toLowerCase() === state.needle)
+                  .sort((a, b) => b.exp - a.exp),
+              ),
+            delete: () => qb,
+            from: () => qb,
+            execute: () => {
+              for (const [k, r] of store.entries()) {
+                if (
+                  state.needle &&
+                  r.username.toLowerCase() === state.needle &&
+                  k !== state.exceptHash
+                ) {
+                  store.delete(k);
+                }
+              }
+              return Promise.resolve({});
+            },
+          };
+          return qb;
+        }),
+      } as unknown as Repository<UserSession>;
+
+      const svc1 = new SessionService(
+        mockUsersService as UsersService,
+        mockRepo,
+      );
+      const rawToken = await svc1.createSession('testadmin');
+      svc1.setSelectedInstanceId(rawToken, 'srv-main');
+
+      // Raw token must never appear as a key in persistent storage
+      expect(store.has(rawToken)).toBe(false);
+      expect(store.size).toBe(1);
+
+      // Simulate panel restart with a fresh SessionService sharing the same repository
+      const svc2 = new SessionService(
+        mockUsersService as UsersService,
+        mockRepo,
+      );
+      const hydrated = await svc2.resolve(rawToken);
+      expect(hydrated?.username).toBe('testadmin');
+      expect(svc2.getSelectedInstanceId(rawToken)).toBe('srv-main');
+
+      svc2.logout(rawToken);
+      expect(store.size).toBe(0);
+    });
+
+    it('enforces MAX_SESSIONS_PER_USER cap by evicting oldest sessions', async () => {
+      const tokens: string[] = [];
+      for (let i = 0; i < SessionService.MAX_SESSIONS_PER_USER + 3; i++) {
+        tokens.push(await sessionService.createSession('testadmin'));
+      }
+      expect(sessionService.getActiveSessionsCount('testadmin')).toBe(
+        SessionService.MAX_SESSIONS_PER_USER,
+      );
+      expect(await sessionService.resolve(tokens[0])).toBeNull();
+      expect(
+        await sessionService.resolve(tokens[tokens.length - 1]),
+      ).not.toBeNull();
     });
   });
 });

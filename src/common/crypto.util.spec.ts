@@ -106,12 +106,30 @@ describe('crypto.util', () => {
       expect(decryptString('enc:not-hex:not-hex:not-hex', secret)).toBe('');
     });
 
-    it('throws when decrypting an enc: payload with an empty APP_SECRET', () => {
+    it('returns empty string when decrypting an enc: payload with an empty APP_SECRET', () => {
       const encrypted = encryptString('secret data', secret);
-      expect(() => decryptString(encrypted, '')).toThrow(
-        'APP_SECRET is required',
-      );
+      expect(decryptString(encrypted, '')).toBe('');
+      expect(decryptString(encrypted, '   ')).toBe('');
       expect(decryptString('legacy-plain', '')).toBe('legacy-plain');
+    });
+
+    it('rejects truncated GCM auth tags or invalid IV byte lengths', () => {
+      const encrypted = encryptString('secret data', secret);
+      const [, ivHex, authTagHex, cipherHex] = encrypted.split(':');
+      // Truncated 4-byte tag (8 hex chars) must be rejected
+      expect(
+        decryptString(
+          `enc:${ivHex}:${authTagHex.slice(0, 8)}:${cipherHex}`,
+          secret,
+        ),
+      ).toBe('');
+      // Truncated 8-byte IV (16 hex chars) must be rejected
+      expect(
+        decryptString(
+          `enc:${ivHex.slice(0, 16)}:${authTagHex}:${cipherHex}`,
+          secret,
+        ),
+      ).toBe('');
     });
   });
 });

@@ -86,6 +86,7 @@ dotenvConfig({ path: envPath });
 import { NestFactory } from '@nestjs/core';
 import { Logger, LogLevel, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+import { FccConfigService } from './config/fcc-config.service';
 import { WebPanelListenerService } from './http/web-panel-listener.service';
 import { InstanceAutostartService } from './instances/instance-autostart.service';
 import { PanelStartupLogService } from './logging/panel-startup-log.service';
@@ -109,8 +110,11 @@ async function bootstrap() {
     ? ['log', 'error', 'warn', 'debug', 'verbose']
     : ['log', 'error', 'warn'];
 
+  let resolveConfiguredPublicHost: (() => string) | undefined;
+  const getConfiguredPublicHost = () => resolveConfiguredPublicHost?.() ?? '';
+
   const app = await NestFactory.create(AppModule, {
-    cors: createPanelCorsDelegate(),
+    cors: createPanelCorsDelegate(getConfiguredPublicHost),
     logger: loggerLevels,
   });
   app.use(applySecurityHeadersMiddleware);
@@ -175,29 +179,21 @@ async function bootstrap() {
   }
 
   // Create the WS adapter and register it before app.init()
-  const wsAdapter = new FccWsAdapter(app);
+  const wsAdapter = new FccWsAdapter(app, getConfiguredPublicHost);
   app.useWebSocketAdapter(wsAdapter);
 
   // Required when using a custom http/https server instead of app.listen().
   await app.init();
 
+  try {
+    const fccConfig = app.get(FccConfigService);
+    resolveConfiguredPublicHost = () => fccConfig?.webPanel?.public_host ?? '';
+  } catch {
+    /* fallback to env-only host checks in minimal test harnesses */
+  }
+
   const listener = app.get(WebPanelListenerService);
   listener.setApp(app);
-
-  const shutdown = async () => {
-    try {
-      await listener.stop();
-    } catch {
-      /* ignore */
-    }
-    try {
-      await app.close();
-    } catch {
-      /* ignore */
-    }
-  };
-  process.on('SIGINT', () => void shutdown());
-  process.on('SIGTERM', () => void shutdown());
 
   try {
     await listener.start();

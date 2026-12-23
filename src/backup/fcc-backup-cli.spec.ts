@@ -52,6 +52,9 @@ describe('scripts/fcc-backup.mjs CLI', () => {
     mkdirSync(join(rootDir, 'data', 'storage', 'map_presets'), {
       recursive: true,
     });
+    mkdirSync(join(rootDir, 'data', 'storage', 'commands'), {
+      recursive: true,
+    });
 
     writeFileSync(
       join(rootDir, 'package.json'),
@@ -71,6 +74,11 @@ describe('scripts/fcc-backup.mjs CLI', () => {
     writeFileSync(
       join(rootDir, 'data', 'storage', 'map_presets', 'index.json'),
       '{"presets":["p1"]}',
+      'utf8',
+    );
+    writeFileSync(
+      join(rootDir, 'data', 'storage', 'commands', 'server_commands.json'),
+      '{"version":"2.0","categories":{}}',
       'utf8',
     );
 
@@ -123,6 +131,11 @@ describe('scripts/fcc-backup.mjs CLI', () => {
       'CORRUPTED',
       'utf8',
     );
+    writeFileSync(
+      join(rootDir, 'data', 'storage', 'commands', 'server_commands.json'),
+      '{"corrupted":true}',
+      'utf8',
+    );
     const mutatedDb = new Database(join(dbDir, 'fcc_database.sqlite'));
     mutatedDb
       .prepare('UPDATE system_preferences SET value = ? WHERE key = ?')
@@ -140,6 +153,12 @@ describe('scripts/fcc-backup.mjs CLI', () => {
         'utf8',
       ),
     ).toBe('CERT_V1');
+    expect(
+      readFileSync(
+        join(rootDir, 'data', 'storage', 'commands', 'server_commands.json'),
+        'utf8',
+      ),
+    ).toBe('{"version":"2.0","categories":{}}');
 
     const restoredDb = new Database(join(dbDir, 'fcc_database.sqlite'), {
       readonly: true,

@@ -8,6 +8,7 @@ const SERVERDATA_AUTH_RESPONSE = 2;
 
 const RECONNECT_DELAY_MS = 3000;
 const KEEPALIVE_INTERVAL_MS = 30000;
+const MAX_RCON_PACKET_BYTES = 16 * 1024 * 1024;
 
 interface PendingCommand {
   cmdId: number;
@@ -23,6 +24,7 @@ interface RconConnection {
   password: string;
   sock: net.Socket | null;
   authed: boolean;
+  authFailed: boolean;
   buf: Buffer;
   nextId: number;
   /** Commands waiting to be sent (before auth completes) */
@@ -40,7 +42,7 @@ export class RconService implements OnModuleDestroy {
   /** Map keyed by `${host}:${port}` */
   private readonly connections = new Map<string, RconConnection>();
 
-  onModuleDestroy() {
+  onModuleDestroy(): void {
     for (const conn of this.connections.values()) {
       conn.destroyed = true;
       this.clearTimers(conn);
@@ -83,9 +85,12 @@ export class RconService implements OnModuleDestroy {
       this.connections.set(key, conn);
       this.connect(conn);
     } else if (conn.password !== password) {
-      // Password changed — reconnect
       conn.password = password;
+      conn.authFailed = false;
       this.reconnect(conn);
+    } else if (conn.authFailed && (!conn.sock || conn.sock.destroyed)) {
+      conn.authFailed = false;
+      this.connect(conn);
     }
 
     return this.enqueueCommand(conn, cmd, timeoutMs);
@@ -124,6 +129,7 @@ export class RconService implements OnModuleDestroy {
       password,
       sock: null,
       authed: false,
+      authFailed: false,
       buf: Buffer.alloc(0),
       nextId: 10,
       queue: [],
@@ -167,13 +173,16 @@ export class RconService implements OnModuleDestroy {
 
     sock.on('close', () => {
       if (conn.destroyed) return;
-      this.log.debug(
-        `RCON ${conn.host}:${conn.port} disconnected — will reconnect`,
-      );
       conn.authed = false;
       conn.sock = null;
       this.clearKeepalive(conn);
-      // Fail currently pending — they'll be retried via the queue after reconnect
+      if (conn.authFailed) {
+        this.failAllPending(conn, new Error('rcon_auth_failed'));
+        return;
+      }
+      this.log.debug(
+        `RCON ${conn.host}:${conn.port} disconnected — will reconnect`,
+      );
       this.failAllPending(conn, new Error('rcon_connection_closed'));
       this.scheduleReconnect(conn);
     });
@@ -183,18 +192,18 @@ export class RconService implements OnModuleDestroy {
         sock.destroy();
         return;
       }
-      // Send auth
       this.sendPacket(conn, 1, SERVERDATA_AUTH, conn.password);
     });
   }
 
   private scheduleReconnect(conn: RconConnection): void {
-    if (conn.destroyed) return;
+    if (conn.destroyed || conn.authFailed) return;
     if (conn.reconnectTimer) return;
     conn.reconnectTimer = setTimeout(() => {
       conn.reconnectTimer = null;
-      if (!conn.destroyed) this.connect(conn);
+      if (!conn.destroyed && !conn.authFailed) this.connect(conn);
     }, RECONNECT_DELAY_MS);
+    conn.reconnectTimer.unref?.();
   }
 
   private reconnect(conn: RconConnection): void {
@@ -213,10 +222,11 @@ export class RconService implements OnModuleDestroy {
   private drain(conn: RconConnection): void {
     while (conn.buf.length >= 4) {
       const size = conn.buf.readInt32LE(0);
-      if (size < 10) {
+      if (size < 10 || size > MAX_RCON_PACKET_BYTES) {
         this.log.warn(
-          `RCON ${conn.host}:${conn.port} bad packet, dropping connection`,
+          `RCON ${conn.host}:${conn.port} bad packet size (${size}), dropping connection`,
         );
+        conn.buf = Buffer.alloc(0);
         conn.sock?.destroy();
         return;
       }
@@ -233,12 +243,15 @@ export class RconService implements OnModuleDestroy {
       if (!conn.authed) {
         if (reqId === -1) {
           this.log.error(`RCON ${conn.host}:${conn.port} auth failed`);
+          conn.authFailed = true;
+          this.clearTimers(conn);
           this.failAllPending(conn, new Error('rcon_auth_failed'));
           conn.sock?.destroy();
           return;
         }
         if (type === SERVERDATA_AUTH_RESPONSE && reqId === 1) {
           conn.authed = true;
+          conn.authFailed = false;
           this.startKeepalive(conn);
           this.flushQueue(conn);
         }
@@ -281,7 +294,6 @@ export class RconService implements OnModuleDestroy {
 
       const timer = setTimeout(() => {
         conn.pending.delete(cmdId);
-        // Remove from queue if it never got sent
         const qi = conn.queue.findIndex((q) => q.cmdId === cmdId);
         if (qi >= 0) conn.queue.splice(qi, 1);
         if (isQuit) {
@@ -290,13 +302,13 @@ export class RconService implements OnModuleDestroy {
           reject(new Error('rcon_timeout'));
         }
       }, timeoutMs);
+      timer.unref?.();
 
       const item: PendingCommand = {
         cmdId,
         command,
         resolve: (text: string) => {
           if (isQuit) {
-            // Factorio closes the socket on /quit — that's fine
             resolve('');
           } else {
             resolve(text);
@@ -339,12 +351,11 @@ export class RconService implements OnModuleDestroy {
   private startKeepalive(conn: RconConnection): void {
     this.clearKeepalive(conn);
     conn.keepaliveTimer = setInterval(() => {
-      // Send a no-op ping to keep the connection alive
       if (conn.authed && conn.sock && !conn.sock.destroyed) {
-        // Use a high cmdId that we never wait on
         this.sendPacket(conn, 9, SERVERDATA_EXECCOMMAND, '');
       }
     }, KEEPALIVE_INTERVAL_MS);
+    conn.keepaliveTimer.unref?.();
   }
 
   private clearKeepalive(conn: RconConnection): void {

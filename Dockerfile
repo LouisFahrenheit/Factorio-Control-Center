@@ -25,8 +25,10 @@ RUN npm prune --omit=dev
 # Using Debian-based image because Factorio headless requires glibc.
 FROM node:24-bookworm-slim
 
-# Install xz-utils in case Factorio tarballs use .tar.xz, and curl for healthchecks
-RUN apt-get update && apt-get install -y xz-utils curl && rm -rf /var/lib/apt/lists/*
+# Install xz-utils for Factorio .tar.xz archives, curl for diagnostics, and tini for PID 1 child reaping
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends xz-utils curl tini \
+  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
@@ -40,8 +42,13 @@ COPY --from=builder /app/client/dist ./client/dist
 # Copy static assets, package.json, env example, CLI scripts, and localization
 COPY package.json .env.example ./
 COPY scripts/fcc-backup.mjs ./scripts/fcc-backup.mjs
+COPY scripts/read-bind-port.mjs ./scripts/read-bind-port.mjs
+COPY scripts/healthcheck.mjs ./scripts/healthcheck.mjs
 COPY locale ./locale
 COPY public ./public
+
+# Prepare persistent directories with node (1000:1000) ownership so non-root `user: "1000:1000"` works seamlessly
+RUN mkdir -p /app/data /app/logs && chown -R node:node /app
 
 ENV NODE_ENV=production
 
@@ -55,6 +62,7 @@ EXPOSE 34197-34207/udp
 VOLUME ["/app/data", "/app/logs"]
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -f http://localhost:8080/api/health || exit 1
+  CMD node /app/scripts/healthcheck.mjs
 
+ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["node", "dist/main"]

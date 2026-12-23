@@ -6,18 +6,30 @@ import {
 } from 'crypto';
 
 const ALGORITHM = 'aes-256-gcm';
-const IV_LENGTH = 12; // GCM recommended
+const IV_LENGTH = 12;
+const AUTH_TAG_LENGTH = 16;
 const SCRYPT_SALT = 'factorio-control-center-salt';
+const HEX_RE = /^[0-9a-f]*$/i;
+
+let cachedSecret = '';
+let cachedKey: Buffer | null = null;
 
 /**
- * Derives a consistent 32-byte key from any secret string using scrypt.
+ * Derives a consistent 32-byte key from any secret string using scrypt,
+ * memoizing the most recently used secret to avoid repeated blocking KDF runs.
  */
 function deriveKey(secret: string): Buffer {
   const trimmed = (secret || '').trim();
   if (!trimmed) {
     throw new Error('APP_SECRET is required for secret encryption');
   }
-  return scryptSync(trimmed, SCRYPT_SALT, 32);
+  if (cachedKey && cachedSecret === trimmed) {
+    return cachedKey;
+  }
+  const derived = scryptSync(trimmed, SCRYPT_SALT, 32);
+  cachedSecret = trimmed;
+  cachedKey = derived;
+  return derived;
 }
 
 /**
@@ -30,7 +42,9 @@ export function encryptString(plaintext: string, secret: string): string {
   if (!plaintext) return '';
   const key = deriveKey(secret);
   const iv = randomBytes(IV_LENGTH);
-  const cipher = createCipheriv(ALGORITHM, key, iv);
+  const cipher = createCipheriv(ALGORITHM, key, iv, {
+    authTagLength: AUTH_TAG_LENGTH,
+  });
 
   let encrypted = cipher.update(plaintext, 'utf8', 'hex');
   encrypted += cipher.final('hex');
@@ -47,20 +61,35 @@ export function encryptString(plaintext: string, secret: string): string {
  */
 export function decryptString(encryptedText: string, secret: string): string {
   if (!encryptedText || !encryptedText.startsWith('enc:')) {
-    return encryptedText; // Not encrypted, return as is (for backwards compatibility/safety)
+    return encryptedText;
   }
 
-  const key = deriveKey(secret);
-
   try {
+    const key = deriveKey(secret);
     const parts = encryptedText.split(':');
     if (parts.length !== 4) return '';
 
     const [, ivHex, authTagHex, ciphertextHex] = parts;
+    if (
+      ivHex.length !== IV_LENGTH * 2 ||
+      authTagHex.length !== AUTH_TAG_LENGTH * 2 ||
+      ciphertextHex.length % 2 !== 0 ||
+      !HEX_RE.test(ivHex) ||
+      !HEX_RE.test(authTagHex) ||
+      !HEX_RE.test(ciphertextHex)
+    ) {
+      return '';
+    }
+
     const iv = Buffer.from(ivHex, 'hex');
     const authTag = Buffer.from(authTagHex, 'hex');
+    if (iv.length !== IV_LENGTH || authTag.length !== AUTH_TAG_LENGTH) {
+      return '';
+    }
 
-    const decipher = createDecipheriv(ALGORITHM, key, iv);
+    const decipher = createDecipheriv(ALGORITHM, key, iv, {
+      authTagLength: AUTH_TAG_LENGTH,
+    });
     decipher.setAuthTag(authTag);
 
     let decrypted = decipher.update(ciphertextHex, 'hex', 'utf8');
@@ -68,7 +97,6 @@ export function decryptString(encryptedText: string, secret: string): string {
 
     return decrypted;
   } catch {
-    // Return empty string on decryption failure to avoid crashing the application
     return '';
   }
 }

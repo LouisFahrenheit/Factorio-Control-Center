@@ -125,4 +125,22 @@ describe('ensureBootstrapEnv', () => {
       `APP_SECRET=${persisted.appSecret}`,
     );
   });
+
+  it('bootstraps tokens into memory and data/security even when .env.example is missing', () => {
+    unlinkSync(envExamplePath);
+    const procEnv: NodeJS.ProcessEnv = {};
+
+    ensureBootstrapEnv({
+      envPath,
+      envExamplePath,
+      dataDir,
+      processEnv: procEnv,
+      isDocker: true,
+      log: () => undefined,
+    });
+
+    expect(procEnv.API_TOKEN).toBeTruthy();
+    expect(procEnv.APP_SECRET).toBeTruthy();
+    expect(existsSync(secretsPath)).toBe(true);
+  });
 });

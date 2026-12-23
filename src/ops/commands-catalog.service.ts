@@ -1,14 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from 'fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { PathsService } from '../config/paths.service';
 import { FccConfigService } from '../config/fcc-config.service';
+import { writeJsonFile } from '../common/json-store';
 import { OpResult } from './ops-utils';
 import {
   emptyBaseDoc,
@@ -30,7 +25,15 @@ export class CommandsCatalogService {
   constructor(
     private readonly paths: PathsService,
     private readonly config: FccConfigService,
-  ) { }
+  ) {}
+
+  private customDir(): string {
+    return this.paths.commandsDir || this.paths.localeDir;
+  }
+
+  private stockDir(): string {
+    return this.paths.localeDir;
+  }
 
   read(uiLang?: string): OpResult {
     const lang = this.resolveLangCode(uiLang);
@@ -41,13 +44,20 @@ export class CommandsCatalogService {
         translations = this.readTranslationsForLang('en');
       }
       const data = mergeCatalog(base, translations);
+      const customBase = this.basePath();
+      const stockBase = this.stockBasePath();
+      const resolvedPath = existsSync(customBase)
+        ? customBase
+        : existsSync(stockBase)
+          ? stockBase
+          : customBase;
       return {
         ok: true,
-        path: this.basePath(),
+        path: resolvedPath,
         data,
         lang,
       };
-    } catch (e) {
+    } catch (e: unknown) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   }
@@ -58,7 +68,8 @@ export class CommandsCatalogService {
     }
     const lang = this.resolveLangCode(uiLang);
     try {
-      mkdirSync(this.paths.localeDir, { recursive: true });
+      const targetDir = this.customDir();
+      mkdirSync(targetDir, { recursive: true });
       const { base: rawBase, translations: rawTranslations } =
         splitMergedCatalog(data);
       const base = serializeBaseDoc(rawBase);
@@ -67,40 +78,32 @@ export class CommandsCatalogService {
         base,
       );
 
-      writeFileSync(
-        this.basePath(),
-        JSON.stringify(base, null, 2) + '\n',
-        'utf-8',
-      );
-      writeFileSync(
-        this.translationsPath(lang),
-        JSON.stringify(activeTranslations, null, 2) + '\n',
-        'utf-8',
-      );
+      writeJsonFile(this.basePath(), base);
+      writeJsonFile(this.translationsPath(lang), activeTranslations);
 
       for (const otherLang of this.listInstalledTranslationLangs()) {
         if (otherLang === lang) continue;
         const existing = this.readTranslationsForLang(otherLang);
         const synced = serializeTranslationsDoc(existing, base);
-        writeFileSync(
-          this.translationsPath(otherLang),
-          JSON.stringify(synced, null, 2) + '\n',
-          'utf-8',
-        );
+        writeJsonFile(this.translationsPath(otherLang), synced);
       }
 
       return { ok: true, path: this.basePath(), lang };
-    } catch (e) {
+    } catch (e: unknown) {
       return { ok: false, error: e instanceof Error ? e.message : String(e) };
     }
   }
 
   basePath(): string {
-    return join(this.paths.localeDir, CommandsCatalogService.BASE_FILENAME);
+    return join(this.customDir(), CommandsCatalogService.BASE_FILENAME);
+  }
+
+  stockBasePath(): string {
+    return join(this.stockDir(), CommandsCatalogService.BASE_FILENAME);
   }
 
   translationsPath(langCode: string): string {
-    return join(this.paths.localeDir, this.translationsFilename(langCode));
+    return join(this.customDir(), this.translationsFilename(langCode));
   }
 
   translationsFilename(langCode: string): string {
@@ -129,10 +132,16 @@ export class CommandsCatalogService {
   }
 
   private loadBase(): CommandsBaseDoc {
-    const basePath = this.basePath();
-    if (existsSync(basePath)) {
+    const customPath = this.basePath();
+    if (existsSync(customPath)) {
       return parseBaseDoc(
-        JSON.parse(readFileSync(basePath, 'utf-8')) as unknown,
+        JSON.parse(readFileSync(customPath, 'utf-8')) as unknown,
+      );
+    }
+    const stockPath = this.stockBasePath();
+    if (stockPath !== customPath && existsSync(stockPath)) {
+      return parseBaseDoc(
+        JSON.parse(readFileSync(stockPath, 'utf-8')) as unknown,
       );
     }
     return emptyBaseDoc();
@@ -154,31 +163,48 @@ export class CommandsCatalogService {
 
   private translationFileCandidates(langCode: string): string[] {
     const c = this.resolveLangCode(langCode);
-    const dir = this.paths.localeDir;
     const names = [`server_commands_${c}.json`];
     if (c.length > 2) {
       names.push(`server_commands_${c.slice(0, 2)}.json`);
     }
 
+    const dirs = [this.customDir()];
+    const stock = this.stockDir();
+    if (stock && stock !== dirs[0]) {
+      dirs.push(stock);
+    }
+
     const seen = new Set<string>();
-    return names
-      .filter((name) => {
-        if (seen.has(name)) return false;
-        seen.add(name);
-        return true;
-      })
-      .map((name) => join(dir, name));
+    const out: string[] = [];
+    for (const dir of dirs) {
+      for (const name of names) {
+        const full = join(dir, name);
+        if (!seen.has(full)) {
+          seen.add(full);
+          out.push(full);
+        }
+      }
+    }
+    return out;
   }
 
   private listInstalledTranslationLangs(): string[] {
     const codes = new Set<string>();
-    try {
-      for (const f of readdirSync(this.paths.localeDir)) {
-        const lang = this.langCodeFromTranslationFilename(f);
-        if (lang) codes.add(lang);
+    const dirs = [this.customDir()];
+    const stock = this.stockDir();
+    if (stock && stock !== dirs[0]) {
+      dirs.push(stock);
+    }
+    for (const dir of dirs) {
+      try {
+        if (!existsSync(dir)) continue;
+        for (const f of readdirSync(dir)) {
+          const lang = this.langCodeFromTranslationFilename(f);
+          if (lang) codes.add(lang);
+        }
+      } catch {
+        /* ignore */
       }
-    } catch {
-      /* ignore */
     }
     if (!codes.size) codes.add('en');
     return [...codes].sort();

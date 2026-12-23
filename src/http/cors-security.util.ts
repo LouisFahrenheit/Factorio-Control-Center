@@ -11,6 +11,16 @@ function normalizeHostValue(raw: string | string[] | undefined): string {
   return first.split(',')[0].trim().toLowerCase();
 }
 
+function normalizeConfiguredHost(raw: string | undefined): string {
+  const trimmed = (raw ?? '').trim().toLowerCase();
+  if (!trimmed) return '';
+  const withoutProto = trimmed.replace(/^https?:\/\//, '');
+  const slashIdx = withoutProto.indexOf('/');
+  return (
+    slashIdx >= 0 ? withoutProto.slice(0, slashIdx) : withoutProto
+  ).trim();
+}
+
 function stripPort(hostWithPort: string): string {
   if (!hostWithPort) return '';
   if (hostWithPort.startsWith('[')) {
@@ -34,14 +44,16 @@ function parseAllowedOriginsEnv(rawEnv?: string): Set<string> {
 
 /**
  * Verifies whether a browser `Origin` header belongs to the panel's own host,
- * configured public host, local dev server, or explicit `CORS_ORIGINS` allowlist.
- * Non-browser requests without an `Origin` header are always permitted.
+ * configured public host (env or Web UI setting), local dev server, or explicit
+ * `CORS_ORIGINS` allowlist. Non-browser requests without an `Origin` header are
+ * always permitted.
  */
 export function isAllowedRequestOrigin(
   headers: IncomingHttpHeaders | Record<string, string | string[] | undefined>,
   opts?: {
     corsOriginsEnv?: string;
     publicHostEnv?: string;
+    configuredPublicHost?: string;
     nodeEnv?: string;
   },
 ): boolean {
@@ -89,14 +101,17 @@ export function isAllowedRequestOrigin(
     return true;
   }
 
-  const publicHost = (opts?.publicHostEnv ?? process.env.PUBLIC_HOST ?? '')
-    .trim()
-    .toLowerCase();
-  if (
-    publicHost &&
-    (originHost === publicHost || originHostname === stripPort(publicHost))
-  ) {
-    return true;
+  for (const candidateRaw of [
+    opts?.publicHostEnv ?? process.env.PUBLIC_HOST,
+    opts?.configuredPublicHost,
+  ]) {
+    const publicHost = normalizeConfiguredHost(candidateRaw);
+    if (
+      publicHost &&
+      (originHost === publicHost || originHostname === stripPort(publicHost))
+    ) {
+      return true;
+    }
   }
 
   const nodeEnv = (opts?.nodeEnv ?? process.env.NODE_ENV ?? '')
@@ -114,12 +129,16 @@ export function isAllowedRequestOrigin(
   return false;
 }
 
-export function createPanelCorsDelegate(): CorsOptionsDelegate<Request> {
+export function createPanelCorsDelegate(
+  getConfiguredPublicHost?: () => string,
+): CorsOptionsDelegate<Request> {
   return (
     req: Request,
     callback: (err: Error | null, options: CorsOptions) => void,
   ) => {
-    const allowed = isAllowedRequestOrigin(req.headers);
+    const allowed = isAllowedRequestOrigin(req.headers, {
+      configuredPublicHost: getConfiguredPublicHost?.(),
+    });
     callback(null, {
       origin: allowed,
       credentials: true,

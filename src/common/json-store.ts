@@ -1,5 +1,14 @@
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  unlinkSync,
+  writeFileSync,
+} from 'fs';
 import { dirname } from 'path';
+
+let tmpWriteCounter = 0;
 
 export function readJsonFile<T>(path: string, fallback: T): T {
   try {
@@ -14,5 +23,29 @@ export function readJsonFile<T>(path: string, fallback: T): T {
 
 export function writeJsonFile(path: string, data: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify(data, null, 2) + '\n', 'utf-8');
+  const serialized = JSON.stringify(data, null, 2) + '\n';
+  tmpWriteCounter = (tmpWriteCounter + 1) % 1_000_000;
+  const tmpPath = `${path}.tmp-${process.pid}-${tmpWriteCounter}`;
+
+  writeFileSync(tmpPath, serialized, 'utf-8');
+  try {
+    renameSync(tmpPath, path);
+  } catch (err: unknown) {
+    try {
+      if (existsSync(tmpPath)) unlinkSync(tmpPath);
+    } catch {
+      /* ignore cleanup errors */
+    }
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (
+      code === 'EPERM' ||
+      code === 'EBUSY' ||
+      code === 'EXDEV' ||
+      code === 'ENOENT'
+    ) {
+      writeFileSync(path, serialized, 'utf-8');
+      return;
+    }
+    throw err;
+  }
 }

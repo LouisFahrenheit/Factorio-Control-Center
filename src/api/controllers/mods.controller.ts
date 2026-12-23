@@ -68,6 +68,12 @@ export class ModsController {
     return out;
   }
 
+  private extractUiLang(req?: Request): string {
+    const raw = req?.headers?.['x-fcc-ui-lang'];
+    const str = Array.isArray(raw) ? raw[0] : raw;
+    return typeof str === 'string' ? str.trim().slice(0, 12) : '';
+  }
+
   private explicitInstanceId(val?: string): string | undefined {
     const s = typeof val === 'string' ? val.trim() : '';
     return s || undefined;
@@ -461,13 +467,16 @@ export class ModsController {
   modsInstallPlan(
     @Body() body: { mod?: string; version?: string },
     @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
   ) {
     const iid = this.explicitInstanceId(instanceId);
+    const uiLang = this.extractUiLang(req);
     return this.bridge.submit(
       'mods_install_plan',
       {
         mod: body?.mod,
         version: body?.version,
+        ...(uiLang ? { ui_lang: uiLang } : {}),
       },
       iid,
     );
@@ -612,11 +621,16 @@ export class ModsController {
   modsInstallPlanBatch(
     @Body() body: { mods?: unknown },
     @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
   ) {
     const iid = this.explicitInstanceId(instanceId);
+    const uiLang = this.extractUiLang(req);
     return this.bridge.submit(
       'mods_install_plan_batch',
-      { mods: body?.mods },
+      {
+        mods: body?.mods,
+        ...(uiLang ? { ui_lang: uiLang } : {}),
+      },
       iid,
     );
   }
@@ -625,9 +639,17 @@ export class ModsController {
   @ApiOperation({ summary: 'Get update plan for all installed mods' })
   @ApiQuery({ name: 'instance_id', required: false })
   @ApiResponse({ status: 200, description: 'Update plan for all mods' })
-  modsUpdateAllPlan(@Query('instance_id') instanceId?: string) {
+  modsUpdateAllPlan(
+    @Query('instance_id') instanceId?: string,
+    @Req() req?: Request,
+  ) {
     const iid = this.explicitInstanceId(instanceId);
-    return this.bridge.submit('mods_update_all_plan', {}, iid);
+    const uiLang = this.extractUiLang(req);
+    return this.bridge.submit(
+      'mods_update_all_plan',
+      uiLang ? { ui_lang: uiLang } : {},
+      iid,
+    );
   }
 
   @Post('mods/job/start-install')

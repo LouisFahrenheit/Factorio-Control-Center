@@ -648,13 +648,17 @@ export class ModsOpsService {
     return { ok: true, path, name: archiveName };
   }
 
-  async installPlan(mod: string, version?: string): Promise<OpResult> {
+  async installPlan(
+    mod: string,
+    version?: string,
+    uiLang?: string,
+  ): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
-    return this.modPlan.installPlanDetail(
-      sel.pm,
-      mod,
-      version,
+    return (
+      uiLang
+        ? this.modPlan.installPlanDetail(sel.pm, mod, version, uiLang)
+        : this.modPlan.installPlanDetail(sel.pm, mod, version)
     ) as Promise<OpResult>;
   }
 
@@ -1552,7 +1556,7 @@ export class ModsOpsService {
     }
   }
 
-  async installPlanBatch(mods: unknown): Promise<OpResult> {
+  async installPlanBatch(mods: unknown, uiLang?: string): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
     const names = Array.isArray(mods)
@@ -1591,7 +1595,9 @@ export class ModsOpsService {
     const titlesMerged: Record<string, string> = {};
 
     for (const mid of names) {
-      const pr = await this.modPlan.installPlanDetail(sel.pm, mid);
+      const pr = uiLang
+        ? await this.modPlan.installPlanDetail(sel.pm, mid, undefined, uiLang)
+        : await this.modPlan.installPlanDetail(sel.pm, mid);
       if (pr.ok === false) {
         planErrors.push({ mod: mid, error: String(pr.error || 'plan_failed') });
         continue;
@@ -1641,7 +1647,7 @@ export class ModsOpsService {
     return out;
   }
 
-  async updateAllPlan(): Promise<OpResult> {
+  async updateAllPlan(uiLangRaw?: string): Promise<OpResult> {
     const sel = selectedInstance(this.instances);
     if (isErrorResult(sel)) return sel;
     if (sel.item.blockUpdates)
@@ -1677,12 +1683,13 @@ export class ModsOpsService {
       sel.pm,
       roots,
     );
+    const uiLang = normalizeModUiLang(uiLangRaw, this.config.langCode);
     const titles = resolveModDisplayTitlesBatch({
       serverPath: sel.item.serverPath,
       modsDir: sel.pm.modsDir,
       modNames: [...depsExtra, ...roots],
-      uiLang: 'ru',
-      translateModNames: true,
+      uiLang,
+      translateModNames: this.config.translateModNames ?? true,
     });
     return {
       ok: true,

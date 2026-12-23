@@ -182,4 +182,91 @@ describe('CommandsCatalogService', () => {
       description: 'Сохранить карту',
     });
   });
+
+  it('reads stock defaults from localeDir and writes user customizations strictly into commandsDir', () => {
+    const customCommandsDir = mkdtempSync(join(tmpdir(), 'fcc-cmds-storage-'));
+    try {
+      writeFileSync(
+        join(localeDir, 'server_commands.json'),
+        JSON.stringify({
+          version: '2.0',
+          categories: {
+            general: {
+              commands: [{ id: 'save', command: '/server-save' }],
+            },
+          },
+        }),
+        'utf-8',
+      );
+      const stockEn = JSON.stringify({
+        categories: { general: 'General' },
+        commands: {
+          save: { name: 'Save game', description: 'Trigger server save' },
+        },
+      });
+      writeFileSync(
+        join(localeDir, 'server_commands_en.json'),
+        stockEn,
+        'utf-8',
+      );
+
+      const splitService = new CommandsCatalogService(
+        {
+          localeDir,
+          commandsDir: customCommandsDir,
+        } as unknown as PathsService,
+        { langCode: 'en' } as unknown as FccConfigService,
+      );
+
+      // Initial read comes from stock localeDir
+      const initial = splitService.read('en');
+      expect(initial.ok).toBe(true);
+      expect(
+        (initial.data as CommandsMergedDoc).categories.general?.commands[0]
+          ?.command,
+      ).toBe('/server-save');
+
+      // Writing user customization writes into commandsDir without mutating localeDir
+      const writeRes = splitService.write(
+        {
+          version: '2.0',
+          categories: {
+            general: {
+              name: 'Custom General',
+              commands: [
+                {
+                  id: 'save',
+                  name: 'Custom Save',
+                  description: 'Custom desc',
+                  command: '/server-save-custom',
+                },
+              ],
+            },
+          },
+        },
+        'en',
+      );
+      expect(writeRes.ok).toBe(true);
+      expect(existsSync(join(customCommandsDir, 'server_commands.json'))).toBe(
+        true,
+      );
+      expect(
+        existsSync(join(customCommandsDir, 'server_commands_en.json')),
+      ).toBe(true);
+
+      // Stock localeDir remains untouched
+      expect(
+        readFileSync(join(localeDir, 'server_commands_en.json'), 'utf-8'),
+      ).toBe(stockEn);
+
+      // Subsequent read loads customized catalog from commandsDir
+      const customized = splitService.read('en');
+      expect(
+        (customized.data as CommandsMergedDoc).categories.general?.commands[0]
+          ?.command,
+      ).toBe('/server-save-custom');
+    } finally {
+      rmSync(customCommandsDir, { recursive: true, force: true });
+    }
+  });
 });
