@@ -14,6 +14,7 @@ import { AnimatedContextMenu } from '../AnimatedContextMenu';
 import { useClampedMenuStyle } from '../../hooks/useClampedMenuStyle';
 import { useDismissibleMenu } from '../../hooks/useDismissibleMenu';
 import { notifyOk } from '../../lib/notify';
+import { copyTextToClipboard } from '../../lib/clipboard';
 
 export interface PlayerRowMenuProps {
   open: boolean;
@@ -59,24 +60,8 @@ export function PlayerRowMenu({
 
   async function handleCopyNick() {
     if (!player) return;
-    try {
-      await navigator.clipboard.writeText(player);
+    if (await copyTextToClipboard(player)) {
       notifyOk(player, t('copied_to_clipboard'));
-    } catch {
-      // Fallback
-      const ta = document.createElement('textarea');
-      ta.value = player;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.focus();
-      ta.select();
-      try {
-        document.execCommand('copy');
-        notifyOk(player, t('copied_to_clipboard'));
-      } finally {
-        document.body.removeChild(ta);
-      }
     }
   }
 

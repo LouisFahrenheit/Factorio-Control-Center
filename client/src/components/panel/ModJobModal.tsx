@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { AppIcon } from '../AppIcon';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import type { ModJobApi } from '../../hooks/useModJob';
 import { formatModJobLogLine, mjLocalizeError } from '../../lib/modErrorUtils';
 import { FCC_EASE_OUT } from '../../lib/motionPresets';
@@ -217,14 +218,12 @@ export function ModJobModal({ modJob, t }: ModJobModalProps) {
         return `[${hh}:${mm}:${ss}] ${formatLogLine(entry, t)}`;
       })
       .join('\n');
-    void navigator.clipboard?.writeText(text).then(
-      () => {
-        setCopied(true);
-        if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-        copyTimerRef.current = setTimeout(() => setCopied(false), 1400);
-      },
-      () => {},
-    );
+    void copyTextToClipboard(text).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1400);
+    });
   }, [logs, t]);
 
   if (!modJob.open) return null;

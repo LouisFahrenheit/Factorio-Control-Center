@@ -3,6 +3,7 @@ import {
   isAdmin,
   userHasTab,
   canEditServerAdminList,
+  canMutateGlobalResources,
   allowedPanelTabs,
 } from './permissions';
 import type { AuthUser } from '../types/instance';
@@ -42,15 +43,23 @@ describe('permissions lib', () => {
     });
 
     it('should return true for administrator', () => {
-      expect(canEditServerAdminList({ role: 'administrator' } as AuthUser)).toBe(true);
+      expect(
+        canEditServerAdminList({ role: 'administrator' } as AuthUser),
+      ).toBe(true);
     });
 
     it('should return true for moderator only if commands tab is permitted', () => {
       expect(
-        canEditServerAdminList({ role: 'moderator', tabs: ['control'] } as AuthUser),
+        canEditServerAdminList({
+          role: 'moderator',
+          tabs: ['control'],
+        } as AuthUser),
       ).toBe(false);
       expect(
-        canEditServerAdminList({ role: 'moderator', tabs: ['commands'] } as AuthUser),
+        canEditServerAdminList({
+          role: 'moderator',
+          tabs: ['commands'],
+        } as AuthUser),
       ).toBe(true);
     });
   });
@@ -66,6 +75,36 @@ describe('permissions lib', () => {
       expect(keys).toContain('mods'); // perm 'mods'
       expect(keys).not.toContain('commands'); // perm 'commands'
       expect(keys).not.toContain('monitoring'); // perm 'monitoring'
+    });
+  });
+
+  describe('canMutateGlobalResources', () => {
+    it('allows administrators and users with wildcard instance access, denying single-server users', () => {
+      expect(canMutateGlobalResources(null)).toBe(false);
+      expect(
+        canMutateGlobalResources({
+          role: 'administrator',
+          instance_ids: ['srv-1'],
+        } as AuthUser),
+      ).toBe(true);
+      expect(
+        canMutateGlobalResources({
+          role: 'server_engineer',
+          instance_ids: ['*'],
+        } as AuthUser),
+      ).toBe(true);
+      expect(
+        canMutateGlobalResources({
+          role: 'server_engineer',
+          instance_ids: ['srv-1'],
+        } as AuthUser),
+      ).toBe(false);
+      expect(
+        canMutateGlobalResources({
+          role: 'moderator',
+          instance_ids: ['srv-1'],
+        } as AuthUser),
+      ).toBe(false);
     });
   });
 });

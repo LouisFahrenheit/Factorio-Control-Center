@@ -1,14 +1,40 @@
 import { applyDemoOverlay } from '../lib/demoMode';
 
 const TOKEN_KEY = 'fcc_token';
+const tokenClearedListeners = new Set<() => void>();
+
+export class ApiHttpError extends Error {
+  readonly status: number;
+
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'ApiHttpError';
+    this.status = status;
+  }
+}
+
+export function onTokenCleared(listener: () => void): () => void {
+  tokenClearedListeners.add(listener);
+  return () => tokenClearedListeners.delete(listener);
+}
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 
 export function setToken(token: string | null): void {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+    for (const listener of tokenClearedListeners) {
+      try {
+        listener();
+      } catch {
+        /* ignore listener errors */
+      }
+    }
+  }
 }
 
 export type ApiOptions = RequestInit & { omitBearer?: boolean };
@@ -92,7 +118,10 @@ export async function api<T = Record<string, unknown>>(
       httpError ||
       text ||
       res.statusText;
-    throw new Error(typeof err === 'string' ? err : JSON.stringify(err));
+    throw new ApiHttpError(
+      typeof err === 'string' ? err : JSON.stringify(err),
+      res.status,
+    );
   }
   const method = String(fetchInit.method || 'GET').toUpperCase();
   if (method === 'GET') {

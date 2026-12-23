@@ -9,6 +9,7 @@ import {
 } from '@tabler/icons-react';
 import { AppIcon } from '../AppIcon';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
+import { copyTextToClipboard } from '../../lib/clipboard';
 
 export interface HistoryDetailPayload {
   title: string;
@@ -68,9 +69,10 @@ export function HistoryDetailModal({
   const hasMeta = Boolean(actionTitle || actor || date);
 
   const handleCopyDetail = () => {
-    if (!payload || !detail || !navigator.clipboard) return;
+    if (!payload || !detail) return;
     const targetPayload = payload;
-    void navigator.clipboard.writeText(detail).then(() => {
+    void copyTextToClipboard(detail).then((ok) => {
+      if (!ok) return;
       setCopiedForPayload(targetPayload);
       window.setTimeout(() => {
         setCopiedForPayload((cur) => (cur === targetPayload ? null : cur));

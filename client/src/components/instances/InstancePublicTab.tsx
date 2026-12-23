@@ -31,6 +31,7 @@ import { webEffectsReduced } from '../../theme/webEffects';
 import { useDeferredRowClick } from '../../hooks/useDeferredRowClick';
 import { notifyOk } from '../../lib/notify';
 import { api } from '../../api/client';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { useColumnPrefs } from '../../hooks/useColumnPrefs';
 import {
   publicColumnPrefs,
@@ -220,7 +221,8 @@ export function InstancePublicTab({
   }, [instances, filter, search, sortCol, sortAsc]);
 
   const handleCopyUrl = () => {
-    void navigator.clipboard.writeText(fullPublicUrl).then(() => {
+    void copyTextToClipboard(fullPublicUrl).then((ok) => {
+      if (!ok) return;
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     });
@@ -823,8 +825,13 @@ export function InstancePublicTab({
             (it.ip === '0.0.0.0'
               ? `Auto:${it.port || 34197}`
               : `${it.ip || '0.0.0.0'}:${it.port || 34197}`);
-          void navigator.clipboard.writeText(addr).then(() => {
-            notifyOk(it.name || t('instances_tab_public'), t('address_copied'));
+          void copyTextToClipboard(addr).then((ok) => {
+            if (ok) {
+              notifyOk(
+                it.name || t('instances_tab_public'),
+                t('address_copied'),
+              );
+            }
           });
         }}
         onOpenPublicPage={() => {

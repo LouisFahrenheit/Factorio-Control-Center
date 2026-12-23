@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { fetchMapGenSchema, mapGenSchemaQueryKey } from '../lib/spaceAgeQuery';
 import {
   applySchemaPresetToUi,
@@ -769,10 +770,9 @@ export function useCreateSave(
       setExchangeDialogError(t('map_gen_exchange_empty'));
       return;
     }
-    try {
-      await navigator.clipboard.writeText(raw);
+    if (await copyTextToClipboard(raw)) {
       setSavesMsg(t('map_gen_exchange_exported'), false);
-    } catch {
+    } else {
       setExchangeDialogError(t('map_gen_exchange_copy_failed'));
     }
   }, [exchangeString, setSavesMsg, t]);

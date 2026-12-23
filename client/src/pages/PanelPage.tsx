@@ -1,27 +1,83 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Navigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
+import { AppErrorBoundary } from '../components/AppErrorBoundary';
 import { AppLoadingShell } from '../components/AppLoadingShell';
 import { AppStatusBar } from '../components/AppStatusBar';
 import { CircuitWireConnection } from '../components/instances/CircuitWireConnection';
 import { AboutModal } from '../components/modals/AboutModal';
 import { UserSettingsModal } from '../components/modals/UserSettingsModal';
-import { CommandEditorModal } from '../components/panel/CommandEditorModal';
-import { CommandsTab } from '../components/panel/CommandsTab';
 import { ControlTab } from '../components/panel/ControlTab';
 import { ModJobModal } from '../components/panel/ModJobModal';
-import { CreateSaveModal } from '../components/panel/CreateSaveModal';
-import { ModpacksTab } from '../components/panel/ModpacksTab';
-import { HistoryTab } from '../components/panel/HistoryTab';
-import { ModsTab } from '../components/panel/ModsTab';
 import { PanelTabBar } from '../components/panel/PanelTabBar';
+import { TabLoadingPlaceholder } from '../components/TabLoadingPlaceholder';
 import { TabPanelsTransition } from '../components/TabPanelsTransition';
-import { SavesTab } from '../components/panel/SavesTab';
-import { ServerSettingsTab } from '../components/panel/ServerSettingsTab';
-import { StatsTab } from '../components/panel/StatsTab';
-import { MonitoringTab } from '../components/panel/MonitoringTab';
 import { isAdmin, useAuth, userHasTab } from '../hooks/useAuth';
+import {
+  allowedPanelTabs,
+  canMutateGlobalResources,
+  type PanelTabKey,
+} from '../lib/permissions';
+
+const CommandsTab = lazy(() =>
+  import('../components/panel/CommandsTab').then((m) => ({
+    default: m.CommandsTab,
+  })),
+);
+const CommandEditorModal = lazy(() =>
+  import('../components/panel/CommandEditorModal').then((m) => ({
+    default: m.CommandEditorModal,
+  })),
+);
+const CreateSaveModal = lazy(() =>
+  import('../components/panel/CreateSaveModal').then((m) => ({
+    default: m.CreateSaveModal,
+  })),
+);
+const ModpacksTab = lazy(() =>
+  import('../components/panel/ModpacksTab').then((m) => ({
+    default: m.ModpacksTab,
+  })),
+);
+const HistoryTab = lazy(() =>
+  import('../components/panel/HistoryTab').then((m) => ({
+    default: m.HistoryTab,
+  })),
+);
+const ModsTab = lazy(() =>
+  import('../components/panel/ModsTab').then((m) => ({
+    default: m.ModsTab,
+  })),
+);
+const SavesTab = lazy(() =>
+  import('../components/panel/SavesTab').then((m) => ({
+    default: m.SavesTab,
+  })),
+);
+const ServerSettingsTab = lazy(() =>
+  import('../components/panel/ServerSettingsTab').then((m) => ({
+    default: m.ServerSettingsTab,
+  })),
+);
+const StatsTab = lazy(() =>
+  import('../components/panel/StatsTab').then((m) => ({
+    default: m.StatsTab,
+  })),
+);
+const MonitoringTab = lazy(() =>
+  import('../components/panel/MonitoringTab').then((m) => ({
+    default: m.MonitoringTab,
+  })),
+);
 import { useAppShellReveal } from '../hooks/useAppShellReveal';
 import { useCommandEditor } from '../hooks/useCommandEditor';
 import { useCommands } from '../hooks/useCommands';
@@ -39,7 +95,6 @@ import { useServerControl } from '../hooks/useServerControl';
 import { useServerSettings } from '../hooks/useServerSettings';
 import { useUserServerLogColorize } from '../hooks/useUserServerLogColorize';
 import { goToServers } from '../lib/goToServers';
-import { allowedPanelTabs, type PanelTabKey } from '../lib/permissions';
 import { resolveStatusKind } from '../types/panel';
 import { useLocale, useT } from '../i18n/LocaleProvider';
 import { useSocket } from '../hooks/useSocket';
@@ -86,6 +141,10 @@ function PanelInstanceWorkspace({
   const experimentalUpdates = !!selectedInstance?.experimentalUpdates;
   const canMods = userHasTab(user, 'mods');
   const canModpacks = userHasTab(user, 'modpacks');
+  const isAdminUser = isAdmin(user);
+  const canMutateGlobal = canMutateGlobalResources(user);
+  const hasIncompatibleStartupMods =
+    (status?.incompatible_startup_mods?.length ?? 0) > 0;
 
   const panelKind = resolveStatusKind(status);
   const panelServerBusy =
@@ -150,7 +209,12 @@ function PanelInstanceWorkspace({
     strings,
   );
   const mods = useMods(
-    !!selectedId && (canMods || canModpacks),
+    !!selectedId &&
+      (canMods || canModpacks) &&
+      (activeTab === 'mods' ||
+        activeTab === 'modpacks' ||
+        activeTab === 'monitoring' ||
+        hasIncompatibleStartupMods),
     status,
     blockUpdates,
     selectedId,
@@ -209,82 +273,109 @@ function PanelInstanceWorkspace({
             t={t}
           />
           <TabPanelsTransition activeKey={activeTab} className="tab-panels">
-            {activeTab === 'main' && (
-              <ControlTab
-                instanceId={selectedId}
-                control={control}
-                factorioUpdate={factorioUpdate}
-                logHistory={logHistory}
-                reformatLogTimestamps={reformatLogTimestamps}
-                colorizeLog={colorizeLog}
-                blockUpdates={blockUpdates}
-                isHybridHeadless={isHybridHeadless}
-                canRebuildHybrid={isAdmin(user)}
-                gameVersion={status?.game_version}
-                canCommands={userHasTab(user, 'commands')}
-                canMods={userHasTab(user, 'mods')}
-                incompatibleStartupMods={status?.incompatible_startup_mods}
-                onOpenModsTab={() => onChangeTab('mods')}
-                onDisableIncompatibleMods={(names) =>
-                  mods.disableIncompatibleMods(names)
+            <AppErrorBoundary resetKey={`${selectedId}:${activeTab}`} inline>
+              <Suspense
+                fallback={
+                  <TabLoadingPlaceholder label={t('tab_data_loading')} />
                 }
-                t={t}
-              />
-            )}
-            {activeTab === 'serverSettings' && (
-              <ServerSettingsTab
-                settings={serverSettings}
-                canRevealSecrets={isAdmin(user)}
-                t={t}
-              />
-            )}
-            {activeTab === 'saves' && <SavesTab saves={saves} t={t} />}
-            {activeTab === 'commands' && (
-              <CommandsTab
-                commands={commands}
-                commandEditor={commandEditor}
-                t={t}
-              />
-            )}
-            {activeTab === 'mods' && <ModsTab mods={mods} t={t} />}
-            {activeTab === 'modpacks' && (
-              <ModpacksTab modpacks={modpacks} t={t} />
-            )}
-            {activeTab === 'stats' && (
-              <StatsTab
-                players={players}
-                serverRunning={serverRunning}
-                maintenanceLocked={maintenanceLocked}
-                t={t}
-              />
-            )}
-            {activeTab === 'history' && <HistoryTab players={players} t={t} />}
-            {activeTab === 'monitoring' && (
-              <MonitoringTab
-                instanceId={selectedId}
-                serverRunning={serverRunning}
-                collectGameMetrics={selectedInstance?.collectGameMetrics}
-                onOpenMetricsModCard={
-                  userHasTab(user, 'mods') && Boolean(mods.portalUsername)
-                    ? () => {
-                        document.getElementById('tabBtnMods')?.click();
-                        mods.openModCard({
-                          name: 'fcc-metrics',
-                          display_name: 'FCC: Metrics',
-                        });
-                      }
-                    : undefined
-                }
-                t={t}
-              />
-            )}
+              >
+                {activeTab === 'main' && (
+                  <ControlTab
+                    instanceId={selectedId}
+                    control={control}
+                    factorioUpdate={factorioUpdate}
+                    logHistory={logHistory}
+                    reformatLogTimestamps={reformatLogTimestamps}
+                    colorizeLog={colorizeLog}
+                    blockUpdates={blockUpdates}
+                    isHybridHeadless={isHybridHeadless}
+                    canRebuildHybrid={isAdminUser}
+                    gameVersion={status?.game_version}
+                    canCommands={userHasTab(user, 'commands')}
+                    canMods={userHasTab(user, 'mods')}
+                    incompatibleStartupMods={status?.incompatible_startup_mods}
+                    onOpenModsTab={() => onChangeTab('mods')}
+                    onDisableIncompatibleMods={(names) =>
+                      mods.disableIncompatibleMods(names)
+                    }
+                    t={t}
+                  />
+                )}
+                {activeTab === 'serverSettings' && (
+                  <ServerSettingsTab
+                    settings={serverSettings}
+                    canRevealSecrets={isAdminUser}
+                    t={t}
+                  />
+                )}
+                {activeTab === 'saves' && <SavesTab saves={saves} t={t} />}
+                {activeTab === 'commands' && (
+                  <CommandsTab
+                    commands={commands}
+                    commandEditor={commandEditor}
+                    canEditCatalog={canMutateGlobal}
+                    t={t}
+                  />
+                )}
+                {activeTab === 'mods' && <ModsTab mods={mods} t={t} />}
+                {activeTab === 'modpacks' && (
+                  <ModpacksTab
+                    modpacks={modpacks}
+                    canManageModpacks={canMutateGlobal}
+                    isAdminUser={isAdminUser}
+                    t={t}
+                  />
+                )}
+                {activeTab === 'stats' && (
+                  <StatsTab
+                    players={players}
+                    serverRunning={serverRunning}
+                    maintenanceLocked={maintenanceLocked}
+                    canClearAccessLists={isAdminUser}
+                    t={t}
+                  />
+                )}
+                {activeTab === 'history' && (
+                  <HistoryTab players={players} t={t} />
+                )}
+                {activeTab === 'monitoring' && (
+                  <MonitoringTab
+                    instanceId={selectedId}
+                    serverRunning={serverRunning}
+                    collectGameMetrics={selectedInstance?.collectGameMetrics}
+                    onOpenMetricsModCard={
+                      userHasTab(user, 'mods') && Boolean(mods.portalUsername)
+                        ? () => {
+                            document.getElementById('tabBtnMods')?.click();
+                            mods.openModCard({
+                              name: 'fcc-metrics',
+                              display_name: 'FCC: Metrics',
+                            });
+                          }
+                        : undefined
+                    }
+                    t={t}
+                  />
+                )}
+              </Suspense>
+            </AppErrorBoundary>
           </TabPanelsTransition>
         </div>
       </main>
-      <CreateSaveModal createSave={saves.createSaveDialog} t={t} />
+      {saves.createSaveDialog.open && (
+        <Suspense fallback={null}>
+          <CreateSaveModal
+            createSave={saves.createSaveDialog}
+            canManagePresets={canMutateGlobal}
+            t={t}
+          />
+        </Suspense>
+      )}
       <ModJobModal modJob={modJob} t={t} />
-      {(activeTab === 'commands' || commandEditor.open) && (
-        <CommandEditorModal editor={commandEditor} t={t} />
+      {canMutateGlobal && (activeTab === 'commands' || commandEditor.open) && (
+        <Suspense fallback={null}>
+          <CommandEditorModal editor={commandEditor} t={t} />
+        </Suspense>
       )}
     </>
   );

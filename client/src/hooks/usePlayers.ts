@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import { openFccConfirmModal } from '../lib/fccConfirmModal';
@@ -48,6 +48,8 @@ export function usePlayers(
   const [whitelistPlayer, setWhitelistPlayer] = useState('');
   const [chatMessage, setChatMessage] = useState('');
   const [adminNew, setAdminNew] = useState('');
+  const pendingChatLinesRef = useRef<string[]>([]);
+  const chatFlushRafRef = useRef<number | null>(null);
 
   const canEditAdmins = canEditServerAdminList(user);
 
@@ -71,13 +73,39 @@ export function usePlayers(
     refetchIntervalInBackground: true,
   });
 
+  useEffect(() => {
+    pendingChatLinesRef.current = [];
+    if (chatFlushRafRef.current !== null) {
+      window.cancelAnimationFrame(chatFlushRafRef.current);
+      chatFlushRafRef.current = null;
+    }
+  }, [chatKey, enabled, historyOnly]);
+
+  useEffect(() => {
+    return () => {
+      pendingChatLinesRef.current = [];
+      if (chatFlushRafRef.current !== null) {
+        window.cancelAnimationFrame(chatFlushRafRef.current);
+        chatFlushRafRef.current = null;
+      }
+    };
+  }, []);
+
   const appendWsChatLine = useCallback(
     (line: string) => {
       if (isDemoModeEnabled()) return;
-      qc.setQueryData<{ lines?: string[] }>(chatKey, (old) => {
-        const prev = Array.isArray(old?.lines) ? old.lines : [];
-        const next = [...prev, line];
-        return { lines: next.length > 500 ? next.slice(-500) : next };
+      pendingChatLinesRef.current.push(line);
+      if (chatFlushRafRef.current !== null) return;
+      chatFlushRafRef.current = window.requestAnimationFrame(() => {
+        chatFlushRafRef.current = null;
+        const batch = pendingChatLinesRef.current;
+        if (!batch.length) return;
+        pendingChatLinesRef.current = [];
+        qc.setQueryData<{ lines?: string[] }>(chatKey, (old) => {
+          const prev = Array.isArray(old?.lines) ? old.lines : [];
+          const next = prev.concat(batch);
+          return { lines: next.length > 500 ? next.slice(-500) : next };
+        });
       });
     },
     [chatKey, qc],

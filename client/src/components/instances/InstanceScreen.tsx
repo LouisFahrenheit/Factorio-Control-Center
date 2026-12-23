@@ -171,9 +171,11 @@ export function InstanceScreen({
       setActiveTab('maintenance');
     } else if (tab === 'settings' && tabAllowed('settings')) {
       setActiveTab('settings');
+    } else if (!tabAllowed(activeTab)) {
+      setActiveTab('servers');
     }
     sessionStorage.removeItem('fcc_open_instance_tab');
-  }, [tabAllowed]);
+  }, [tabAllowed, activeTab]);
 
   const activateTab = (key: InstanceTabKey) => {
     if (!tabAllowed(key)) return;

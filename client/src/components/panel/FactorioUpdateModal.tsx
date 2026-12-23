@@ -9,6 +9,7 @@ import { AppIcon } from '../AppIcon';
 import { CancelButton } from '../CancelButton';
 import { FccSwitch } from '../FccSwitch';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import type { FactorioUpdateApi } from '../../hooks/useFactorioUpdate';
 import { fuLocalizeError } from '../../lib/factorioUpdateUtils';
 import { FCC_EASE_OUT } from '../../lib/motionPresets';
@@ -337,7 +338,7 @@ export function FactorioUpdateModal({
         return `[${hh}:${mm}:${ss}] ${formatLogLine(entry, t)}`;
       })
       .join('\n');
-    void navigator.clipboard?.writeText(text).catch(() => {});
+    void copyTextToClipboard(text);
   }, [logs, t]);
 
   if (!factorioUpdate.open) return null;

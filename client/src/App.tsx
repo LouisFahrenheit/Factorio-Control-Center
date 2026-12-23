@@ -1,6 +1,8 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { createAppQueryClient } from './api/queryClient';
+import { AppErrorBoundary } from './components/AppErrorBoundary';
 import { RouteProgress } from './components/RouteProgress';
 import { LocaleProvider, useLocale } from './i18n/LocaleProvider';
 import { LoginGate, RequireAuth } from './routes/guards';
@@ -14,13 +16,13 @@ import { UploadProgressModal } from './components/upload/UploadProgressModal';
 // Динамический импорт страниц — каждая страница попадает в отдельный JS‑чанк.
 // Это разрезает единый 743 KB "index" на несколько маленьких файлов, которые
 // браузер загружает только при переходе на соответствующий маршрут.
-const LoginPage         = lazy(() => import('./pages/LoginPage'));
-const MobilePage        = lazy(() => import('./pages/MobilePage'));
-const MobileLoginPage   = lazy(() => import('./pages/MobileLoginPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const MobilePage = lazy(() => import('./pages/MobilePage'));
+const MobileLoginPage = lazy(() => import('./pages/MobileLoginPage'));
 const PublicServersPage = lazy(() => import('./pages/PublicServersPage'));
-const NotFoundPage      = lazy(() => import('./pages/NotFoundPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
-const qc = new QueryClient();
+const qc = createAppQueryClient();
 
 function AppRoutes() {
   const { publicPageEnabled, publicPageRoute, ready } = useLocale();
@@ -69,20 +71,22 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <ThemeProvider>
-      <LocaleProvider>
-        <QueryClientProvider client={qc}>
-          <UploadProgressProvider>
-            <BrowserRouter>
-              <RouteProgress />
-              <ThemeBackdropSync />
-              <ThemeVisualEffects />
-              <AppRoutes />
-              <UploadProgressModal />
-            </BrowserRouter>
-          </UploadProgressProvider>
-        </QueryClientProvider>
-      </LocaleProvider>
-    </ThemeProvider>
+    <AppErrorBoundary>
+      <ThemeProvider>
+        <LocaleProvider>
+          <QueryClientProvider client={qc}>
+            <UploadProgressProvider>
+              <BrowserRouter>
+                <RouteProgress />
+                <ThemeBackdropSync />
+                <ThemeVisualEffects />
+                <AppRoutes />
+                <UploadProgressModal />
+              </BrowserRouter>
+            </UploadProgressProvider>
+          </QueryClientProvider>
+        </LocaleProvider>
+      </ThemeProvider>
+    </AppErrorBoundary>
   );
 }

@@ -183,6 +183,7 @@ export function ControlTab({
     }
   }, [control]);
   const logRef = useRef<HTMLPreElement>(null);
+  const pendingLogHtmlRef = useRef<string | null>(null);
   const logFormatOptions = useMemo(
     () => ({
       reformatTimestamps: reformatLogTimestamps !== false,
@@ -203,12 +204,28 @@ export function ControlTab({
     const el = logRef.current;
     if (!el) return;
     if (hasActiveSelectionInside(el)) {
-      el.innerHTML = logHtml;
+      pendingLogHtmlRef.current = logHtml;
       return;
     }
+    pendingLogHtmlRef.current = null;
     el.innerHTML = logHtml;
     scrollLogIfFollowing(el);
   }, [logHtml]);
+
+  useEffect(() => {
+    const flushDeferredLogHtml = () => {
+      const el = logRef.current;
+      if (!el || pendingLogHtmlRef.current === null) return;
+      if (hasActiveSelectionInside(el)) return;
+      el.innerHTML = pendingLogHtmlRef.current;
+      pendingLogHtmlRef.current = null;
+      scrollLogIfFollowing(el);
+    };
+    document.addEventListener('selectionchange', flushDeferredLogHtml);
+    return () => {
+      document.removeEventListener('selectionchange', flushDeferredLogHtml);
+    };
+  }, []);
 
   function onRconKey(ev: KeyboardEvent<HTMLInputElement>) {
     if (ev.key === 'Enter') {

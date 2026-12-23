@@ -9,6 +9,7 @@ import {
 import { getSocketDiagnostics } from '../../api/socket';
 import { fetchAppHealth } from '../../hooks/useLoginScreen';
 import { toggleDemoMode } from '../../lib/demoMode';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { notifyOk } from '../../lib/notify';
 import { formatUptimeDuration } from '../../lib/datetimeUtils';
 import {
@@ -155,27 +156,13 @@ export function AboutModal({ open, onClose, t }: AboutModalProps) {
       userAgent:
         typeof navigator !== 'undefined' ? navigator.userAgent : 'Unknown',
     });
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(text);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = text;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.focus();
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
       setCopied(true);
       if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
       copyTimeoutRef.current = setTimeout(() => {
         setCopied(false);
       }, 2000);
-    } catch {
-      // Ignore clipboard write failures
     }
   }, [
     build,

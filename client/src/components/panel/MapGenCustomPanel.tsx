@@ -610,10 +610,15 @@ function MapGenAnimatedPicker({
 
 interface MapGenCustomPanelProps {
   cs: CreateSaveApi;
+  canManagePresets?: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
-export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
+export function MapGenCustomPanel({
+  cs,
+  canManagePresets = true,
+  t,
+}: MapGenCustomPanelProps) {
   const ui = cs.mapGenUi;
   const previewSizeLabelId = useId();
   const markCenterSwitchId = useId();
@@ -736,24 +741,28 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     >
                       <AppIcon name="reset" size={16} />
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn--icon create-save__gen-preset-action"
-                      title={t('map_gen_user_preset_save_btn')}
-                      aria-label={t('map_gen_user_preset_save_btn')}
-                      onClick={cs.openSavePresetDialog}
-                    >
-                      <AppIcon name="save" size={16} />
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn--icon create-save__gen-preset-action"
-                      title={t('map_gen_preset_import_btn')}
-                      aria-label={t('map_gen_preset_import_btn')}
-                      onClick={() => presetImportRef.current?.click()}
-                    >
-                      <AppIcon name="upload" size={16} />
-                    </button>
+                    {canManagePresets && (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn--icon create-save__gen-preset-action"
+                          title={t('map_gen_user_preset_save_btn')}
+                          aria-label={t('map_gen_user_preset_save_btn')}
+                          onClick={cs.openSavePresetDialog}
+                        >
+                          <AppIcon name="save" size={16} />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn--icon create-save__gen-preset-action"
+                          title={t('map_gen_preset_import_btn')}
+                          aria-label={t('map_gen_preset_import_btn')}
+                          onClick={() => presetImportRef.current?.click()}
+                        >
+                          <AppIcon name="upload" size={16} />
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       className="btn btn--icon create-save__gen-preset-action"
@@ -763,7 +772,7 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                     >
                       <AppIcon name="download" size={16} />
                     </button>
-                    {selectedUserPresetId ? (
+                    {canManagePresets && selectedUserPresetId ? (
                       <button
                         type="button"
                         className="btn btn--icon create-save__gen-preset-action create-save__gen-preset-action--danger"
@@ -777,17 +786,19 @@ export function MapGenCustomPanel({ cs, t }: MapGenCustomPanelProps) {
                       </button>
                     ) : null}
                   </div>
-                  <input
-                    ref={presetImportRef}
-                    type="file"
-                    accept=".fcc,application/json"
-                    hidden
-                    onChange={(e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = '';
-                      if (file) void cs.handlePresetImportFile(file);
-                    }}
-                  />
+                  {canManagePresets && (
+                    <input
+                      ref={presetImportRef}
+                      type="file"
+                      accept=".fcc,application/json"
+                      hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        if (file) void cs.handlePresetImportFile(file);
+                      }}
+                    />
+                  )}
                 </div>
               </div>
               <div

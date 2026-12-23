@@ -154,10 +154,16 @@ function CommandParams({
 interface CommandsTabProps {
   commands: CommandsApi;
   commandEditor: CommandEditorApi;
+  canEditCatalog?: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
-export function CommandsTab({ commands, commandEditor, t }: CommandsTabProps) {
+export function CommandsTab({
+  commands,
+  commandEditor,
+  canEditCatalog = true,
+  t,
+}: CommandsTabProps) {
   const selectedName = commands.selected?.name || '—';
   const initialLoading = tabInitialLoad(
     commands.loading,
@@ -194,16 +200,18 @@ export function CommandsTab({ commands, commandEditor, t }: CommandsTabProps) {
                   void commands.reload();
                 }}
               />
-              <button
-                type="button"
-                className="btn btn--with-icon"
-                id="btnCmdEditor"
-                disabled={commandEditor.loading}
-                onClick={() => void commandEditor.openDialog()}
-              >
-                <AppIcon name="edit_document" size={16} />
-                {t('commands_editor_btn')}
-              </button>
+              {canEditCatalog && (
+                <button
+                  type="button"
+                  className="btn btn--with-icon"
+                  id="btnCmdEditor"
+                  disabled={commandEditor.loading}
+                  onClick={() => void commandEditor.openDialog()}
+                >
+                  <AppIcon name="edit_document" size={16} />
+                  {t('commands_editor_btn')}
+                </button>
+              )}
             </div>
           </header>
           <div className="commands-tab__grid-wrap">

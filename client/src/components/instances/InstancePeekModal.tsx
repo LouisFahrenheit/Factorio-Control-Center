@@ -16,6 +16,7 @@ import {
 import { AppIcon } from '../AppIcon';
 import { ModalBackdrop } from '../modals/ModalBackdrop';
 import { formatUptime } from '../../lib/instanceUtils';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { resolveInstanceDisplaySave } from '../../lib/instanceListUtils';
 import { saveDisplayLabel } from '../../lib/saveUtils';
 import type { InstanceItem } from '../../types/instance';
@@ -67,15 +68,11 @@ export function InstancePeekModal({
   }, [mods, modFilter]);
 
   const handleCopy = (text: string, key: string) => {
-    navigator.clipboard
-      .writeText(text)
-      .then(() => {
-        setCopiedKey(key);
-        window.setTimeout(() => setCopiedKey(null), 1800);
-      })
-      .catch(() => {
-        // ignore
-      });
+    void copyTextToClipboard(text).then((ok) => {
+      if (!ok) return;
+      setCopiedKey(key);
+      window.setTimeout(() => setCopiedKey(null), 1800);
+    });
   };
 
   if (!open || !item) return null;

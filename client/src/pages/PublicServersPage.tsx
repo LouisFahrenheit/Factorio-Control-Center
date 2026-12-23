@@ -1,7 +1,8 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { memo, useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion, AnimatePresence, type Variants } from 'motion/react';
 import { api } from '../api/client';
+import { copyTextToClipboard } from '../lib/clipboard';
 import { useLocale } from '../i18n/LocaleProvider';
 import {
   getLocalLanguageOverride,
@@ -52,6 +53,54 @@ function getLinkIcon(url: string) {
   if (norm.includes('github')) return <IconBrandGithub size={18} />;
   return <IconWorld size={18} />;
 }
+
+const PublicServerUptimeBadge = memo(function PublicServerUptimeBadge({
+  baseUptimeSeconds,
+  fetchedAt,
+  title,
+  placeholder,
+}: {
+  baseUptimeSeconds: number;
+  fetchedAt: number;
+  title: string;
+  placeholder: string;
+}) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [baseUptimeSeconds, fetchedAt]);
+
+  const anchor = fetchedAt > 0 ? fetchedAt : nowMs;
+  const elapsed = Math.max(0, Math.floor((nowMs - anchor) / 1000));
+  const currentUptime = Math.max(0, baseUptimeSeconds + elapsed);
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        alignItems: 'center',
+        gap: '0.3rem',
+        fontSize: '0.7rem',
+        fontWeight: '600',
+        color: 'var(--text-muted)',
+        background: 'rgba(255, 255, 255, 0.05)',
+        padding: '0.25rem 0.5rem',
+        borderRadius: '999px',
+        border: '1px solid rgba(255, 255, 255, 0.08)',
+        whiteSpace: 'nowrap',
+      }}
+      title={title}
+    >
+      <IconClock size={12} stroke={2} />
+      <span>{formatUptime(currentUptime, placeholder)}</span>
+    </div>
+  );
+});
 
 export default function PublicServersPage() {
   const {
@@ -121,26 +170,12 @@ export default function PublicServersPage() {
 
   const isCryo = themeToApply === 'cryogenics';
 
-  const [, setTick] = useState(0);
-  const lastFetchTimeRef = useRef<number>(Date.now());
-
-  const { data, isLoading, isError, error } = useQuery({
+  const { data, dataUpdatedAt, isLoading, isError, error } = useQuery({
     queryKey: ['public-servers'],
     queryFn: () =>
       api<{ ok: boolean; items: InstanceItem[] }>('/api/public-servers'),
     refetchInterval: 5000,
   });
-
-  useEffect(() => {
-    lastFetchTimeRef.current = Date.now();
-  }, [data]);
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTick((t) => t + 1);
-    }, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   const servers = data?.items || [];
   const onlineServersCount = servers.filter(
@@ -159,7 +194,8 @@ export default function PublicServersPage() {
   }, [modsModal, modsSearch]);
 
   const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text).then(() => {
+    void copyTextToClipboard(text).then((ok) => {
+      if (!ok) return;
       setCopiedId(id);
       setTimeout(() => setCopiedId(null), 2000);
     });
@@ -825,44 +861,14 @@ export default function PublicServersPage() {
                           >
                             {isOnline &&
                               server.uptimeSeconds !== undefined &&
-                              server.uptimeSeconds !== null &&
-                              (() => {
-                                const elapsed = Math.floor(
-                                  (Date.now() - lastFetchTimeRef.current) /
-                                    1000,
-                                );
-                                const currentUptime = Math.max(
-                                  0,
-                                  server.uptimeSeconds + elapsed,
-                                );
-                                return (
-                                  <div
-                                    style={{
-                                      display: 'flex',
-                                      alignItems: 'center',
-                                      gap: '0.3rem',
-                                      fontSize: '0.7rem',
-                                      fontWeight: '600',
-                                      color: 'var(--text-muted)',
-                                      background: 'rgba(255, 255, 255, 0.05)',
-                                      padding: '0.25rem 0.5rem',
-                                      borderRadius: '999px',
-                                      border:
-                                        '1px solid rgba(255, 255, 255, 0.08)',
-                                      whiteSpace: 'nowrap',
-                                    }}
-                                    title={t('server_uptime')}
-                                  >
-                                    <IconClock size={12} stroke={2} />
-                                    <span>
-                                      {formatUptime(
-                                        currentUptime,
-                                        t('server_uptime_placeholder'),
-                                      )}
-                                    </span>
-                                  </div>
-                                );
-                              })()}
+                              server.uptimeSeconds !== null && (
+                                <PublicServerUptimeBadge
+                                  baseUptimeSeconds={server.uptimeSeconds}
+                                  fetchedAt={dataUpdatedAt}
+                                  title={t('server_uptime')}
+                                  placeholder={t('server_uptime_placeholder')}
+                                />
+                              )}
                             <div
                               style={{
                                 display: 'flex',

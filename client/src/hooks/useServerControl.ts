@@ -40,6 +40,8 @@ export function useServerControl(
   const [port, setPort] = useState('34197');
   const [save, setSave] = useState('latest');
   const [logLines, setLogLines] = useState<string[]>([]);
+  const pendingWsLinesRef = useRef<string[]>([]);
+  const wsFlushRafRef = useRef<number | null>(null);
   const saveTimerRef = useRef<number | null>(null);
   const logSeqRef = useRef(0);
   const statusStableSinceRef = useRef(Date.now());
@@ -144,6 +146,11 @@ export function useServerControl(
         instance_log_disabled?: boolean;
       }>(`/api/logs?${qs}`);
       if (seq !== logSeqRef.current) return;
+      pendingWsLinesRef.current = [];
+      if (wsFlushRafRef.current !== null) {
+        window.cancelAnimationFrame(wsFlushRafRef.current);
+        wsFlushRafRef.current = null;
+      }
       if (j.instance_log_disabled) {
         setLogLines([t('server_log_live_disabled')]);
         return;
@@ -156,13 +163,38 @@ export function useServerControl(
     }
   }, [enabled, selectedId, t]);
 
-  // Append a single log line received via WebSocket
+  useEffect(() => {
+    pendingWsLinesRef.current = [];
+    if (wsFlushRafRef.current !== null) {
+      window.cancelAnimationFrame(wsFlushRafRef.current);
+      wsFlushRafRef.current = null;
+    }
+  }, [selectedId, enabled]);
+
+  useEffect(() => {
+    return () => {
+      pendingWsLinesRef.current = [];
+      if (wsFlushRafRef.current !== null) {
+        window.cancelAnimationFrame(wsFlushRafRef.current);
+        wsFlushRafRef.current = null;
+      }
+    };
+  }, []);
+
+  // Buffer incoming WebSocket log bursts and flush once per animation frame
   const appendWsLogLine = useCallback((line: string) => {
     if (isDemoModeEnabled()) return;
-    setLogLines((prev) => {
-      const next = [...prev, line];
-      // Keep only last 500 lines to avoid memory bloat
-      return next.length > 500 ? next.slice(-500) : next;
+    pendingWsLinesRef.current.push(line);
+    if (wsFlushRafRef.current !== null) return;
+    wsFlushRafRef.current = window.requestAnimationFrame(() => {
+      wsFlushRafRef.current = null;
+      const batch = pendingWsLinesRef.current;
+      if (!batch.length) return;
+      pendingWsLinesRef.current = [];
+      setLogLines((prev) => {
+        const next = prev.concat(batch);
+        return next.length > 500 ? next.slice(-500) : next;
+      });
     });
   }, []);
 

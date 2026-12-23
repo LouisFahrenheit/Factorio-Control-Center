@@ -27,6 +27,8 @@ import { ModpackSaveModal } from './ModpackSaveModal';
 
 export interface ModpacksTabProps {
   modpacks: ModpacksApi;
+  canManageModpacks?: boolean;
+  isAdminUser?: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
@@ -168,7 +170,12 @@ function compareModpacks(
   return asc ? diff : -diff;
 }
 
-export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
+export function ModpacksTab({
+  modpacks,
+  canManageModpacks = true,
+  isAdminUser = true,
+  t,
+}: ModpacksTabProps) {
   const importRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState('');
   const [sortCol, setSortCol] = useState<ModpackSortColumn>('name');
@@ -264,12 +271,14 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
           (isDraggingOver ? ' is-drag-over' : '')
         }
         onDragOver={(ev) => {
+          if (!canManageModpacks) return;
           if (ev.dataTransfer.types.includes('Files')) {
             ev.preventDefault();
             setIsDraggingOver(true);
           }
         }}
         onDragEnter={(ev) => {
+          if (!canManageModpacks) return;
           if (ev.dataTransfer.types.includes('Files')) {
             ev.preventDefault();
             setIsDraggingOver(true);
@@ -281,6 +290,7 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
           }
         }}
         onDrop={(ev) => {
+          if (!canManageModpacks) return;
           ev.preventDefault();
           setIsDraggingOver(false);
           const files = ev.dataTransfer.files;
@@ -320,26 +330,30 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
                     void modpacks.reload();
                   }}
                 />
-                <button
-                  type="button"
-                  className="btn btn--with-icon"
-                  id="btnModpackSave"
-                  disabled={!modpacks.canSaveCurrent || modpacks.serverBusy}
-                  onClick={modpacks.saveCurrent}
-                >
-                  <AppIcon name="save" size={16} />
-                  {t('modpack_save_btn')}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn--danger btn--with-icon"
-                  id="btnModpackReset"
-                  disabled={modpacks.serverBusy}
-                  onClick={() => void modpacks.reset()}
-                >
-                  <AppIcon name="reset" size={16} />
-                  {t('reset_btn')}
-                </button>
+                {canManageModpacks && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn--with-icon"
+                      id="btnModpackSave"
+                      disabled={!modpacks.canSaveCurrent || modpacks.serverBusy}
+                      onClick={modpacks.saveCurrent}
+                    >
+                      <AppIcon name="save" size={16} />
+                      {t('modpack_save_btn')}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn--danger btn--with-icon"
+                      id="btnModpackReset"
+                      disabled={modpacks.serverBusy}
+                      onClick={() => void modpacks.reset()}
+                    >
+                      <AppIcon name="reset" size={16} />
+                      {t('reset_btn')}
+                    </button>
+                  </>
+                )}
               </div>
               <span className="mods-toolbar__sep" aria-hidden="true" />
               <div className="mods-toolbar__btn-group">
@@ -355,48 +369,70 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
                   <AppIcon name="download" size={16} />
                   {t('modpack_export_btn')}
                 </button>
-                <input
-                  ref={importRef}
-                  type="file"
-                  id="inpModpackImport"
-                  className="input input--file"
-                  accept=".fcc,.zip,application/json,application/zip,application/x-zip-compressed"
-                  style={{ display: 'none' }}
-                  disabled={modpacks.serverBusy}
-                  onChange={(ev) => {
-                    void modpacks.importPack(ev.target.files);
-                    ev.target.value = '';
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn btn--with-icon"
-                  id="btnModpackImport"
-                  disabled={modpacks.serverBusy}
-                  onClick={() => importRef.current?.click()}
-                >
-                  <AppIcon name="upload" size={16} />
-                  {t('modpack_import_btn')}
-                </button>
+                {canManageModpacks && (
+                  <>
+                    <input
+                      ref={importRef}
+                      type="file"
+                      id="inpModpackImport"
+                      className="input input--file"
+                      accept=".fcc,.zip,application/json,application/zip,application/x-zip-compressed"
+                      style={{ display: 'none' }}
+                      disabled={modpacks.serverBusy}
+                      onChange={(ev) => {
+                        void modpacks.importPack(ev.target.files);
+                        ev.target.value = '';
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn--with-icon"
+                      id="btnModpackImport"
+                      disabled={modpacks.serverBusy}
+                      onClick={() => importRef.current?.click()}
+                    >
+                      <AppIcon name="upload" size={16} />
+                      {t('modpack_import_btn')}
+                    </button>
+                  </>
+                )}
               </div>
               <span className="mods-toolbar__grow" aria-hidden="true" />
               <div className="mods-toolbar__meta-group">
-                <button
-                  type="button"
-                  className="mods-toolbar__portal-link modpacks-toolbar__mode-link"
-                  id="btnModpackActivateMode"
-                  title={t('program_modpack_activate_use_symlinks_tip')}
-                  onClick={() =>
-                    goToProgramSettings('cbSelectorModpackActivateUseSymlinks')
-                  }
-                >
-                  <AppIcon name="settings" size={15} />
-                  <span>
-                    {modpacks.activateUseSymlinks
-                      ? t('modpack_activate_mode_symlinks')
-                      : t('modpack_activate_mode_copy')}
+                {isAdminUser ? (
+                  <button
+                    type="button"
+                    className="mods-toolbar__portal-link modpacks-toolbar__mode-link"
+                    id="btnModpackActivateMode"
+                    title={t('program_modpack_activate_use_symlinks_tip')}
+                    onClick={() =>
+                      goToProgramSettings(
+                        'cbSelectorModpackActivateUseSymlinks',
+                      )
+                    }
+                  >
+                    <AppIcon name="settings" size={15} />
+                    <span>
+                      {modpacks.activateUseSymlinks
+                        ? t('modpack_activate_mode_symlinks')
+                        : t('modpack_activate_mode_copy')}
+                    </span>
+                  </button>
+                ) : (
+                  <span
+                    className="mods-toolbar__portal-link modpacks-toolbar__mode-link"
+                    id="btnModpackActivateMode"
+                    title={t('program_modpack_activate_use_symlinks_tip')}
+                    style={{ cursor: 'default' }}
+                  >
+                    <AppIcon name="settings" size={15} />
+                    <span>
+                      {modpacks.activateUseSymlinks
+                        ? t('modpack_activate_mode_symlinks')
+                        : t('modpack_activate_mode_copy')}
+                    </span>
                   </span>
-                </button>
+                )}
               </div>
             </div>
           </div>
@@ -623,6 +659,7 @@ export function ModpacksTab({ modpacks, t }: ModpacksTabProps) {
         name={menuName}
         serverBusy={modpacks.serverBusy}
         isActive={!!modpacks.activeName && menuName === modpacks.activeName}
+        canManageModpacks={canManageModpacks}
         position={menuPos}
         onClose={closeMenu}
         onActivate={() => {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
+import { copyTextToClipboard } from '../../lib/clipboard';
 import { AppIcon } from '../AppIcon';
 import { CancelButton } from '../CancelButton';
 import { ModalBackdrop } from './ModalBackdrop';
@@ -100,9 +101,11 @@ export function TwoFactorSetupModal({
 
   function copySecret() {
     if (!secret) return;
-    void navigator.clipboard.writeText(secret);
-    setSecretCopied(true);
-    setTimeout(() => setSecretCopied(false), 2000);
+    void copyTextToClipboard(secret).then((ok) => {
+      if (!ok) return;
+      setSecretCopied(true);
+      setTimeout(() => setSecretCopied(false), 2000);
+    });
   }
 
   function copyRecoveryCodes() {
@@ -112,9 +115,11 @@ export function TwoFactorSetupModal({
       `==========================================\n` +
       recoveryCodes.join('\n') +
       `\n\nKeep these codes safe. Each code can be used once.`;
-    void navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    void copyTextToClipboard(text).then((ok) => {
+      if (!ok) return;
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2500);
+    });
   }
 
   return (

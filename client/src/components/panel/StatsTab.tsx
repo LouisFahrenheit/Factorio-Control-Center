@@ -30,6 +30,7 @@ interface StatsTabProps {
   players: PlayersApi;
   serverRunning: boolean;
   maintenanceLocked: boolean;
+  canClearAccessLists?: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
@@ -39,6 +40,7 @@ export function StatsTab({
   players,
   serverRunning,
   maintenanceLocked,
+  canClearAccessLists = true,
   t,
 }: StatsTabProps) {
   const chatRef = useRef<HTMLPreElement>(null);
@@ -500,16 +502,18 @@ export function StatsTab({
                           <IconUserPlus size={16} />
                           {t('add_btn')}
                         </button>
-                        <button
-                          type="button"
-                          className="btn btn--danger btn--with-icon players-access-form__btn"
-                          id="btnBansClear"
-                          disabled={!p?.active_bans?.length}
-                          onClick={() => void players.bansClear()}
-                        >
-                          <IconRotateClockwise size={16} />
-                          {t('reset_btn')}
-                        </button>
+                        {canClearAccessLists && (
+                          <button
+                            type="button"
+                            className="btn btn--danger btn--with-icon players-access-form__btn"
+                            id="btnBansClear"
+                            disabled={!p?.active_bans?.length}
+                            onClick={() => void players.bansClear()}
+                          >
+                            <IconRotateClockwise size={16} />
+                            {t('reset_btn')}
+                          </button>
+                        )}
                       </div>
                       <div className="table-wrap players-tab__table-wrap">
                         <table className="data data--active-bans data--players-access">
@@ -593,16 +597,18 @@ export function StatsTab({
                           <IconUserPlus size={16} />
                           {t('add_btn')}
                         </button>
-                        <button
-                          type="button"
-                          className="btn btn--danger btn--with-icon players-access-form__btn"
-                          id="btnWhitelistClear"
-                          disabled={!p?.whitelist_players?.length}
-                          onClick={() => void players.whitelistClear()}
-                        >
-                          <IconRotateClockwise size={16} />
-                          {t('reset_btn')}
-                        </button>
+                        {canClearAccessLists && (
+                          <button
+                            type="button"
+                            className="btn btn--danger btn--with-icon players-access-form__btn"
+                            id="btnWhitelistClear"
+                            disabled={!p?.whitelist_players?.length}
+                            onClick={() => void players.whitelistClear()}
+                          >
+                            <IconRotateClockwise size={16} />
+                            {t('reset_btn')}
+                          </button>
+                        )}
                       </div>
                       <ul
                         id="whitelistUl"

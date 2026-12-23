@@ -9,6 +9,7 @@ interface ModpackRowMenuProps {
   name: string;
   serverBusy: boolean;
   isActive: boolean;
+  canManageModpacks?: boolean;
   position: { x: number; y: number };
   onClose: () => void;
   onActivate: () => void;
@@ -23,6 +24,7 @@ export function ModpackRowMenu({
   name,
   serverBusy,
   isActive,
+  canManageModpacks = true,
   position,
   onClose,
   onActivate,
@@ -71,30 +73,34 @@ export function ModpackRowMenu({
         <AppIcon name="download" size={16} />
         {t('modpack_download_btn')}
       </button>
-      <button
-        type="button"
-        className="btn instance-row-menu__item btn--with-icon"
-        id="btnModpackMenuRename"
-        onClick={(ev) => {
-          ev.stopPropagation();
-          onRename();
-        }}
-      >
-        <AppIcon name="edit" size={16} />
-        {t('modpack_rename_btn')}
-      </button>
-      <button
-        type="button"
-        className="btn btn--danger instance-row-menu__item btn--with-icon"
-        id="btnModpackMenuDelete"
-        onClick={(ev) => {
-          ev.stopPropagation();
-          onDelete();
-        }}
-      >
-        <AppIcon name="delete" size={16} />
-        {t('modpack_delete_btn')}
-      </button>
+      {canManageModpacks && (
+        <>
+          <button
+            type="button"
+            className="btn instance-row-menu__item btn--with-icon"
+            id="btnModpackMenuRename"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onRename();
+            }}
+          >
+            <AppIcon name="edit" size={16} />
+            {t('modpack_rename_btn')}
+          </button>
+          <button
+            type="button"
+            className="btn btn--danger instance-row-menu__item btn--with-icon"
+            id="btnModpackMenuDelete"
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onDelete();
+            }}
+          >
+            <AppIcon name="delete" size={16} />
+            {t('modpack_delete_btn')}
+          </button>
+        </>
+      )}
     </AnimatedContextMenu>
   );
 }

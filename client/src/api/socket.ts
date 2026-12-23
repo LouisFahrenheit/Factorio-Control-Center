@@ -1,7 +1,14 @@
 import { io, Socket } from 'socket.io-client';
-import { getToken } from './client';
+import { getToken, onTokenCleared } from './client';
 
 let socket: Socket | null = null;
+
+onTokenCleared(() => {
+  if (socket) {
+    socket.disconnect();
+    socket = null;
+  }
+});
 
 /**
  * Get the Socket.IO singleton.

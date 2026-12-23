@@ -6,17 +6,27 @@ import { MapGenCustomPanel } from './MapGenCustomPanel';
 
 interface CreateSaveModalProps {
   createSave: CreateSaveApi;
+  canManagePresets?: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
 }
 
-export function CreateSaveModal({ createSave, t }: CreateSaveModalProps) {
+export function CreateSaveModal({
+  createSave,
+  canManagePresets = true,
+  t,
+}: CreateSaveModalProps) {
   if (!createSave.open) return null;
 
   const cs = createSave;
 
   return (
     <>
-      <ModalBackdrop open id="createSaveBackdrop" onClose={cs.closeDialog} closeOnBackdropClick={false}>
+      <ModalBackdrop
+        open
+        id="createSaveBackdrop"
+        onClose={cs.closeDialog}
+        closeOnBackdropClick={false}
+      >
         <div
           className="fu-modal create-save-dialog create-save-dialog--no-footer"
           role="dialog"
@@ -24,7 +34,11 @@ export function CreateSaveModal({ createSave, t }: CreateSaveModalProps) {
           aria-label={t('map_gen_mode_custom')}
         >
           <div className="fu-modal__body">
-            <MapGenCustomPanel cs={cs} t={t} />
+            <MapGenCustomPanel
+              cs={cs}
+              canManagePresets={canManagePresets}
+              t={t}
+            />
           </div>
         </div>
       </ModalBackdrop>
