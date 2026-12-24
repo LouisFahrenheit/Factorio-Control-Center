@@ -60,18 +60,29 @@ const DYNAMIC_PREFIXES = [
   'history_player_category_',
 ];
 
-function prefixUsedDynamically(prefix) {
-  const patterns = [
-    `'${prefix}' +`,
-    `"${prefix}" +`,
-    `\`${prefix}\${`,
-    `message_key: \`${prefix}`,
-    `return \`${prefix}`,
-    `key = '${prefix}`,
-    `key = \`${prefix}`,
-    `i18n: '${prefix}`,
-  ];
-  return patterns.some((p) => blob.includes(p));
+const discoveredDynamicPrefixes = new Set(
+  DYNAMIC_PREFIXES.filter((prefix) => {
+    const patterns = [
+      `'${prefix}' +`,
+      `"${prefix}" +`,
+      `\`${prefix}\${`,
+      `message_key: \`${prefix}`,
+      `return \`${prefix}`,
+      `key = '${prefix}`,
+      `key = \`${prefix}`,
+      `i18n: '${prefix}`,
+    ];
+    return patterns.some((p) => blob.includes(p));
+  }),
+);
+
+for (const m of blob.matchAll(/\bt\(\s*`([a-z][a-z0-9]+_[a-z0-9_]+_)\$\{/g)) {
+  discoveredDynamicPrefixes.add(m[1]);
+}
+for (const m of blob.matchAll(
+  /\bt\(\s*(['"])([a-z][a-z0-9]+_[a-z0-9_]+_)\1\s*\+/g,
+)) {
+  discoveredDynamicPrefixes.add(m[2]);
 }
 
 function extractObjectStringValues(fileRel) {
@@ -88,6 +99,31 @@ function extractModErrorTKeys(fileRel) {
   return [...text.matchAll(/return t\('([a-z][a-z0-9_]*)'/g)].map((m) => m[1]);
 }
 
+function extractInstanceHelpKeys(fileRel) {
+  const p = path.join(root, fileRel);
+  if (!fs.existsSync(p)) return [];
+  const text = fs.readFileSync(p, 'utf8');
+  const out = [];
+  for (const m of text.matchAll(/content\(\s*['"](\w+)['"]/g)) {
+    const prefix = m[1];
+    out.push(`${prefix}_help_title`, `${prefix}_help_intro`);
+  }
+  const sectionRe =
+    /section\(\s*['"](\w+)['"]\s*,\s*['"](\w+)['"]\s*,\s*['"][^'"]+['"]\s*(?:,\s*(\d+))?\s*(?:,\s*(true|false))?\s*\)/g;
+  for (const m of text.matchAll(sectionRe)) {
+    const [, prefix, key, countRaw, tipRaw] = m;
+    out.push(`${prefix}_help_${key}_title`, `${prefix}_help_${key}_text`);
+    const bulletCount = Number(countRaw || 0);
+    for (let i = 1; i <= bulletCount; i++) {
+      out.push(`${prefix}_help_${key}_b${i}`);
+    }
+    if (tipRaw === 'true') {
+      out.push(`${prefix}_help_${key}_tip`);
+    }
+  }
+  return out;
+}
+
 const mappedKeys = new Set([
   ...extractObjectStringValues('client/src/lib/apiErrorUtils.ts'),
   ...extractObjectStringValues('client/src/lib/historyOpsUtils.ts'),
@@ -97,6 +133,7 @@ const mappedKeys = new Set([
   ...extractModErrorTKeys('client/src/lib/modErrorUtils.ts'),
   ...extractModErrorTKeys('client/src/lib/modpackUtils.ts'),
   ...extractModErrorTKeys('client/src/lib/modSettingsUtils.ts'),
+  ...extractInstanceHelpKeys('client/src/lib/instanceHelpContent.ts'),
 ]);
 
 for (const m of blob.matchAll(/error:\s*'([a-z][a-z0-9_]*)'/g))
@@ -132,8 +169,8 @@ function keyReferenced(k) {
   ];
   if (literals.some((p) => blob.includes(p))) return true;
   if (mappedKeys.has(k)) return true;
-  for (const prefix of DYNAMIC_PREFIXES) {
-    if (k.startsWith(prefix) && prefixUsedDynamically(prefix)) return true;
+  for (const prefix of discoveredDynamicPrefixes) {
+    if (k.startsWith(prefix)) return true;
   }
   return false;
 }

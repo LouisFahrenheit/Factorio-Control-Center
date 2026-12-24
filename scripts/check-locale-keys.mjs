@@ -30,129 +30,122 @@ const files = [
 
 const blob = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
 
-const PREFIX_GROUPS = [
-  'maintenance_report_step_',
+const DYNAMIC_PREFIXES = [
   'audit_event_',
   'audit_report_kind_',
+  'maintenance_report_step_',
+  'history_action_',
+  'history_change_',
+  'instances_status_',
+  'maintenance_wd_',
+  'lang_name_',
   'server_settings_field_',
   'server_settings_hint_',
   'server_settings_category_',
-  'ui_theme_',
-  'lang_name_',
-  'web_role_',
-  'history_action_',
-  'history_player_category_',
-  'section_help_',
-  'monitoring_help_',
-  'public_help_',
-  'mod_job_log_',
-  'headless_',
-  'panel_startup_',
-  'maintenance_chat_',
-  'maintenance_warn_',
-  'map_gen_control_',
-  'map_gen_resource_',
-  'map_gen_preset_',
-  'map_gen_planet_',
   'map_gen_section_',
+  'map_gen_preset_',
   'map_gen_preview_color_',
-  'map_gen_col_',
-  'maintenance_wd_',
-  'quality_',
-  'instances_status_',
-  'web_perm_',
-  'web_tab_',
-  'web_settings_subtab_',
-  'web_access_perm_',
+  'map_gen_preview_tool_hint_',
+  'map_gen_map_type_',
+  'map_gen_control_',
+  'map_gen_planet_',
+  'map_gen_resource_',
   'web_error_',
-  'web_user_',
-  'web_login_',
-  'web_logout_',
-  'web_program_',
-  'web_save_',
-  'program_web_',
-  'instances_error_',
-  'instances_quick_',
-  'instances_start_all_',
-  'instances_stop_all_',
-  'instances_kill_all_',
-  'instances_end_maintenance_',
-  'instances_download_',
-  'instances_clone_',
-  'instances_add_',
-  'instances_edit_',
-  'instances_delete_',
-  'instances_path_',
-  'instances_bootstrap_',
-  'instance_bootstrap_',
-  'instance_template_',
-  'instance_maintenance_',
-  'mod_list_dl_',
-  'mod_list_conflict_',
-  'modpack_import_',
-  'modpack_export_',
-  'modpack_save_',
-  'modpack_activate_',
-  'modpack_delete_',
-  'modpack_rename_',
-  'modpack_reset_',
-  'saves_manager_',
-  'map_gen_',
-  'create_save_',
-  'mod_job_',
-  'mod_update_',
-  'mod_deps_',
-  'modpack_',
-  'mod_settings_',
-  'mod_list_',
-  'modpack_',
-  'factorio_update_',
-  'web_update_',
-  'server_update_',
-  'maintenance_',
-  'announce_',
-  'console_',
-  'control_',
-  'stats_',
-  'players_',
-  'commands_',
-  'history_',
-  'audit_',
-  'mobile_',
-  'user_settings_',
-  'program_',
-  'about_',
-  'settings_',
-  'server_settings_',
-  'reset_confirm_',
-  'confirm_',
-  'error_',
-  'validation_',
-  'cmd_',
-  'ban_',
-  'whitelist_',
-  'sync_',
-  'fcc_',
-  'upload_',
-  'upload_progress_',
-  'download_',
-  'download_progress_',
-  'public_servers_',
-  'ui_',
-  'login_',
-  'logout_',
-  'status_',
-  'start_',
-  'stop_',
-  'restart_',
-  'kill_',
-  'save_',
-  'backup_',
-  'cannot_',
-  'instances_',
-  'instance_',
-  'web_',
+  'web_role_',
+  'web_tab_',
+  'section_help_',
+  'ui_theme_',
+  'quality_',
+  'mod_job_log_',
+  'history_player_category_',
 ];
+
+const discoveredDynamicPrefixes = new Set(
+  DYNAMIC_PREFIXES.filter((prefix) => {
+    const patterns = [
+      `'${prefix}' +`,
+      `"${prefix}" +`,
+      `\`${prefix}\${`,
+      `message_key: \`${prefix}`,
+      `return \`${prefix}`,
+      `key = '${prefix}`,
+      `key = \`${prefix}`,
+      `i18n: '${prefix}`,
+    ];
+    return patterns.some((p) => blob.includes(p));
+  }),
+);
+
+for (const m of blob.matchAll(/\bt\(\s*`([a-z][a-z0-9]+_[a-z0-9_]+_)\$\{/g)) {
+  discoveredDynamicPrefixes.add(m[1]);
+}
+for (const m of blob.matchAll(
+  /\bt\(\s*(['"])([a-z][a-z0-9]+_[a-z0-9_]+_)\1\s*\+/g,
+)) {
+  discoveredDynamicPrefixes.add(m[2]);
+}
+
+function extractObjectStringValues(fileRel) {
+  const p = path.join(root, fileRel);
+  if (!fs.existsSync(p)) return [];
+  const text = fs.readFileSync(p, 'utf8');
+  return [...text.matchAll(/:\s*'([a-z][a-z0-9_]*)'/g)].map((m) => m[1]);
+}
+
+function extractModErrorTKeys(fileRel) {
+  const p = path.join(root, fileRel);
+  if (!fs.existsSync(p)) return [];
+  const text = fs.readFileSync(p, 'utf8');
+  return [...text.matchAll(/return t\('([a-z][a-z0-9_]*)'/g)].map((m) => m[1]);
+}
+
+function extractInstanceHelpKeys(fileRel) {
+  const p = path.join(root, fileRel);
+  if (!fs.existsSync(p)) return [];
+  const text = fs.readFileSync(p, 'utf8');
+  const out = [];
+  for (const m of text.matchAll(/content\(\s*['"](\w+)['"]/g)) {
+    const prefix = m[1];
+    out.push(`${prefix}_help_title`, `${prefix}_help_intro`);
+  }
+  const sectionRe =
+    /section\(\s*['"](\w+)['"]\s*,\s*['"](\w+)['"]\s*,\s*['"][^'"]+['"]\s*(?:,\s*(\d+))?\s*(?:,\s*(true|false))?\s*\)/g;
+  for (const m of text.matchAll(sectionRe)) {
+    const [, prefix, key, countRaw, tipRaw] = m;
+    out.push(`${prefix}_help_${key}_title`, `${prefix}_help_${key}_text`);
+    const bulletCount = Number(countRaw || 0);
+    for (let i = 1; i <= bulletCount; i++) {
+      out.push(`${prefix}_help_${key}_b${i}`);
+    }
+    if (tipRaw === 'true') {
+      out.push(`${prefix}_help_${key}_tip`);
+    }
+  }
+  return out;
+}
+
+const mappedKeys = new Set([
+  ...extractObjectStringValues('client/src/lib/apiErrorUtils.ts'),
+  ...extractObjectStringValues('client/src/lib/historyOpsUtils.ts'),
+  ...extractObjectStringValues('client/src/lib/webUserUtils.ts'),
+  ...extractObjectStringValues('client/src/hooks/useProgramSettings.ts'),
+  ...extractObjectStringValues('client/src/lib/modErrorUtils.ts'),
+  ...extractModErrorTKeys('client/src/lib/modErrorUtils.ts'),
+  ...extractModErrorTKeys('client/src/lib/modpackUtils.ts'),
+  ...extractModErrorTKeys('client/src/lib/modSettingsUtils.ts'),
+  ...extractInstanceHelpKeys('client/src/lib/instanceHelpContent.ts'),
+]);
+
+for (const m of blob.matchAll(/error:\s*'([a-z][a-z0-9_]*)'/g))
+  mappedKeys.add(m[1]);
+for (const m of blob.matchAll(/throw new Error\('([a-z][a-z0-9_]*)'\)/g))
+  mappedKeys.add(m[1]);
+for (const m of blob.matchAll(
+  /(?:\.line|logLine|formatLocale)\('([a-z][a-z0-9_]*)'/g,
+))
+  mappedKeys.add(m[1]);
+for (const m of blob.matchAll(/message_key:\s*'([a-z][a-z0-9_]*)'/g))
+  mappedKeys.add(m[1]);
 
 function keyReferenced(k) {
   const literals = [
@@ -168,10 +161,16 @@ function keyReferenced(k) {
     `titleKey: '${k}'`,
     `introKey: '${k}'`,
     `textKey: '${k}'`,
+    `.line('${k}'`,
+    `.line("${k}"`,
+    `logLine('${k}'`,
+    `formatLocale('${k}'`,
+    `formatLocale("${k}"`,
   ];
   if (literals.some((p) => blob.includes(p))) return true;
-  for (const prefix of PREFIX_GROUPS) {
-    if (k.startsWith(prefix) && blob.includes(prefix)) return true;
+  if (mappedKeys.has(k)) return true;
+  for (const prefix of discoveredDynamicPrefixes) {
+    if (k.startsWith(prefix)) return true;
   }
   return false;
 }
