@@ -12,7 +12,10 @@ function collectFiles(dir, out = []) {
     if (ent.isDirectory()) {
       if (ent.name === 'locale') continue;
       collectFiles(p, out);
-    } else if (/\.(ts|tsx|js|jsx|html|json|mjs)$/.test(ent.name) && !/server_lang_[a-z]+\.json$/i.test(ent.name)) {
+    } else if (
+      /\.(ts|tsx|js|jsx|html|json|mjs)$/.test(ent.name) &&
+      !/^server_(?:lang|commands)(?:_[a-z0-9_-]+)?\.json$/i.test(ent.name)
+    ) {
       out.push(p);
     }
   }
@@ -173,15 +176,28 @@ function keyReferenced(k) {
   return false;
 }
 
-const en = JSON.parse(fs.readFileSync(path.join(root, 'locale/server_lang_en.json'), 'utf8'));
-const unused = Object.keys(en).filter((k) => !keyReferenced(k)).sort();
+const en = JSON.parse(
+  fs.readFileSync(path.join(root, 'locale/server_lang_en.json'), 'utf8'),
+);
+const unused = Object.keys(en)
+  .filter((k) => !keyReferenced(k))
+  .sort();
 
 const outPath = path.join(root, 'scripts/locale-unused-keys.json');
-fs.writeFileSync(outPath, JSON.stringify({ count: unused.length, keys: unused }, null, 2) + '\n');
 console.log('Unused keys:', unused.length);
-console.log('Written to', outPath);
+if (unused.length > 0 || process.argv.includes('--report')) {
+  fs.writeFileSync(
+    outPath,
+    JSON.stringify({ count: unused.length, keys: unused }, null, 2) + '\n',
+  );
+  console.log('Written to', outPath);
+} else if (fs.existsSync(outPath)) {
+  fs.unlinkSync(outPath);
+}
 if (unused.length) {
-  console.error('\nLocale unused-key check failed. Remove orphan keys or reference them in code.');
+  console.error(
+    '\nLocale unused-key check failed. Remove orphan keys or reference them in code.',
+  );
   unused.slice(0, 20).forEach((k) => console.error(`  - ${k}`));
   if (unused.length > 20) console.error(`  ... and ${unused.length - 20} more`);
   process.exit(1);

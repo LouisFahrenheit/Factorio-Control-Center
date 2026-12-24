@@ -19,7 +19,8 @@ export class LocaleService {
     const c = String(raw || '')
       .trim()
       .slice(0, 12)
-      .toLowerCase();
+      .toLowerCase()
+      .replace(/_/g, '-');
     return SAFE_LANG_CODE_RE.test(c) ? c : 'en';
   }
 
@@ -29,10 +30,6 @@ export class LocaleService {
       join(this.paths.localeDir, `server_lang_${c}.json`),
       join(this.paths.localeDir, `server_lang_${c.slice(0, 2)}.json`),
     ];
-    if (c.startsWith('ru'))
-      candidates.unshift(join(this.paths.localeDir, 'server_lang_ru.json'));
-    if (c.startsWith('en'))
-      candidates.unshift(join(this.paths.localeDir, 'server_lang_en.json'));
     for (const p of candidates) {
       if (!existsSync(p)) continue;
       try {
@@ -73,7 +70,7 @@ export class LocaleService {
     const codes = new Set<string>();
     try {
       for (const f of readdirSync(this.paths.localeDir)) {
-        const m = /^server_lang_([a-z]{2}(?:-[a-z]+)?)\.json$/i.exec(f);
+        const m = /^server_lang_([a-z]{2}(?:-[a-z0-9]{2,8})?)\.json$/i.exec(f);
         if (m?.[1]) codes.add(m[1].toLowerCase());
       }
     } catch {

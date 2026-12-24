@@ -2,6 +2,25 @@ import Database from 'better-sqlite3';
 import { fileURLToPath } from 'url';
 import { dirname, join } from 'path';
 
+const cliArgs = process.argv.slice(2);
+if (
+  String(process.env.NODE_ENV || '').toLowerCase() === 'production' &&
+  !cliArgs.includes('--allow-production')
+) {
+  console.error(
+    'Refusing to run seed-monitoring-metrics.mjs when NODE_ENV=production. Pass --allow-production --confirm-wipe only on disposable test environments.',
+  );
+  process.exit(1);
+}
+
+if (!cliArgs.includes('--confirm-wipe')) {
+  console.error(
+    'WARNING: This development script deletes ALL rows in fcc_metrics.sqlite and inserts 10 mock game instances into fcc_database.sqlite.\n' +
+      'Re-run with --confirm-wipe if you intentionally want to overwrite local databases.',
+  );
+  process.exit(1);
+}
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const rootDir = join(__dirname, '..');
@@ -181,7 +200,9 @@ function formatSqlDate(d) {
 const NOW = new Date('2026-10-31T12:00:00.000Z');
 const TOTAL_HOURS = 365 * 24; // 8760 hours
 
-console.log(`Generating 1 year (${TOTAL_HOURS} hours) of hourly data for 10 servers...`);
+console.log(
+  `Generating 1 year (${TOTAL_HOURS} hours) of hourly data for 10 servers...`,
+);
 
 // Helper for seasonal / daily variation
 function dailyCycle(hourOfDay) {
@@ -204,21 +225,35 @@ metricsDb.transaction(() => {
       const hod = pointTime.getUTCHours();
       const dayFactor = dailyCycle(hod);
 
-      let cpuAvg = 20, cpuMax = 25;
-      let memoryAvg = 4e9, memoryMax = 4.2e9;
+      let cpuAvg = 20,
+        cpuMax = 25;
+      let memoryAvg = 4e9,
+        memoryMax = 4.2e9;
       let playersMax = Math.round(2 + dayFactor * 4);
-      let upsAvg = 60, upsMin = 60;
-      let saveSizeAvg = 15e6, saveSizeMax = 15.2e6;
-      let spmAvg = 1000, spmMax = 1100;
-      let espmAvg = 12000, espmMax = 13000;
-      let evolutionAvg = 10 + yearProgress * 60, evolutionMax = evolutionAvg + 1;
-      let evolutionGlebaAvg = 0, evolutionGlebaMax = 0;
-      let pollutionAvg = 2000, pollutionMax = 2200;
-      let pollutionAbsorbedAvg = 1900, pollutionAbsorbedMax = 2100;
-      let pollutionGlebaAvg = 0, pollutionGlebaMax = 0;
-      let pollutionGlebaAbsorbedAvg = 0, pollutionGlebaAbsorbedMax = 0;
-      let pollutionTotalAvg = 100000, pollutionTotalMax = 105000;
-      let pollutionGlebaTotalAvg = 0, pollutionGlebaTotalMax = 0;
+      let upsAvg = 60,
+        upsMin = 60;
+      let saveSizeAvg = 15e6,
+        saveSizeMax = 15.2e6;
+      let spmAvg = 1000,
+        spmMax = 1100;
+      let espmAvg = 12000,
+        espmMax = 13000;
+      let evolutionAvg = 10 + yearProgress * 60,
+        evolutionMax = evolutionAvg + 1;
+      let evolutionGlebaAvg = 0,
+        evolutionGlebaMax = 0;
+      let pollutionAvg = 2000,
+        pollutionMax = 2200;
+      let pollutionAbsorbedAvg = 1900,
+        pollutionAbsorbedMax = 2100;
+      let pollutionGlebaAvg = 0,
+        pollutionGlebaMax = 0;
+      let pollutionGlebaAbsorbedAvg = 0,
+        pollutionGlebaAbsorbedMax = 0;
+      let pollutionTotalAvg = 100000,
+        pollutionTotalMax = 105000;
+      let pollutionGlebaTotalAvg = 0,
+        pollutionGlebaTotalMax = 0;
 
       // ── Profiles ────────────────────────────────────────────────────────
       if (p === 'good_se') {
@@ -283,7 +318,10 @@ metricsDb.transaction(() => {
         pollutionAbsorbedMax = pollutionMax * 0.95;
       } else if (p === 'problem_low_ups') {
         // Severe UPS drop as megabase expanded over time
-        const degradation = Math.min(1, Math.max(0, (yearProgress - 0.25) / 0.75));
+        const degradation = Math.min(
+          1,
+          Math.max(0, (yearProgress - 0.25) / 0.75),
+        );
         upsAvg = 60 - degradation * rand(22, 28); // drops to 32-38
         upsMin = upsAvg - rand(2, 5);
         cpuAvg = 40 + degradation * rand(45, 54); // climbs to 85-94%
@@ -319,8 +357,8 @@ metricsDb.transaction(() => {
         memoryMax = memoryAvg + 2e8;
       } else if (p === 'problem_cpu_spikes') {
         // Fulgora lightning: periodic violent CPU spikes
-        const isSpikeHour = (h % 31 === 0 || h % 57 === 0);
-        cpuAvg = isSpikeHour ? rand(92, 98) : (rand(20, 32) + dayFactor * 6);
+        const isSpikeHour = h % 31 === 0 || h % 57 === 0;
+        cpuAvg = isSpikeHour ? rand(92, 98) : rand(20, 32) + dayFactor * 6;
         cpuMax = isSpikeHour ? 100 : cpuAvg + rand(4, 10);
         upsAvg = isSpikeHour ? rand(24, 38) : rand(59.5, 60);
         upsMin = isSpikeHour ? rand(15, 25) : 58.5;
@@ -345,7 +383,7 @@ metricsDb.transaction(() => {
         saveSizeMax = saveSizeAvg + 2e5;
       } else if (p === 'problem_spm_stalls') {
         // Krastorio 2: erratic production drops to 0
-        const isBrownout = (h % 23 === 0 || h % 47 === 0 || h % 71 === 0);
+        const isBrownout = h % 23 === 0 || h % 47 === 0 || h % 71 === 0;
         spmAvg = isBrownout ? 0 : rand(1900, 2500);
         spmMax = isBrownout ? 50 : spmAvg + 300;
         espmAvg = isBrownout ? 0 : rand(22000, 28000);
@@ -354,7 +392,9 @@ metricsDb.transaction(() => {
         upsMin = upsAvg - 4;
         cpuAvg = isBrownout ? rand(70, 88) : rand(30, 45);
         cpuMax = cpuAvg + 8;
-        playersMax = isBrownout ? Math.round(rand(0, 1)) : Math.round(rand(3, 8));
+        playersMax = isBrownout
+          ? Math.round(rand(0, 1))
+          : Math.round(rand(3, 8));
         memoryAvg = 5.2e9 + yearProgress * 2.5e9;
         memoryMax = memoryAvg + 2e8;
       } else if (p === 'problem_save_explosion') {
@@ -417,8 +457,10 @@ metricsDb.transaction(() => {
         pollutionAbsorbedMax: Math.round(pollutionAbsorbedMax * 10) / 10,
         pollutionGlebaAvg: Math.round(pollutionGlebaAvg * 10) / 10,
         pollutionGlebaMax: Math.round(pollutionGlebaMax * 10) / 10,
-        pollutionGlebaAbsorbedAvg: Math.round(pollutionGlebaAbsorbedAvg * 10) / 10,
-        pollutionGlebaAbsorbedMax: Math.round(pollutionGlebaAbsorbedMax * 10) / 10,
+        pollutionGlebaAbsorbedAvg:
+          Math.round(pollutionGlebaAbsorbedAvg * 10) / 10,
+        pollutionGlebaAbsorbedMax:
+          Math.round(pollutionGlebaAbsorbedMax * 10) / 10,
         pollutionTotalAvg: Math.round(pollutionTotalAvg),
         pollutionTotalMax: Math.round(pollutionTotalMax),
         pollutionGlebaTotalAvg: Math.round(pollutionGlebaTotalAvg),
@@ -429,7 +471,9 @@ metricsDb.transaction(() => {
 })();
 console.log('Hourly data generated successfully.');
 
-console.log('Generating 48 hours of high-resolution raw data (every 2 min) for 10 servers...');
+console.log(
+  'Generating 48 hours of high-resolution raw data (every 2 min) for 10 servers...',
+);
 const RAW_POINTS = 48 * 30; // 1440 points per server
 
 metricsDb.transaction(() => {
@@ -508,8 +552,11 @@ metricsDb.transaction(() => {
         ups = rand(50, 56);
         memory = 8.9e9;
       } else if (p === 'problem_cpu_spikes') {
-        const isSpike = (i >= 200 && i <= 240) || (i >= 700 && i <= 745) || (i >= 1200 && i <= 1235);
-        cpu = isSpike ? rand(94, 99) : (rand(22, 34) + dayFactor * 5);
+        const isSpike =
+          (i >= 200 && i <= 240) ||
+          (i >= 700 && i <= 745) ||
+          (i >= 1200 && i <= 1235);
+        cpu = isSpike ? rand(94, 99) : rand(22, 34) + dayFactor * 5;
         ups = isSpike ? rand(22, 32) : rand(59.6, 60.0);
         players = isSpike ? 0 : Math.round(rand(3, 7));
         memory = 5.6e9 + (isSpike ? 6e8 : 0);
@@ -517,7 +564,7 @@ metricsDb.transaction(() => {
         spm = isSpike ? 120 : rand(2100, 2550);
       } else if (p === 'problem_memory_leak') {
         // Memory climbs continuously over last 48 hours: 14.2 GB -> 15.6 GB
-        const leakProgress = 1 - (i / RAW_POINTS);
+        const leakProgress = 1 - i / RAW_POINTS;
         memory = 14.2e9 + leakProgress * 1.4e9 + rand(0, 1e8);
         cpu = rand(32, 45);
         ups = rand(52, 58); // GC thrashing
@@ -576,6 +623,12 @@ metricsDb.transaction(() => {
 
 console.log('Raw metrics generated successfully.');
 
-const rawTotal = metricsDb.prepare('SELECT count(*) as c FROM instance_raw_metrics').get();
-const hourlyTotal = metricsDb.prepare('SELECT count(*) as c FROM instance_hourly_metrics').get();
-console.log(`Finished: ${rawTotal.c} raw records, ${hourlyTotal.c} hourly records across 10 servers.`);
+const rawTotal = metricsDb
+  .prepare('SELECT count(*) as c FROM instance_raw_metrics')
+  .get();
+const hourlyTotal = metricsDb
+  .prepare('SELECT count(*) as c FROM instance_hourly_metrics')
+  .get();
+console.log(
+  `Finished: ${rawTotal.c} raw records, ${hourlyTotal.c} hourly records across 10 servers.`,
+);

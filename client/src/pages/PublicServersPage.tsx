@@ -5,6 +5,7 @@ import { api } from '../api/client';
 import { copyTextToClipboard } from '../lib/clipboard';
 import { useLocale } from '../i18n/LocaleProvider';
 import {
+  formatLanguageDisplayName,
   getLocalLanguageOverride,
   setLocalLanguageOverride,
 } from '../i18n/locale';
@@ -140,11 +141,8 @@ export default function PublicServersPage() {
   const currentLang =
     getLocalLanguageOverride() || panelDefaultLanguage || 'en';
 
-  const languageLabel = (code: string): string => {
-    const key = `lang_name_${code}`;
-    const label = t(key);
-    return label !== key ? label : code.toUpperCase();
-  };
+  const languageLabel = (code: string): string =>
+    formatLanguageDisplayName(code, t);
 
   const screenRef = useRef<HTMLDivElement>(null);
   const brandRef = useRef<HTMLDivElement>(null);

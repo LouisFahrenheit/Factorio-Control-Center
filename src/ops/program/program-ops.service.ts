@@ -574,7 +574,7 @@ export class ProgramOpsService {
     const codes = new Set<string>();
     try {
       for (const f of readdirSync(this.paths.localeDir)) {
-        const m = /^server_lang_([a-z]{2}(?:-[a-z]+)?)\.json$/i.exec(f);
+        const m = /^server_lang_([a-z]{2}(?:-[a-z0-9]{2,8})?)\.json$/i.exec(f);
         if (m?.[1]) codes.add(m[1].toLowerCase());
       }
     } catch {
@@ -597,7 +597,7 @@ export class ProgramOpsService {
   }
 
   private normalizeLang(raw: unknown, available: string[]): string {
-    const c = safeTrim(raw, 'en').toLowerCase().slice(0, 12);
+    const c = safeTrim(raw, 'en').toLowerCase().replace(/_/g, '-').slice(0, 12);
     if (!c) return available.includes('en') ? 'en' : available[0] || 'en';
     if (available.includes(c)) return c;
     const short = c.slice(0, 2);

@@ -20,6 +20,7 @@ import {
   setLocalThemeOverride,
 } from '../../theme/themes';
 import {
+  formatLanguageDisplayName,
   getLocalLanguageOverride,
   setLocalLanguageOverride,
 } from '../../i18n/locale';
@@ -128,9 +129,7 @@ export function UserSettingsModal({
   }
 
   function languageLabel(code: string): string {
-    const key = `lang_name_${code}`;
-    const label = t(key);
-    return label !== key ? label : code.toUpperCase();
+    return formatLanguageDisplayName(code, t);
   }
 
   const hasLanguages = availableLanguages.length > 0;

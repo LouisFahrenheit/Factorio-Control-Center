@@ -12,7 +12,10 @@ function collectFiles(dir, out = []) {
     if (ent.isDirectory()) {
       if (ent.name === 'locale') continue;
       collectFiles(p, out);
-    } else if (/\.(ts|tsx|js|jsx|html|json|mjs)$/.test(ent.name) && !/server_lang_[a-z]+\.json$/i.test(ent.name)) {
+    } else if (
+      /\.(ts|tsx|js|jsx|html|json|mjs)$/.test(ent.name) &&
+      !/^server_(?:lang|commands)(?:_[a-z0-9_-]+)?\.json$/i.test(ent.name)
+    ) {
       out.push(p);
     }
   }
@@ -96,10 +99,16 @@ const mappedKeys = new Set([
   ...extractModErrorTKeys('client/src/lib/modSettingsUtils.ts'),
 ]);
 
-for (const m of blob.matchAll(/error:\s*'([a-z][a-z0-9_]*)'/g)) mappedKeys.add(m[1]);
-for (const m of blob.matchAll(/throw new Error\('([a-z][a-z0-9_]*)'\)/g)) mappedKeys.add(m[1]);
-for (const m of blob.matchAll(/(?:\.line|logLine|formatLocale)\('([a-z][a-z0-9_]*)'/g)) mappedKeys.add(m[1]);
-for (const m of blob.matchAll(/message_key:\s*'([a-z][a-z0-9_]*)'/g)) mappedKeys.add(m[1]);
+for (const m of blob.matchAll(/error:\s*'([a-z][a-z0-9_]*)'/g))
+  mappedKeys.add(m[1]);
+for (const m of blob.matchAll(/throw new Error\('([a-z][a-z0-9_]*)'\)/g))
+  mappedKeys.add(m[1]);
+for (const m of blob.matchAll(
+  /(?:\.line|logLine|formatLocale)\('([a-z][a-z0-9_]*)'/g,
+))
+  mappedKeys.add(m[1]);
+for (const m of blob.matchAll(/message_key:\s*'([a-z][a-z0-9_]*)'/g))
+  mappedKeys.add(m[1]);
 
 function keyReferenced(k) {
   const literals = [
@@ -129,26 +138,53 @@ function keyReferenced(k) {
   return false;
 }
 
-const enPath = path.join(root, 'locale/server_lang_en.json');
-const ruPath = path.join(root, 'locale/server_lang_ru.json');
+const localeDir = path.join(root, 'locale');
+const LANG_FILE_RE = /^server_lang_([a-z]{2}(?:-[a-z0-9]{2,8})?)\.json$/i;
+const enPath = path.join(localeDir, 'server_lang_en.json');
 const en = JSON.parse(fs.readFileSync(enPath, 'utf8'));
-const unused = Object.keys(en).filter((k) => !keyReferenced(k)).sort();
+const unused = Object.keys(en)
+  .filter((k) => !keyReferenced(k))
+  .sort();
+
+const outPath = path.join(root, 'scripts/locale-orphan-keys.json');
+const forceReport = process.argv.includes('--report');
+const removeOrphans = process.argv.includes('--remove');
 
 console.log('Orphan keys:', unused.length);
 
-const outPath = path.join(root, 'scripts/locale-orphan-keys.json');
-fs.writeFileSync(outPath, JSON.stringify({ count: unused.length, keys: unused }, null, 2) + '\n');
+if ((unused.length > 0 && !removeOrphans) || forceReport) {
+  fs.writeFileSync(
+    outPath,
+    JSON.stringify({ count: unused.length, keys: unused }, null, 2) + '\n',
+  );
+  console.log('Written to', outPath);
+} else if (fs.existsSync(outPath)) {
+  fs.unlinkSync(outPath);
+}
 
-if (process.argv.includes('--remove')) {
-  const ru = JSON.parse(fs.readFileSync(ruPath, 'utf8'));
-  for (const k of unused) {
-    delete en[k];
-    delete ru[k];
+if (removeOrphans) {
+  const langFiles = fs
+    .readdirSync(localeDir)
+    .filter((f) => LANG_FILE_RE.test(f))
+    .sort();
+
+  for (const file of langFiles) {
+    const filePath = path.join(localeDir, file);
+    const dict = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    let removedInFile = 0;
+    for (const k of unused) {
+      if (k in dict) {
+        delete dict[k];
+        removedInFile++;
+      }
+    }
+    if (removedInFile > 0) {
+      fs.writeFileSync(filePath, JSON.stringify(dict, null, 2) + '\n', 'utf8');
+    }
   }
-  fs.writeFileSync(enPath, JSON.stringify(en, null, 2) + '\n');
-  fs.writeFileSync(ruPath, JSON.stringify(ru, null, 2) + '\n');
-  console.log('Removed', unused.length, 'keys from en/ru');
+  console.log(
+    `Removed ${unused.length} orphan key(s) across ${langFiles.length} locale file(s): ${langFiles.join(', ')}`,
+  );
 } else {
   unused.forEach((k) => console.log(k));
-  console.log('Written to', outPath);
 }

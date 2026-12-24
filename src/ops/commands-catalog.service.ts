@@ -114,8 +114,9 @@ export class CommandsCatalogService {
     const ui = String(raw || '')
       .trim()
       .toLowerCase()
+      .replace(/_/g, '-')
       .slice(0, 12);
-    if (ui && /^[a-z]{2}(?:[-_][a-z0-9]{2,8})?$/.test(ui)) {
+    if (ui && /^[a-z]{2}(?:-[a-z0-9]{2,8})?$/.test(ui)) {
       if (ui.startsWith('ru')) return 'ru';
       if (ui.startsWith('en')) return 'en';
       if (ui.startsWith('zh')) return 'zh';
@@ -124,11 +125,12 @@ export class CommandsCatalogService {
     const cfg = String(this.config.langCode || 'en')
       .trim()
       .toLowerCase()
+      .replace(/_/g, '-')
       .slice(0, 12);
     if (cfg.startsWith('ru')) return 'ru';
     if (cfg.startsWith('en')) return 'en';
     if (cfg.startsWith('zh')) return 'zh';
-    return cfg || 'en';
+    return /^[a-z]{2}(?:-[a-z0-9]{2,8})?$/.test(cfg) ? cfg : 'en';
   }
 
   private loadBase(): CommandsBaseDoc {
@@ -211,7 +213,9 @@ export class CommandsCatalogService {
   }
 
   private langCodeFromTranslationFilename(file: string): string | null {
-    const m = /^server_commands_([a-z]{2}(?:-[a-z]+)?)\.json$/i.exec(file);
+    const m = /^server_commands_([a-z]{2}(?:-[a-z0-9]{2,8})?)\.json$/i.exec(
+      file,
+    );
     return m?.[1]?.toLowerCase() ?? null;
   }
 

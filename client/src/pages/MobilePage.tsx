@@ -19,6 +19,7 @@ import { isAdmin, useAuth, userHasTab } from '../hooks/useAuth';
 import { useInstances } from '../hooks/useInstances';
 import { useSocket } from '../hooks/useSocket';
 import {
+  formatLanguageDisplayName,
   getLocalLanguageOverride,
   setLocalLanguageOverride,
 } from '../i18n/locale';
@@ -168,9 +169,7 @@ export default function MobilePage() {
   }
 
   function languageLabel(code: string): string {
-    const key = `lang_name_${code}`;
-    const label = t(key);
-    return label !== key ? label : code.toUpperCase();
+    return formatLanguageDisplayName(code, t);
   }
 
   function changeLanguage(code: string) {

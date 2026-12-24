@@ -26,6 +26,7 @@ import {
 } from '@tabler/icons-react';
 import { FactorioPortalUsername } from '../FactorioPortalUsername';
 import { FccSwitch } from '../FccSwitch';
+import { formatLanguageDisplayName } from '../../i18n/locale';
 import { FCC_THEMES } from '../../theme/themes';
 import type { ProgramSettingsApi } from '../../hooks/useProgramSettings';
 import {
@@ -389,17 +390,11 @@ export function InstanceSettingsTab({
                             void settings.setLanguage(e.target.value)
                           }
                         >
-                          {langs.map((code) => {
-                            const labelKey = `lang_name_${code}`;
-                            const label = t(labelKey);
-                            return (
-                              <option key={code} value={code}>
-                                {label !== labelKey
-                                  ? label
-                                  : code.toUpperCase()}
-                              </option>
-                            );
-                          })}
+                          {langs.map((code) => (
+                            <option key={code} value={code}>
+                              {formatLanguageDisplayName(code, t)}
+                            </option>
+                          ))}
                         </select>
                       </div>
                       <div className="settings-field">

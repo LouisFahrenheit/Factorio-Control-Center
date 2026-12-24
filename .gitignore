@@ -22,8 +22,12 @@ caddy/
 # Backups
 *.bak
 
-# Test coverage
+# Test coverage & generated locale reports
 coverage/
+scripts/locale-*.json
+
+# Local scratchpad
+scratch/
 
 # Environment
 .env
