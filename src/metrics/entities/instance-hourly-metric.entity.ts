@@ -6,7 +6,7 @@ export class InstanceHourlyMetric {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column('uuid')
+  @Column('varchar', { length: 64 })
   instanceId: string;
 
   @Column()
