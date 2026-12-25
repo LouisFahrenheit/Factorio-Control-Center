@@ -92,6 +92,7 @@ FCC includes rate limiting settings for authentication:
 | `AUTH_LOCKOUT_MINUTES` | `10` | Lockout duration in minutes. |
 | `AUTH_ATTEMPT_WINDOW_MINUTES` | `10` | Time window in minutes to accumulate failed attempts. |
 | `TRUST_PROXY` | *(auto)* | Trust `X-Forwarded-For` / `X-Real-IP` headers (default: trusted from loopback and internal/Docker networks). Set `false` if exposing the panel directly on an untrusted LAN without a reverse proxy. |
+| `CORS_ORIGINS` | *(same-origin)* | Optional comma-separated allowlist of extra browser Origins allowed to call the API with credentials. By default only the same origin and configured `PUBLIC_HOST` are allowed. |
 
 ---
 
@@ -100,9 +101,15 @@ FCC includes rate limiting settings for authentication:
 Language and theme can be fixed for all users via `.env`:
 
 ```env
-# Options: 'en', 'ru'
+# Any locale with a matching locale/server_lang_<code>.json file (e.g. 'en', 'ru')
 PANEL_LANGUAGE=en
 
 # Options: 'fcc_classic', 'dark_space', 'vulcanus', 'ion_storm', 'cryogenics'
 PANEL_THEME=fcc_classic
 ```
+
+---
+
+## Custom RCON Commands
+
+User-created and edited command catalog overrides are stored under `data/storage/commands/`. This keeps them separate from the default files in `locale/`, preserves them across updates, and includes them in panel backups.
