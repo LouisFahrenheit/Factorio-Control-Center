@@ -69,7 +69,35 @@ echo
 
 DOWNLOADED=0
 STAGING="$(mktemp -d)"
+BACKUP_DIR="$FCC_DIR/.fcc-update-backup.old"
+ROLLBACK_ACTIVE=0
+BACKED_UP_NAMES=()
+COPIED_NAMES=()
+
+rollback_update() {
+  if [[ "${ROLLBACK_ACTIVE:-0}" != "1" ]]; then
+    return 0
+  fi
+  echo "ERROR: Update failed. Rolling back to previous version..." >&2
+  local name
+  for name in "${COPIED_NAMES[@]}"; do
+    rm -rf "$FCC_DIR/$name" 2>/dev/null || true
+  done
+  for name in "${BACKED_UP_NAMES[@]}"; do
+    if [[ -e "$BACKUP_DIR/$name" || -L "$BACKUP_DIR/$name" ]]; then
+      mv "$BACKUP_DIR/$name" "$FCC_DIR/$name" 2>/dev/null || true
+    fi
+  done
+  rm -rf "$BACKUP_DIR" 2>/dev/null || true
+  ROLLBACK_ACTIVE=0
+  echo "Rollback complete. Previous files restored." >&2
+}
+
 cleanup() {
+  local rc=$?
+  if [[ "$rc" -ne 0 && "${ROLLBACK_ACTIVE:-0}" == "1" ]]; then
+    rollback_update
+  fi
   rm -rf "$STAGING"
   if [[ "$DOWNLOADED" == "1" && -n "${ARCHIVE:-}" ]]; then
     rm -f "$ARCHIVE"
@@ -131,23 +159,50 @@ if [[ -f "$FCC_DIR/data/db/fcc_database.sqlite" ]]; then
   cp -f "$FCC_DIR/data/db/fcc_database.sqlite" "$FCC_DIR/data/db/snapshots/fcc_database_pre_update_${SNAPSHOT_TS}.sqlite" 2>/dev/null || true
   echo "  Created safety snapshot: fcc_database_pre_update_${SNAPSHOT_TS}.sqlite"
 fi
-shopt -s dotglob
+rm -rf "$BACKUP_DIR"
+mkdir -p "$BACKUP_DIR"
+ROLLBACK_ACTIVE=1
+
+shopt -s dotglob nullglob
+# Phase 1: move existing targets to .old so failed copies or npm ci can roll back cleanly.
 for item in "$SRC"/*; do
   name="$(basename "$item")"
   case "$name" in
-    data|logs|caddy|.env) continue ;;
+    data|logs|caddy|.env|.fcc-update-backup.old) continue ;;
   esac
-  rm -rf "$FCC_DIR/$name"
+  if [[ -e "$FCC_DIR/$name" || -L "$FCC_DIR/$name" ]]; then
+    mv "$FCC_DIR/$name" "$BACKUP_DIR/$name"
+    BACKED_UP_NAMES+=("$name")
+  fi
+done
+if [[ ! -e "$SRC/node_modules" && ( -e "$FCC_DIR/node_modules" || -L "$FCC_DIR/node_modules" ) ]]; then
+  mv "$FCC_DIR/node_modules" "$BACKUP_DIR/node_modules"
+  BACKED_UP_NAMES+=("node_modules")
+fi
+
+# Phase 2: copy new files from staging.
+for item in "$SRC"/*; do
+  name="$(basename "$item")"
+  case "$name" in
+    data|logs|caddy|.env|.fcc-update-backup.old) continue ;;
+  esac
+  COPIED_NAMES+=("$name")
   cp -a "$item" "$FCC_DIR/$name"
 done
-shopt -u dotglob
+shopt -u dotglob nullglob
 
 ensure_linux_executables "$FCC_DIR"
 ensure_fcc_cli_command "$FCC_DIR" 1
 ensure_build_tools
 
 echo "Installing dependencies..."
+if [[ ! -e "$SRC/node_modules" ]]; then
+  COPIED_NAMES+=("node_modules")
+fi
 (cd "$FCC_DIR" && npm ci --omit=dev)
+
+ROLLBACK_ACTIVE=0
+rm -rf "$BACKUP_DIR"
 
 NEW_VER="$(node "$SCRIPT_DIR/read-app-version.mjs" 2>/dev/null || echo '?')"
 

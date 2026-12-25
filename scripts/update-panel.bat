@@ -5,7 +5,7 @@ set "RELEASE_URL=https://github.com/LouisFahrenheit/Factorio-Control-Center/rele
 
 set "SCRIPT_DIR=%~dp0"
 if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
-set "FCC_DIR=%SCRIPT_DIR%\.."
+for %%I in ("%SCRIPT_DIR%\..") do set "FCC_DIR=%%~fI"
 if "%FCC_DIR:~-1%"=="\" set "FCC_DIR=%FCC_DIR:~0,-1%"
 
 set "CURRENT_VER=?"
@@ -116,8 +116,14 @@ if not exist "%SRC%\dist\main.js" (
     exit /b 1
 )
 
+set "ARCHIVE_HAS_DEPS=0"
+if exist "%SRC%\node_modules\better-sqlite3\package.json" set "ARCHIVE_HAS_DEPS=1"
+set "BACKUP_DIR=%FCC_DIR%\.fcc-update-backup.old"
+
 call "%SCRIPT_DIR%\stop-panel.bat"
 
+REM Keep swap, copy, dependency install, and rollback in one parenthesized block
+REM so cmd.exe holds it in memory while scripts\update-panel.bat is replaced.
 (
 echo Updating %FCC_DIR% ...
 if exist "%FCC_DIR%\data\db\fcc_database.sqlite" (
@@ -125,46 +131,136 @@ if exist "%FCC_DIR%\data\db\fcc_database.sqlite" (
     copy /Y "%FCC_DIR%\data\db\fcc_database.sqlite" "%FCC_DIR%\data\db\snapshots\fcc_database_pre_update.sqlite" >nul
     echo   Created safety snapshot: fcc_database_pre_update.sqlite
 )
-robocopy "%SRC%" "%FCC_DIR%" /E /XD data logs caddy /XF .env /NFL /NDL /NJH /NJS /nc /ns /np
-if errorlevel 8 (
-    echo ERROR: Update copy failed.
+
+set "UPDATE_FAILED=0"
+set "COPY_STARTED=0"
+set "EXIT_CODE=0"
+
+if exist "%BACKUP_DIR%" rmdir /s /q "%BACKUP_DIR%" 2>nul
+mkdir "%BACKUP_DIR%" 2>nul
+if not exist "%BACKUP_DIR%" (
+    echo ERROR: Could not create backup folder %BACKUP_DIR%.
+    set "UPDATE_FAILED=1"
+)
+
+if "!UPDATE_FAILED!"=="0" (
+    for /d %%D in ("%SRC%\*") do (
+        set "ITEM=%%~nxD"
+        set "SKIP=0"
+        if /I "!ITEM!"=="data" set "SKIP=1"
+        if /I "!ITEM!"=="logs" set "SKIP=1"
+        if /I "!ITEM!"=="caddy" set "SKIP=1"
+        if /I "!ITEM!"==".fcc-update-backup.old" set "SKIP=1"
+        if "!SKIP!"=="0" if "!UPDATE_FAILED!"=="0" if exist "%FCC_DIR%\!ITEM!" (
+            move /Y "%FCC_DIR%\!ITEM!" "%BACKUP_DIR%\!ITEM!" >nul
+            if errorlevel 1 (
+                echo ERROR: Could not back up directory !ITEM!.
+                set "UPDATE_FAILED=1"
+            )
+        )
+    )
+)
+
+if "!UPDATE_FAILED!"=="0" if "%ARCHIVE_HAS_DEPS%"=="0" if exist "%FCC_DIR%\node_modules" (
+    move /Y "%FCC_DIR%\node_modules" "%BACKUP_DIR%\node_modules" >nul
+    if errorlevel 1 (
+        echo ERROR: Could not back up directory node_modules.
+        set "UPDATE_FAILED=1"
+    )
+)
+
+if "!UPDATE_FAILED!"=="0" (
+    for %%F in ("%SRC%\*") do (
+        set "ITEM=%%~nxF"
+        set "SKIP=0"
+        if /I "!ITEM!"==".env" set "SKIP=1"
+        if "!SKIP!"=="0" if "!UPDATE_FAILED!"=="0" if exist "%FCC_DIR%\!ITEM!" (
+            move /Y "%FCC_DIR%\!ITEM!" "%BACKUP_DIR%\!ITEM!" >nul
+            if errorlevel 1 (
+                echo ERROR: Could not back up file !ITEM!.
+                set "UPDATE_FAILED=1"
+            )
+        )
+    )
+)
+
+if "!UPDATE_FAILED!"=="0" (
+    set "COPY_STARTED=1"
+    robocopy "%SRC%" "%FCC_DIR%" /E /XD data logs caddy .fcc-update-backup.old /XF .env /NFL /NDL /NJH /NJS /nc /ns /np
+    if errorlevel 8 (
+        echo ERROR: Update copy failed.
+        set "UPDATE_FAILED=1"
+    )
+)
+
+if "!UPDATE_FAILED!"=="0" (
+    if "%ARCHIVE_HAS_DEPS%"=="1" (
+        echo Dependencies already bundled in archive, skipping npm ci.
+    ) else (
+        pushd "%FCC_DIR%"
+        echo Installing dependencies...
+        call npm ci --omit=dev --ignore-scripts
+        if errorlevel 1 (
+            echo ERROR: npm ci failed.
+            set "UPDATE_FAILED=1"
+        )
+        popd
+    )
+)
+
+if not "!UPDATE_FAILED!"=="0" (
+    echo Rolling back to previous version...
+    if "!COPY_STARTED!"=="1" (
+        for /d %%D in ("%SRC%\*") do (
+            set "ITEM=%%~nxD"
+            set "SKIP=0"
+            if /I "!ITEM!"=="data" set "SKIP=1"
+            if /I "!ITEM!"=="logs" set "SKIP=1"
+            if /I "!ITEM!"=="caddy" set "SKIP=1"
+            if /I "!ITEM!"==".fcc-update-backup.old" set "SKIP=1"
+            if "!SKIP!"=="0" if exist "%FCC_DIR%\!ITEM!" rmdir /s /q "%FCC_DIR%\!ITEM!" 2>nul
+        )
+        if "%ARCHIVE_HAS_DEPS%"=="0" if exist "%FCC_DIR%\node_modules" rmdir /s /q "%FCC_DIR%\node_modules" 2>nul
+        for %%F in ("%SRC%\*") do (
+            set "ITEM=%%~nxF"
+            set "SKIP=0"
+            if /I "!ITEM!"==".env" set "SKIP=1"
+            if "!SKIP!"=="0" if exist "%FCC_DIR%\!ITEM!" del /f /q "%FCC_DIR%\!ITEM!" >nul 2>&1
+        )
+    )
+    if exist "%BACKUP_DIR%" (
+        for /d %%D in ("%BACKUP_DIR%\*") do (
+            move /Y "%%D" "%FCC_DIR%\%%~nxD" >nul 2>&1
+        )
+        for %%F in ("%BACKUP_DIR%\*") do (
+            move /Y "%%F" "%FCC_DIR%\%%~nxF" >nul 2>&1
+        )
+        rmdir /s /q "%BACKUP_DIR%" 2>nul
+    )
     rmdir /s /q "%STAGING%" 2>nul
-    exit /b 1
-)
-
-pushd "%FCC_DIR%"
-if exist "%FCC_DIR%\node_modules\better-sqlite3\package.json" (
-    echo Dependencies already bundled in archive, skipping npm ci.
-    set "NPM_ERR=0"
+    echo Rollback complete. Previous files restored.
+    set "EXIT_CODE=1"
 ) else (
-    echo Installing dependencies...
-    call npm ci --omit=dev --ignore-scripts
-    set "NPM_ERR=!ERRORLEVEL!"
-)
-popd
-rmdir /s /q "%STAGING%" 2>nul
+    rmdir /s /q "%BACKUP_DIR%" 2>nul
+    rmdir /s /q "%STAGING%" 2>nul
 
-if not "!NPM_ERR!"=="0" (
-    echo ERROR: npm ci failed.
-    exit /b 1
-)
+    set "NEW_VER=?"
+    for /f "usebackq delims=" %%V in (`node "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "NEW_VER=%%V"
 
-set "NEW_VER=?"
-for /f "usebackq delims=" %%V in (`node "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "NEW_VER=%%V"
+    echo.
+    echo Update complete: %CURRENT_VER% -^> !NEW_VER!
 
-echo.
-echo Update complete: %CURRENT_VER% -^> !NEW_VER!
-
-sc query "FactorioControlCenter" >nul 2>&1
-if errorlevel 1 (
-    echo You can start the panel with Start.bat -^> 1. Start panel.
-    exit /b 0
+    sc query "FactorioControlCenter" >nul 2>&1
+    if errorlevel 1 (
+        echo You can start the panel with Start.bat -^> 1. Start panel.
+    ) else (
+        echo Starting Windows service...
+        call "%SCRIPT_DIR%\install-service.bat" start
+        if errorlevel 1 (
+            echo Service start failed. Try Start.bat -^> 5. Start service or 1. Start panel.
+        )
+    )
 )
-
-echo Starting Windows service...
-call "%SCRIPT_DIR%\install-service.bat" start
-if errorlevel 1 (
-    echo Service start failed. Try Start.bat -^> 5. Start service or 1. Start panel.
 )
-exit /b 0
-)
+REM Return outside the parenthesized block; cmd.exe swallows exit /b inside (...) after call.
+exit /b !EXIT_CODE!
