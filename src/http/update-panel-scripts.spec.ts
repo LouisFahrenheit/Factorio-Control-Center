@@ -291,5 +291,88 @@ describe('update-panel scripts', () => {
       expect(readFileSync(join(appDir, '.env'), 'utf8')).toBe('KEEP_ENV=1\n');
       expect(existsSync(join(appDir, '.fcc-update-backup.old'))).toBe(false);
     });
+
+    it('runs non-interactively with --yes, --quiet, --archive, and --no-start without stdin', () => {
+      writeFileEnsureDir(
+        join(bundleRoot, 'node_modules', 'better-sqlite3', 'package.json'),
+        JSON.stringify({ name: 'better-sqlite3', version: '13.9.9' }),
+      );
+      const customZipPath = join(tempRoot, 'custom-release.zip');
+      createZipArchive(bundleRoot, customZipPath);
+      writeSha256Sidecar(customZipPath);
+
+      const res = spawnSync(
+        'cmd.exe',
+        [
+          '/c',
+          join(appDir, 'scripts', 'update-panel.bat'),
+          '--yes',
+          '--quiet',
+          '--no-start',
+          '--archive',
+          customZipPath,
+        ],
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${stubBinDir};${process.env.PATH || ''}`,
+          },
+          windowsHide: true,
+        },
+      );
+
+      expect(res.status).toBe(0);
+      expect(readFileSync(join(appDir, 'dist', 'main.js'), 'utf8')).toBe(
+        'new-main',
+      );
+      expect(readFileSync(join(appDir, '.env'), 'utf8')).toBe('KEEP_ENV=1\n');
+    });
+
+    it('supports --help and rejects unknown flags or missing --archive path', () => {
+      const helpRes = spawnSync(
+        'cmd.exe',
+        ['/c', join(appDir, 'scripts', 'update-panel.bat'), '--help'],
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf8',
+          windowsHide: true,
+        },
+      );
+      expect(helpRes.status).toBe(0);
+      expect(helpRes.stdout).toContain('--yes');
+      expect(helpRes.stdout).toContain('--archive');
+
+      const badFlag = spawnSync(
+        'cmd.exe',
+        ['/c', join(appDir, 'scripts', 'update-panel.bat'), '--bogus'],
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf8',
+          windowsHide: true,
+        },
+      );
+      expect(badFlag.status).toBe(1);
+      expect(badFlag.stdout).toContain('Unknown option');
+
+      const missingArchive = spawnSync(
+        'cmd.exe',
+        [
+          '/c',
+          join(appDir, 'scripts', 'update-panel.bat'),
+          '--yes',
+          '--archive',
+          join(tempRoot, 'does-not-exist.zip'),
+        ],
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf8',
+          windowsHide: true,
+        },
+      );
+      expect(missingArchive.status).toBe(1);
+      expect(missingArchive.stdout).toContain('Archive not found');
+    });
   });
 });

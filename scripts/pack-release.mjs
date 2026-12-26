@@ -236,6 +236,8 @@ function stageAppTree(destNest) {
   copyIfExists(join(clientRoot, 'dist'), join(destNest, 'client/dist'));
   mkdirSync(join(destNest, 'scripts'), { recursive: true });
   for (const file of [
+    'check-node.bat',
+    'set-env.mjs',
     'load-bind-port.bat',
     'read-bind-port.mjs',
     'healthcheck.mjs',

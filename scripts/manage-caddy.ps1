@@ -1,7 +1,12 @@
 param(
-  [ValidateSet('menu', 'setup', 'disable', 'status', 'current-domain')]
+  [ValidateSet('menu', 'setup', 'disable', 'status', 'current-domain', 'help')]
   [string]$Action = 'menu',
-  [string]$DomainArg = ''
+  [Alias('Domain')]
+  [string]$DomainArg = '',
+  [switch]$Yes,
+  [switch]$Force,
+  [switch]$Quiet,
+  [switch]$NoHttp3
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,6 +22,35 @@ $CaddyServiceName = 'FactorioControlCenterCaddy'
 $FccServiceName = 'FactorioControlCenter'
 $EnvFile = Join-Path $FccDir '.env'
 $LogsDir = Join-Path $FccDir 'logs'
+$NonInteractive = [bool]($Yes -or $Force -or $Quiet)
+
+function Write-Info([string]$Message, [ConsoleColor]$Color) {
+  if ($Quiet) { return }
+  if ($PSBoundParameters.ContainsKey('Color')) {
+    Write-Host $Message -ForegroundColor $Color
+  } else {
+    Write-Host $Message
+  }
+}
+
+function Show-Usage {
+  Write-Host ''
+  Write-Host 'Factorio Control Center - HTTPS / Domain (Caddy)'
+  Write-Host ''
+  Write-Host 'Usage:'
+  Write-Host '  manage-caddy.ps1 -Action menu'
+  Write-Host '  manage-caddy.ps1 -Action setup -Domain <domain> [-Yes] [-Force] [-Quiet] [-NoHttp3]'
+  Write-Host '  manage-caddy.ps1 -Action disable [-Yes] [-Force] [-Quiet]'
+  Write-Host '  manage-caddy.ps1 -Action status'
+  Write-Host '  manage-caddy.ps1 -Action current-domain'
+  Write-Host ''
+  Write-Host 'Flags:'
+  Write-Host '  -Yes       Skip interactive confirmation prompts'
+  Write-Host '  -Force     Skip confirmation prompts and ignore DNS mismatch warnings'
+  Write-Host '  -Quiet     Non-interactive mode with minimal output'
+  Write-Host '  -NoHttp3   Do not open Windows Firewall port 443/UDP'
+  Write-Host ''
+}
 
 function Test-IsAdmin {
   $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
@@ -96,7 +130,7 @@ function Install-CaddyIfNeeded {
     return $existing
   }
 
-  Write-Host 'Caddy not found. Downloading latest Windows release...'
+  Write-Info 'Caddy not found. Downloading latest Windows release...'
   New-Item -ItemType Directory -Path $CaddyDir -Force | Out-Null
 
   $release = Invoke-RestMethod -Uri 'https://api.github.com/repos/caddyserver/caddy/releases/latest' -Headers @{ 'User-Agent' = 'Factorio-Control-Center' } -TimeoutSec 20
@@ -120,7 +154,7 @@ function Install-CaddyIfNeeded {
     Remove-Item -Path $tmpExtract -Recurse -Force -ErrorAction SilentlyContinue
   }
 
-  Write-Host "Installed Caddy to $CaddyExeLocal"
+  Write-Info "Installed Caddy to $CaddyExeLocal"
   return $CaddyExeLocal
 }
 
@@ -174,7 +208,7 @@ function Test-DomainDns([string]$Domain) {
   } catch {}
 
   if ($domainIps -contains $serverIp) {
-    Write-Host "DNS verified: $Domain -> $serverIp"
+    Write-Info "DNS verified: $Domain -> $serverIp"
     return $true
   }
 
@@ -185,7 +219,7 @@ function Test-DomainDns([string]$Domain) {
         foreach ($cidr in $cfRanges) {
           $c = $cidr.Trim()
           if ($c -and (Test-IpInCidr $dip $c)) {
-            Write-Host "DNS verified: $Domain is proxied through Cloudflare ($dip)."
+            Write-Info "DNS verified: $Domain is proxied through Cloudflare ($dip)."
             return $true
           }
         }
@@ -194,6 +228,15 @@ function Test-DomainDns([string]$Domain) {
   }
 
   $shown = if ($domainIps.Count -gt 0) { $domainIps -join ', ' } else { '<none>' }
+  if ($Force -or $Yes) {
+    Write-Info "WARNING: $Domain resolves to '$shown' (server public IP: $serverIp). Continuing due to -Force/-Yes." Yellow
+    return $true
+  }
+  if ($Quiet) {
+    Write-Host "ERROR: $Domain resolves to '$shown' (server public IP: $serverIp). Re-run with -Force to override." -ForegroundColor Red
+    return $false
+  }
+
   Write-Host "WARNING: $Domain resolves to '$shown' (server public IP: $serverIp)." -ForegroundColor Yellow
   Write-Host "Let's Encrypt certificates require DNS A record to point to this server (and ports 80/443 forwarded if behind NAT)."
   $confirm = Read-Host 'Continue anyway? [y/N]'
@@ -203,20 +246,26 @@ function Test-DomainDns([string]$Domain) {
 function Open-FirewallPorts {
   $rules = @(
     @{ Name = 'FCC Caddy HTTP (80)'; Proto = 'TCP'; Port = '80' },
-    @{ Name = 'FCC Caddy HTTPS (443 TCP)'; Proto = 'TCP'; Port = '443' },
-    @{ Name = 'FCC Caddy HTTP/3 (443 UDP)'; Proto = 'UDP'; Port = '443' }
+    @{ Name = 'FCC Caddy HTTPS (443 TCP)'; Proto = 'TCP'; Port = '443' }
   )
+  if (-not $NoHttp3) {
+    $rules += @{ Name = 'FCC Caddy HTTP/3 (443 UDP)'; Proto = 'UDP'; Port = '443' }
+  }
   foreach ($r in $rules) {
     & netsh advfirewall firewall delete rule name="$($r.Name)" >$null 2>&1
     & netsh advfirewall firewall add rule name="$($r.Name)" dir=in action=allow protocol=$($r.Proto) localport=$($r.Port) >$null 2>&1
   }
-  Write-Host 'Configured Windows Firewall rules for ports 80/TCP, 443/TCP, and 443/UDP.'
+  if ($NoHttp3) {
+    Write-Info 'Configured Windows Firewall rules for ports 80/TCP and 443/TCP.'
+  } else {
+    Write-Info 'Configured Windows Firewall rules for ports 80/TCP, 443/TCP, and 443/UDP.'
+  }
 }
 
 function Restart-FccServiceIfRunning {
   $svc = Get-Service -Name $FccServiceName -ErrorAction SilentlyContinue
   if ($svc -and $svc.Status -eq 'Running') {
-    Write-Host "Restarting $FccServiceName service to apply network bind..."
+    Write-Info "Restarting $FccServiceName service to apply network bind..."
     Restart-Service -Name $FccServiceName -Force
   }
 }
@@ -241,8 +290,8 @@ function Start-OrReloadCaddyService([string]$CaddyExe) {
     return
   }
 
-  $args = "run --config `"$CaddyfilePath`" --adapter caddyfile"
-  & $NssmExe install $CaddyServiceName $CaddyExe $args | Out-Null
+  $caddyArgs = "run --config `"$CaddyfilePath`" --adapter caddyfile"
+  & $NssmExe install $CaddyServiceName $CaddyExe $caddyArgs | Out-Null
   if ($LASTEXITCODE -ne 0) { throw 'Failed to install Caddy Windows service via NSSM.' }
   & $NssmExe set $CaddyServiceName AppDirectory $CaddyDir | Out-Null
   & $NssmExe set $CaddyServiceName DisplayName 'Factorio Control Center Caddy' | Out-Null
@@ -256,9 +305,13 @@ function Start-OrReloadCaddyService([string]$CaddyExe) {
 }
 
 function Enable-Https([string]$InputDomain) {
-  if (-not (Assert-Admin)) { return }
+  if (-not (Assert-Admin)) { return $false }
 
   if (-not $InputDomain) {
+    if ($NonInteractive) {
+      Write-Host 'ERROR: Domain is required in non-interactive mode (pass -Domain <domain>).' -ForegroundColor Red
+      return $false
+    }
     $cur = Get-CurrentDomain
     if ($cur) {
       $InputDomain = Read-Host "Enter domain for HTTPS (current: $cur)"
@@ -269,20 +322,20 @@ function Enable-Https([string]$InputDomain) {
 
   $domain = Format-Domain $InputDomain
   if (-not $domain) {
-    Write-Host 'No domain entered. Cancelled.'
-    return
+    Write-Info 'No domain entered. Cancelled.'
+    return $false
   }
   if (-not (Test-ValidDomain $domain)) {
     Write-Host "ERROR: '$domain' is not a valid domain name (IP addresses cannot obtain Let's Encrypt certificates)." -ForegroundColor Red
-    return
+    return $false
   }
 
   $backendPort = Read-FccPort
-  if (-not (Test-Ports80And443 $backendPort)) { return }
-  if (-not (Test-DomainDns $domain)) { return }
+  if (-not (Test-Ports80And443 $backendPort)) { return $false }
+  if (-not (Test-DomainDns $domain)) { return $false }
 
   if ($backendPort -eq '80' -or $backendPort -eq '443') {
-    Write-Host "Switching internal panel port from $backendPort to 8080 so Caddy can bind 80/443..."
+    Write-Info "Switching internal panel port from $backendPort to 8080 so Caddy can bind 80/443..."
     Set-EnvVar 'PORT' '8080'
     $backendPort = '8080'
   }
@@ -316,27 +369,30 @@ $domain {
   Start-OrReloadCaddyService $caddyExe
   Restart-FccServiceIfRunning
 
-  Write-Host ''
-  Write-Host 'HTTPS enabled via Caddy!' -ForegroundColor Green
-  Write-Host "  Public URL:    https://$domain/"
-  Write-Host "  Internal bind: 127.0.0.1:$backendPort"
-  Write-Host ''
+  Write-Info ''
+  Write-Info 'HTTPS enabled via Caddy!' Green
+  Write-Info "  Public URL:    https://$domain/"
+  Write-Info "  Internal bind: 127.0.0.1:$backendPort"
+  Write-Info ''
+  return $true
 }
 
 function Disable-Https {
-  if (-not (Assert-Admin)) { return }
+  if (-not (Assert-Admin)) { return $false }
   $cur = Get-CurrentDomain
   $svc = Get-Service -Name $CaddyServiceName -ErrorAction SilentlyContinue
   if (-not $cur -and -not (Test-Path $CaddyfilePath) -and -not $svc) {
-    Write-Host 'Caddy HTTPS is not currently configured for Factorio Control Center.'
-    return
+    Write-Info 'Caddy HTTPS is not currently configured for Factorio Control Center.'
+    return $true
   }
 
-  $suffix = if ($cur) { " for $cur" } else { '' }
-  $confirm = Read-Host "Disable Caddy HTTPS$suffix and expose panel directly on 0.0.0.0? [y/N]"
-  if ($confirm -notmatch '^[Yy]$') {
-    Write-Host 'Cancelled.'
-    return
+  if (-not $NonInteractive) {
+    $suffix = if ($cur) { " for $cur" } else { '' }
+    $confirm = Read-Host "Disable Caddy HTTPS$suffix and expose panel directly on 0.0.0.0? [y/N]"
+    if ($confirm -notmatch '^[Yy]$') {
+      Write-Info 'Cancelled.'
+      return $false
+    }
   }
 
   if ($svc) {
@@ -357,7 +413,8 @@ function Disable-Https {
   Restart-FccServiceIfRunning
 
   $backendPort = Read-FccPort
-  Write-Host "HTTPS disabled. Panel listens on http://0.0.0.0:$backendPort/"
+  Write-Info "HTTPS disabled. Panel listens on http://0.0.0.0:$backendPort/"
+  return $true
 }
 
 function Show-Status {
@@ -409,12 +466,12 @@ function Show-Menu {
     switch ($choice) {
       '1' {
         Write-Host ''
-        try { Enable-Https '' } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
+        try { [void](Enable-Https '') } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
         [void](Read-Host 'Press Enter')
       }
       '2' {
         Write-Host ''
-        try { Disable-Https } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
+        try { [void](Disable-Https) } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
         [void](Read-Host 'Press Enter')
       }
       '3' {
@@ -428,9 +485,14 @@ function Show-Menu {
 }
 
 switch ($Action) {
+  'help' { Show-Usage; exit 0 }
   'menu' { Show-Menu }
-  'setup' { Enable-Https $DomainArg }
-  'disable' { Disable-Https }
+  'setup' {
+    if (-not (Enable-Https $DomainArg)) { exit 1 }
+  }
+  'disable' {
+    if (-not (Disable-Https)) { exit 1 }
+  }
   'status' { Show-Status }
   'current-domain' { Write-Output (Get-CurrentDomain) }
 }

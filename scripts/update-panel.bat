@@ -8,20 +8,118 @@ if "%SCRIPT_DIR:~-1%"=="\" set "SCRIPT_DIR=%SCRIPT_DIR:~0,-1%"
 for %%I in ("%SCRIPT_DIR%\..") do set "FCC_DIR=%%~fI"
 if "%FCC_DIR:~-1%"=="\" set "FCC_DIR=%FCC_DIR:~0,-1%"
 
-set "CURRENT_VER=?"
-for /f "usebackq delims=" %%V in (`node "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "CURRENT_VER=%%V"
+set "OPT_YES=0"
+set "OPT_QUIET=0"
+set "OPT_NO_START=0"
+set "OPT_ARCHIVE="
 
+:parse_args
+if "%~1"=="" goto args_done
+if /I "%~1"=="--help" goto show_usage
+if /I "%~1"=="-h" goto show_usage
+if "%~1"=="/?" goto show_usage
+if /I "%~1"=="--yes" (
+    set "OPT_YES=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="-y" (
+    set "OPT_YES=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="--force" (
+    set "OPT_YES=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="--quiet" (
+    set "OPT_QUIET=1"
+    set "OPT_YES=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="-q" (
+    set "OPT_QUIET=1"
+    set "OPT_YES=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="--no-start" (
+    set "OPT_NO_START=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="--archive" goto opt_archive
+echo ERROR: Unknown option: %~1
+echo Run "update-panel.bat --help" for usage.
+exit /b 1
+
+:opt_archive
+if "%~2"=="" (
+    echo ERROR: Missing value for --archive.
+    exit /b 1
+)
+set "OPT_ARCHIVE=%~2"
+shift
+shift
+goto parse_args
+
+:show_usage
 echo.
-echo Factorio Control Center - update
-echo Current version: %CURRENT_VER%
+echo Factorio Control Center - Update
 echo.
-echo WARNING: The panel will be stopped. data\ and .env are kept.
-echo          Back up data\ and .env before continuing.
+echo Usage:
+echo   update-panel.bat [options]
 echo.
+echo Options:
+echo   --yes, -y, --force   Skip confirmation prompt
+echo   --quiet, -q          Non-interactive mode with minimal output ^(implies --yes^)
+echo   --archive ^<path^>     Update from a specific local .zip release archive
+echo   --no-start           Do not restart the Windows service after updating
+echo   --help, -h           Show this help message
+echo.
+exit /b 0
+
+:args_done
+set "NODE_EXE=node"
+if exist "%SCRIPT_DIR%\check-node.bat" (
+    call "%SCRIPT_DIR%\check-node.bat"
+    if errorlevel 1 exit /b 1
+)
+
+set "CURRENT_VER=?"
+for /f "usebackq delims=" %%V in (`"%NODE_EXE%" "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "CURRENT_VER=%%V"
+
+if "%OPT_QUIET%"=="0" (
+    echo.
+    echo Factorio Control Center - update
+    echo Current version: %CURRENT_VER%
+    echo.
+    echo WARNING: The panel will be stopped. data\ and .env are kept.
+    echo          Back up data\ and .env before continuing.
+    echo.
+)
 
 set "ARCHIVE="
 set "ARCHIVE_SOURCE="
 set "UPDATE_PLAN="
+
+if defined OPT_ARCHIVE goto use_opt_archive
+goto auto_find_archive
+
+:use_opt_archive
+if not exist "%OPT_ARCHIVE%" (
+    echo ERROR: Archive not found: %OPT_ARCHIVE%
+    exit /b 1
+)
+set "ARCHIVE=%OPT_ARCHIVE%"
+set "ARCHIVE_SOURCE=local"
+set "UPDATE_PLAN=Specified archive"
+goto show_plan
+
+:auto_find_archive
+
 call :find_local_archive
 if not errorlevel 1 goto show_plan
 
@@ -58,33 +156,42 @@ for /f "delims=" %%F in ('dir /b /O-D "%FCC_DIR%\..\factorio-control-center-*-wi
 exit /b 1
 
 :show_plan
-echo Update source: !UPDATE_PLAN!
-echo   !ARCHIVE!
-echo.
-set /p "CONFIRM=Start update? [y/N]: "
-if /I not "!CONFIRM!"=="y" (
-    echo Update cancelled.
-    exit /b 0
+if "%OPT_QUIET%"=="0" (
+    echo Update source: !UPDATE_PLAN!
+    echo   !ARCHIVE!
+    echo.
 )
-echo.
-
-if /I "!ARCHIVE_SOURCE!"=="download" (
-    set "ARCHIVE=%TEMP%\fcc-update-download.zip"
-    if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
-    node "%SCRIPT_DIR%\verify-release-archive.mjs" --download "factorio-control-center-win.zip" "!ARCHIVE!"
-    if errorlevel 1 (
-        if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
-        echo Put factorio-control-center-win.zip next to the panel folder and retry.
-        exit /b 1
+if "%OPT_YES%"=="0" (
+    set /p "CONFIRM=Start update? [y/N]: "
+    if /I not "!CONFIRM!"=="y" (
+        echo Update cancelled.
+        exit /b 0
     )
-) else (
-    node "%SCRIPT_DIR%\verify-release-archive.mjs" --local "!ARCHIVE!"
-    if errorlevel 1 exit /b 1
+    echo.
 )
 
-echo Using archive:
-echo   !ARCHIVE!
-echo.
+if /I "!ARCHIVE_SOURCE!"=="download" goto verify_download_archive
+"%NODE_EXE%" "%SCRIPT_DIR%\verify-release-archive.mjs" --local "!ARCHIVE!"
+if errorlevel 1 exit /b 1
+goto archive_verified
+
+:verify_download_archive
+set "ARCHIVE=%TEMP%\fcc-update-download.zip"
+if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
+"%NODE_EXE%" "%SCRIPT_DIR%\verify-release-archive.mjs" --download "factorio-control-center-win.zip" "!ARCHIVE!"
+if errorlevel 1 (
+    if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
+    echo Put factorio-control-center-win.zip next to the panel folder and retry.
+    exit /b 1
+)
+
+:archive_verified
+
+if "%OPT_QUIET%"=="0" (
+    echo Using archive:
+    echo   !ARCHIVE!
+    echo.
+)
 
 set "STAGING=%TEMP%\fcc-update-%RANDOM%%RANDOM%"
 mkdir "%STAGING%" 2>nul
@@ -94,7 +201,7 @@ if not exist "%STAGING%" (
     exit /b 1
 )
 
-echo Extracting...
+if "%OPT_QUIET%"=="0" echo Extracting...
 tar -xf "!ARCHIVE!" -C "%STAGING%"
 set "TAR_ERR=!ERRORLEVEL!"
 if /I "!ARCHIVE_SOURCE!"=="download" if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
@@ -120,16 +227,20 @@ set "ARCHIVE_HAS_DEPS=0"
 if exist "%SRC%\node_modules\better-sqlite3\package.json" set "ARCHIVE_HAS_DEPS=1"
 set "BACKUP_DIR=%FCC_DIR%\.fcc-update-backup.old"
 
-call "%SCRIPT_DIR%\stop-panel.bat"
+if "%OPT_QUIET%"=="1" (
+    call "%SCRIPT_DIR%\stop-panel.bat" >nul
+) else (
+    call "%SCRIPT_DIR%\stop-panel.bat"
+)
 
 REM Keep swap, copy, dependency install, and rollback in one parenthesized block
 REM so cmd.exe holds it in memory while scripts\update-panel.bat is replaced.
 (
-echo Updating %FCC_DIR% ...
+if "%OPT_QUIET%"=="0" echo Updating %FCC_DIR% ...
 if exist "%FCC_DIR%\data\db\fcc_database.sqlite" (
     if not exist "%FCC_DIR%\data\db\snapshots" mkdir "%FCC_DIR%\data\db\snapshots"
     copy /Y "%FCC_DIR%\data\db\fcc_database.sqlite" "%FCC_DIR%\data\db\snapshots\fcc_database_pre_update.sqlite" >nul
-    echo   Created safety snapshot: fcc_database_pre_update.sqlite
+    if "%OPT_QUIET%"=="0" echo   Created safety snapshot: fcc_database_pre_update.sqlite
 )
 
 set "UPDATE_FAILED=0"
@@ -195,10 +306,10 @@ if "!UPDATE_FAILED!"=="0" (
 
 if "!UPDATE_FAILED!"=="0" (
     if "%ARCHIVE_HAS_DEPS%"=="1" (
-        echo Dependencies already bundled in archive, skipping npm ci.
+        if "%OPT_QUIET%"=="0" echo Dependencies already bundled in archive, skipping npm ci.
     ) else (
         pushd "%FCC_DIR%"
-        echo Installing dependencies...
+        if "%OPT_QUIET%"=="0" echo Installing dependencies...
         call npm ci --omit=dev --ignore-scripts
         if errorlevel 1 (
             echo ERROR: npm ci failed.
@@ -245,19 +356,29 @@ if not "!UPDATE_FAILED!"=="0" (
     rmdir /s /q "%STAGING%" 2>nul
 
     set "NEW_VER=?"
-    for /f "usebackq delims=" %%V in (`node "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "NEW_VER=%%V"
+    for /f "usebackq delims=" %%V in (`"%NODE_EXE%" "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "NEW_VER=%%V"
 
-    echo.
-    echo Update complete: %CURRENT_VER% -^> !NEW_VER!
+    if "%OPT_QUIET%"=="0" (
+        echo.
+        echo Update complete: %CURRENT_VER% -^> !NEW_VER!
+    )
 
-    sc query "FactorioControlCenter" >nul 2>&1
-    if errorlevel 1 (
-        echo You can start the panel with Start.bat -^> 1. Start panel.
+    if "%OPT_NO_START%"=="1" (
+        if "%OPT_QUIET%"=="0" echo Skipping service start ^(--no-start^).
     ) else (
-        echo Starting Windows service...
-        call "%SCRIPT_DIR%\install-service.bat" start
+        sc query "FactorioControlCenter" >nul 2>&1
         if errorlevel 1 (
-            echo Service start failed. Try Start.bat -^> 5. Start service or 1. Start panel.
+            if "%OPT_QUIET%"=="0" echo You can start the panel with Start.bat -^> 1. Start panel.
+        ) else (
+            if "%OPT_QUIET%"=="0" echo Starting Windows service...
+            if "%OPT_QUIET%"=="1" (
+                call "%SCRIPT_DIR%\install-service.bat" start --quiet
+            ) else (
+                call "%SCRIPT_DIR%\install-service.bat" start
+            )
+            if errorlevel 1 (
+                echo ERROR: Service start failed. Try Start.bat -^> 5. Start service or 1. Start panel.
+            )
         )
     )
 )

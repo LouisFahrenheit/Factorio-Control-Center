@@ -5,34 +5,51 @@ set "FCC_DIR=%~dp0"
 if "%FCC_DIR:~-1%"=="\" set "FCC_DIR=%FCC_DIR:~0,-1%"
 set "FCC_ROOT_DIR=%FCC_DIR%"
 
+set "CLI_MODE=0"
+set "SUBCMD=%~1"
+if defined SUBCMD set "CLI_MODE=1"
+
+if /I "%SUBCMD%"=="--help" goto show_help
+if /I "%SUBCMD%"=="-h" goto show_help
+if /I "%SUBCMD%"=="help" goto show_help
+if "%SUBCMD%"=="/?" goto show_help
+
 if not exist "%FCC_DIR%\package.json" (
     echo ERROR: package.json not found at %FCC_DIR%
-    pause
+    if "%CLI_MODE%"=="0" pause
     exit /b 1
 )
 
 cd /d "%FCC_DIR%"
-call "%FCC_DIR%\scripts\load-bind-port.bat"
 
+if exist "%FCC_DIR%\scripts\check-node.bat" goto run_check_node
 where node >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Node.js not found. Install from https://nodejs.org/
-    pause
+    echo ERROR: Node.js 24 LTS not found. Install via: winget install OpenJS.NodeJS.LTS
+    if "%CLI_MODE%"=="0" pause
+    exit /b 1
+)
+set "NODE_EXE=node"
+goto after_check_node
+
+:run_check_node
+call "%FCC_DIR%\scripts\check-node.bat"
+if errorlevel 1 (
+    if "%CLI_MODE%"=="0" pause
     exit /b 1
 )
 
+:after_check_node
+
+call "%FCC_DIR%\scripts\load-bind-port.bat"
 call :detect_release
 call :ensure_deps
 
-if /I "%~1"=="backup" (
-    shift
-    node "%FCC_DIR%\scripts\fcc-backup.mjs" %1 %2 %3 %4 %5 %6 %7 %8
-    exit /b !ERRORLEVEL!
-)
+if "%CLI_MODE%"=="1" goto dispatch_cli
 
 :menu
 set "UPDATE_MSG="
-for /f "usebackq delims=" %%A in (`node "%FCC_DIR%\scripts\check-update.mjs" 2^>nul`) do set "UPDATE_MSG= %%A"
+for /f "usebackq delims=" %%A in (`"%NODE_EXE%" "%FCC_DIR%\scripts\check-update.mjs" 2^>nul`) do set "UPDATE_MSG= %%A"
 cls
 echo.
 echo  Factorio Control Center!UPDATE_MSG!
@@ -66,6 +83,257 @@ if "%ACTION%"=="11" goto manage_backups
 if "%ACTION%"=="12" exit /b 0
 goto menu
 
+:show_help
+echo.
+echo Factorio Control Center - Windows Launcher ^& CLI
+echo.
+echo Usage:
+echo   Start.bat                           Open interactive menu
+echo   Start.bat ^<command^> [options]       Run non-interactively ^(no pause^)
+echo.
+echo Commands:
+echo   start [--foreground] [--quiet]      Start panel process
+echo   stop                                Stop running panel / service
+echo   status                              Show panel and service status
+echo   logs                                Show panel log
+echo   install-service [options]           Install Windows service ^(NSSM^)
+echo       --host ^<ip^> --port ^<port^> --public-url ^<url^>
+echo       --public-host ^<h^> --public-port ^<p^> --data-dir ^<dir^>
+echo       --no-caddy --no-start --quiet
+echo   remove-service [--quiet]            Remove Windows service
+echo   start-service [--quiet]             Start Windows service
+echo   stop-service [--quiet]              Stop Windows service
+echo   service-status                      Query Windows service status
+echo   update [options]                    Update panel
+echo       --yes --quiet --archive ^<zip^> --no-start
+echo   caddy ^<action^> [options]            Manage Caddy HTTPS
+echo       setup ^<domain^> [--yes] [--force] [--quiet] [--no-http3]
+echo       disable [--yes] [--force] [--quiet]
+echo       status ^| current-domain ^| menu
+echo   backup [args...]                    Backup / restore CLI
+echo   help, --help, -h                    Show this help message
+echo.
+exit /b 0
+
+:dispatch_cli
+shift
+set "REST_ARGS="
+:collect_rest
+if "%~1"=="" goto rest_ready
+if not defined REST_ARGS set "REST_ARGS=%1"& shift& goto collect_rest
+set "REST_ARGS=%REST_ARGS% %1"
+shift
+goto collect_rest
+
+:rest_ready
+if /I "%SUBCMD%"=="backup" (
+    "%NODE_EXE%" "%FCC_DIR%\scripts\fcc-backup.mjs" %REST_ARGS%
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="start" goto cli_start
+if /I "%SUBCMD%"=="stop" (
+    call "%FCC_DIR%\scripts\stop-panel.bat"
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="status" (
+    call "%FCC_DIR%\scripts\panel-status.bat"
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="logs" (
+    call "%FCC_DIR%\scripts\show-logs.bat"
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="install-service" (
+    call "%FCC_DIR%\scripts\install-service.bat" install %REST_ARGS%
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="remove-service" (
+    call "%FCC_DIR%\scripts\install-service.bat" remove %REST_ARGS%
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="start-service" (
+    call "%FCC_DIR%\scripts\install-service.bat" start %REST_ARGS%
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="stop-service" (
+    call "%FCC_DIR%\scripts\install-service.bat" stop %REST_ARGS%
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="service-status" (
+    call "%FCC_DIR%\scripts\install-service.bat" status
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="update" (
+    call "%FCC_DIR%\scripts\update-panel.bat" %REST_ARGS%
+    exit /b !ERRORLEVEL!
+)
+if /I "%SUBCMD%"=="caddy" goto cli_caddy
+
+echo ERROR: Unknown command "%SUBCMD%".
+echo Run "Start.bat --help" for usage.
+exit /b 1
+
+:cli_start
+set "CLI_FG=0"
+set "CLI_QUIET=0"
+call :parse_cli_start_args %REST_ARGS%
+if errorlevel 1 exit /b 1
+
+call :ensure_port_free %NEST_PORT% Panel
+if errorlevel 1 exit /b 1
+
+if not exist "%FCC_DIR%\dist\main.js" (
+    echo ERROR: dist\main.js missing. Build first or install a release archive.
+    exit /b 1
+)
+if "%FCC_RELEASE%"=="0" if not exist "%FCC_DIR%\client\dist\index.html" (
+    echo ERROR: client\dist\index.html missing. Use StartDEV.bat to build from source.
+    exit /b 1
+)
+
+if "%CLI_FG%"=="1" (
+    "%NODE_EXE%" "%FCC_DIR%\dist\main.js"
+    exit /b !ERRORLEVEL!
+)
+
+for /f "usebackq delims=" %%V in (`"%NODE_EXE%" "%FCC_DIR%\scripts\read-app-version.mjs" 2^>nul`) do set "APP_VERSION=%%V"
+if "%CLI_QUIET%"=="0" (
+    echo Starting panel v!APP_VERSION! ...
+    echo Open: %PANEL_URL%
+)
+start "Factorio Control Center" /D "%FCC_DIR%" cmd /k "set FCC_ROOT_DIR=%FCC_ROOT_DIR%&& "%NODE_EXE%" dist\main"
+exit /b 0
+
+:parse_cli_start_args
+if "%~1"=="" exit /b 0
+if /I "%~1"=="--foreground" (
+    set "CLI_FG=1"
+    shift
+    goto parse_cli_start_args
+)
+if /I "%~1"=="--quiet" (
+    set "CLI_QUIET=1"
+    shift
+    goto parse_cli_start_args
+)
+if /I "%~1"=="-q" (
+    set "CLI_QUIET=1"
+    shift
+    goto parse_cli_start_args
+)
+echo ERROR: Unknown option for start: %~1
+exit /b 1
+
+:cli_caddy
+call :run_cli_caddy %REST_ARGS%
+exit /b !ERRORLEVEL!
+
+:run_cli_caddy
+set "CADDY_ACTION=%~1"
+if not defined CADDY_ACTION set "CADDY_ACTION=menu"
+if /I "%CADDY_ACTION%"=="--help" set "CADDY_ACTION=help"
+if /I "%CADDY_ACTION%"=="-h" set "CADDY_ACTION=help"
+if "%CADDY_ACTION%"=="/?" set "CADDY_ACTION=help"
+if not "%~1"=="" shift
+
+set "CADDY_DOMAIN="
+set "CADDY_PS_FLAGS="
+
+:parse_caddy_args
+if "%~1"=="" goto invoke_caddy_ps
+if /I "%~1"=="--help" (
+    set "CADDY_ACTION=help"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="-h" (
+    set "CADDY_ACTION=help"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="--yes" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Yes"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="-y" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Yes"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="-Yes" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Yes"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="--force" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Force"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="-Force" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Force"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="--quiet" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Quiet"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="-q" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Quiet"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="-Quiet" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -Quiet"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="--no-http3" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -NoHttp3"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="-NoHttp3" (
+    set "CADDY_PS_FLAGS=!CADDY_PS_FLAGS! -NoHttp3"
+    shift
+    goto parse_caddy_args
+)
+if /I "%~1"=="--domain" goto opt_caddy_domain
+if /I "%~1"=="-Domain" goto opt_caddy_domain
+set "CUR_CADDY_ARG=%~1"
+if "!CUR_CADDY_ARG:~0,1!"=="-" (
+    echo ERROR: Unknown option for caddy: %~1
+    exit /b 1
+)
+if not defined CADDY_DOMAIN (
+    set "CADDY_DOMAIN=%~1"
+    shift
+    goto parse_caddy_args
+)
+echo ERROR: Unexpected argument for caddy: %~1
+exit /b 1
+
+:opt_caddy_domain
+if "%~2"=="" (
+    echo ERROR: Missing value for %~1.
+    exit /b 1
+)
+set "CADDY_DOMAIN=%~2"
+shift
+shift
+goto parse_caddy_args
+
+:invoke_caddy_ps
+if defined CADDY_DOMAIN (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%FCC_DIR%\scripts\manage-caddy.ps1" -Action "%CADDY_ACTION%" -Domain "%CADDY_DOMAIN%" %CADDY_PS_FLAGS%
+) else (
+    powershell -NoProfile -ExecutionPolicy Bypass -File "%FCC_DIR%\scripts\manage-caddy.ps1" -Action "%CADDY_ACTION%" %CADDY_PS_FLAGS%
+)
+exit /b !ERRORLEVEL!
+
 :start_panel
 call :ensure_port_free %NEST_PORT% Panel
 if errorlevel 1 (
@@ -86,11 +354,11 @@ if not exist "%FCC_DIR%\dist\main.js" (
     pause
     goto menu
 )
-for /f "usebackq delims=" %%V in (`node "%FCC_DIR%\scripts\read-app-version.mjs" 2^>nul`) do set "APP_VERSION=%%V"
+for /f "usebackq delims=" %%V in (`"%NODE_EXE%" "%FCC_DIR%\scripts\read-app-version.mjs" 2^>nul`) do set "APP_VERSION=%%V"
 echo.
 echo Starting panel v!APP_VERSION! ...
 echo Open: %PANEL_URL%
-start "Factorio Control Center" /D "%FCC_DIR%" cmd /k "set FCC_ROOT_DIR=%FCC_ROOT_DIR%&& node dist\main"
+start "Factorio Control Center" /D "%FCC_DIR%" cmd /k "set FCC_ROOT_DIR=%FCC_ROOT_DIR%&& "%NODE_EXE%" dist\main"
 timeout /t 3 /nobreak >nul
 pause
 goto menu
@@ -154,7 +422,7 @@ call "%FCC_DIR%\scripts\load-bind-port.bat"
 goto menu
 
 :manage_backups
-node "%FCC_DIR%\scripts\fcc-backup.mjs"
+"%NODE_EXE%" "%FCC_DIR%\scripts\fcc-backup.mjs"
 goto menu
 
 :require_admin
