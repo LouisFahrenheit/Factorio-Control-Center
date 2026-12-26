@@ -25,6 +25,7 @@ function localizeTlsError(err: string, t: (key: string) => string): string {
     web_panel_restart_failed: 'web_panel_restart_failed_msg',
     web_panel_failed_to_start: 'web_panel_restart_failed_msg',
     web_panel_port_in_use: 'web_panel_restart_failed_msg',
+    web_panel_invalid_public_url: 'web_panel_invalid_public_url',
   };
   const key = map[k];
   if (key) {
@@ -536,6 +537,7 @@ export function useProgramSettings(
           parseInt(String(draft.listen_port ?? 8080), 10) || 8080,
         ),
       ),
+      public_url: String(draft.public_url || '').trim(),
       public_host: String(draft.public_host || '').trim(),
       public_port,
     };

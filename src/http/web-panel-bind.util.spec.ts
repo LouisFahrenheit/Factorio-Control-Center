@@ -1,9 +1,12 @@
 import {
   unixNonRootNoPrivilegedBind,
   webPanelTlsEffective,
+  parsePublicUrl,
   resolveBindPort,
+  resolveDisplayScheme,
   resolveDisplayPort,
   resolveDisplayHost,
+  resolveDisplayUrl,
   captureRuntimeSnapshot,
   runtimeNeedsRestart,
   customBindPortRequiresElevation,
@@ -18,8 +21,10 @@ describe('web-panel-bind.util', () => {
     debug_logs: false,
     listen_host: '0.0.0.0',
     listen_port: 8080,
+    public_url: '',
     public_host: '',
     public_port: '0',
+    block_hybrid_downgrade: true,
     tls_enabled: false,
     tls_certfile: '',
     tls_keyfile: '',
@@ -110,6 +115,58 @@ describe('web-panel-bind.util', () => {
       expect(
         resolveDisplayHost(createMockWp({ listen_host: '192.168.1.10' })),
       ).toBe('192.168.1.10');
+    });
+  });
+
+  describe('parsePublicUrl, resolveDisplayScheme, and resolveDisplayUrl', () => {
+    it('parses valid http and https URLs and omits default ports from origin/url', () => {
+      expect(parsePublicUrl('https://Factorio.Example.com/')).toEqual({
+        scheme: 'https',
+        host: 'factorio.example.com',
+        port: 443,
+        origin: 'https://factorio.example.com',
+        url: 'https://factorio.example.com/',
+      });
+      expect(parsePublicUrl('https://panel.example.com:8443/sub')).toEqual({
+        scheme: 'https',
+        host: 'panel.example.com',
+        port: 8443,
+        origin: 'https://panel.example.com:8443',
+        url: 'https://panel.example.com:8443/',
+      });
+      expect(parsePublicUrl('ftp://bad.example.com')).toBeNull();
+      expect(parsePublicUrl('not-a-url')).toBeNull();
+    });
+
+    it('uses PUBLIC_URL scheme/host/port even when built-in TLS is disabled behind a reverse proxy', () => {
+      const wp = createMockWp({
+        tls_enabled: false,
+        listen_host: '127.0.0.1',
+        listen_port: 8080,
+        public_url: 'https://factorio.raiden.company',
+        public_host: 'ignored.example.com',
+        public_port: '9000',
+      });
+
+      expect(resolveDisplayScheme(wp)).toBe('https');
+      expect(resolveDisplayHost(wp)).toBe('factorio.raiden.company');
+      expect(resolveDisplayPort(wp, 8080)).toBe(443);
+      expect(resolveDisplayUrl(wp, 8080)).toBe(
+        'https://factorio.raiden.company/',
+      );
+    });
+
+    it('infers https scheme for legacy PUBLIC_HOST + PUBLIC_PORT=443 without printing :443', () => {
+      const wp = createMockWp({
+        tls_enabled: false,
+        public_host: 'factorio.raiden.company',
+        public_port: '443',
+      });
+
+      expect(resolveDisplayScheme(wp)).toBe('https');
+      expect(resolveDisplayUrl(wp, 8080)).toBe(
+        'https://factorio.raiden.company/',
+      );
     });
   });
 

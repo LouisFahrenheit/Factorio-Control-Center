@@ -19,8 +19,10 @@ export interface ProxyDiagnosticsResponse {
   tlsEnabled: boolean;
   listenHost: string;
   listenPort: number;
+  publicUrl?: string;
   publicHost: string;
   publicPort: string;
+  effectivePublicUrl?: string;
   proxyHeadersPresent: boolean;
   headers: {
     host: string;
@@ -220,6 +222,15 @@ export function ProxyDiagnosticsCard({ t }: ProxyDiagnosticsCardProps) {
                     {transportLabel}
                   </span>
                 </span>
+              </div>
+
+              <div className="settings-proxy-diag__item">
+                <span className="settings-proxy-diag__label">
+                  {t('web_panel_proxy_diag_public_url')}
+                </span>
+                <code className="settings-proxy-diag__value">
+                  {data.effectivePublicUrl || '—'}
+                </code>
               </div>
 
               <div className="settings-proxy-diag__item">

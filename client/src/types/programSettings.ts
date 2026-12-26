@@ -21,10 +21,12 @@ export interface ProgramSettings {
   tls_key_password?: string;
   listen_host?: string;
   listen_port?: number;
+  public_url?: string;
   public_host?: string;
   public_port?: string;
   effective_listen_host?: string;
   effective_listen_port?: number;
+  effective_public_url?: string;
   effective_public_host?: string;
   effective_public_port?: number;
   is_docker?: boolean;

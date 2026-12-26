@@ -30,6 +30,7 @@ export interface WebPanelIni {
   tls_certfile: string;
   tls_keyfile: string;
   tls_key_password: string;
+  public_url: string;
   public_host: string;
   public_port: string;
   web_disable_effects: boolean;
@@ -201,6 +202,7 @@ export class FccConfigService implements OnModuleInit {
       tls_certfile: overrideStr('tls_certfile', 'TLS_CERTFILE', ''),
       tls_keyfile: overrideStr('tls_keyfile', 'TLS_KEYFILE', ''),
       tls_key_password: overrideStr('tls_key_password', 'TLS_KEY_PASSWORD', ''),
+      public_url: overrideStr('public_url', 'PUBLIC_URL', ''),
       public_host: overrideStr('public_host', 'PUBLIC_HOST', ''),
       public_port: overrideStr('public_port', 'PUBLIC_PORT', ''),
       web_disable_effects: overrideBool(

@@ -60,6 +60,30 @@ describe('cors-security.util', () => {
           },
         ),
       ).toBe(true);
+      expect(
+        isAllowedRequestOrigin(
+          {
+            origin: 'https://panel-url.domain.tld',
+            host: '127.0.0.1:8080',
+          },
+          {
+            nodeEnv: 'production',
+            publicUrlEnv: 'https://panel-url.domain.tld',
+          },
+        ),
+      ).toBe(true);
+      expect(
+        isAllowedRequestOrigin(
+          {
+            origin: 'https://panel-url-ui.domain.tld:8443',
+            host: '127.0.0.1:8080',
+          },
+          {
+            nodeEnv: 'production',
+            configuredPublicUrl: 'https://panel-url-ui.domain.tld:8443/',
+          },
+        ),
+      ).toBe(true);
     });
 
     it('blocks untrusted external origins in production', () => {

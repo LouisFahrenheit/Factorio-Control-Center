@@ -561,6 +561,7 @@ function Set-ExternalProxy([string]$InputDomain, [string]$InputPort, [string]$Ta
 
   Set-EnvVar 'HOST' '127.0.0.1'
   Set-EnvVar 'PORT' $selectedPort
+  Set-EnvVar 'PUBLIC_URL' ($endpoint.DisplayUrl.TrimEnd('/'))
   Set-EnvVar 'PUBLIC_HOST' $endpoint.Host
   Set-EnvVar 'PUBLIC_PORT' $endpoint.Port
   Set-EnvVar 'TLS_ENABLED' ''
@@ -638,6 +639,7 @@ $domain {
 
   Set-EnvVar 'HOST' '127.0.0.1'
   Set-EnvVar 'PORT' $backendPort
+  Set-EnvVar 'PUBLIC_URL' "https://$domain"
   Set-EnvVar 'PUBLIC_HOST' $domain
   Set-EnvVar 'PUBLIC_PORT' '443'
   Set-EnvVar 'TLS_ENABLED' ''

@@ -54,7 +54,11 @@ function parsePublicUrl(raw) {
     throw new Error(`Invalid --public-url: "${raw}" (missing hostname)`);
   }
   const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
-  return { host, port };
+  const isDefaultPort =
+    (parsed.protocol === 'https:' && port === '443') ||
+    (parsed.protocol === 'http:' && port === '80');
+  const origin = `${parsed.protocol}//${host}${isDefaultPort ? '' : `:${port}`}`;
+  return { host, port, origin };
 }
 
 function parseArgs(argv) {
@@ -110,6 +114,7 @@ function parseArgs(argv) {
   }
 
   if (publicUrlParsed) {
+    updates.set('PUBLIC_URL', publicUrlParsed.origin);
     updates.set('PUBLIC_HOST', publicUrlParsed.host);
     updates.set('PUBLIC_PORT', publicUrlParsed.port);
   }

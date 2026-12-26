@@ -9,8 +9,7 @@ import { InstancesService } from '../instances/instances.service';
 import { LocaleService } from '../locale/locale.service';
 import {
   resolveBindPort,
-  resolveDisplayHost,
-  resolveDisplayPort,
+  resolveDisplayUrl,
 } from '../http/web-panel-bind.util';
 import { listLanIPv4, listPublicIPv4 } from '../http/lan-address.util';
 import { trimHost } from '../common/trim.util';
@@ -60,34 +59,35 @@ export class PanelStartupLogService {
     const wp = this.config.webPanel;
     const bindHost = trimHost(wp.listen_host);
     const bindPort = resolveBindPort(wp);
-    const scheme = wp.tls_enabled ? 'https' : 'http';
-    const urlHost = resolveDisplayHost(wp);
-    const urlPort = resolveDisplayPort(wp, bindPort);
-    const portSuffix =
-      (urlPort === 80 && scheme === 'http') ||
-      (urlPort === 443 && scheme === 'https')
+    const localScheme = wp.tls_enabled ? 'https' : 'http';
+    const localPortSuffix =
+      (bindPort === 80 && localScheme === 'http') ||
+      (bindPort === 443 && localScheme === 'https')
         ? ''
-        : `:${urlPort}`;
-    const panelUrl = `${scheme}://${urlHost}${portSuffix}/`;
+        : `:${bindPort}`;
+    const panelUrl = resolveDisplayUrl(wp, bindPort);
 
     const isDocker = existsSync('/.dockerenv');
 
     this.line('panel_startup_url', panelUrl);
     if (isDocker) {
-      this.line('panel_startup_docker_port_notice', urlPort);
+      this.line('panel_startup_docker_port_notice', bindPort);
     } else {
-      this.line('panel_startup_url_local', scheme, urlPort);
+      this.line('panel_startup_url_local', localScheme, bindPort);
 
       if (bindHost === '127.0.0.1' || bindHost === '::1') {
         this.line('panel_startup_lan_blocked');
       } else if (bindHost === '0.0.0.0' || bindHost === '::') {
         for (const ip of listLanIPv4()) {
-          this.line('panel_startup_lan_url', `${scheme}://${ip}${portSuffix}/`);
+          this.line(
+            'panel_startup_lan_url',
+            `${localScheme}://${ip}${localPortSuffix}/`,
+          );
         }
         for (const ip of listPublicIPv4()) {
           this.line(
             'panel_startup_public_url',
-            `${scheme}://${ip}${portSuffix}/`,
+            `${localScheme}://${ip}${localPortSuffix}/`,
           );
         }
       }

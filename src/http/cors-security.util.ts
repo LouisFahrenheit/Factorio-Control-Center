@@ -52,7 +52,9 @@ export function isAllowedRequestOrigin(
   headers: IncomingHttpHeaders | Record<string, string | string[] | undefined>,
   opts?: {
     corsOriginsEnv?: string;
+    publicUrlEnv?: string;
     publicHostEnv?: string;
+    configuredPublicUrl?: string;
     configuredPublicHost?: string;
     nodeEnv?: string;
   },
@@ -102,6 +104,8 @@ export function isAllowedRequestOrigin(
   }
 
   for (const candidateRaw of [
+    opts?.publicUrlEnv ?? process.env.PUBLIC_URL,
+    opts?.configuredPublicUrl,
     opts?.publicHostEnv ?? process.env.PUBLIC_HOST,
     opts?.configuredPublicHost,
   ]) {

@@ -187,7 +187,8 @@ async function bootstrap() {
 
   try {
     const fccConfig = app.get(FccConfigService);
-    resolveConfiguredPublicHost = () => fccConfig?.webPanel?.public_host ?? '';
+    resolveConfiguredPublicHost = () =>
+      fccConfig?.webPanel?.public_url || fccConfig?.webPanel?.public_host || '';
   } catch {
     /* fallback to env-only host checks in minimal test harnesses */
   }

@@ -15,9 +15,11 @@ import { LogRotationService } from '../../logging/log-rotation.service';
 import { WebPanelListenerService } from '../../http/web-panel-listener.service';
 import { tlsFilesExist } from '../../http/tls-path.util';
 import {
+  parsePublicUrl,
   resolveBindPort,
   resolveDisplayHost,
   resolveDisplayPort,
+  resolveDisplayUrl,
 } from '../../http/web-panel-bind.util';
 import { trimHost, safeStr, safeTrim } from '../../common/trim.util';
 import { sanitizeContactLinkUrl } from '../../common/url-guard';
@@ -124,12 +126,14 @@ export class ProgramOpsService {
       tls_certfile: wp.tls_certfile,
       tls_keyfile: wp.tls_keyfile,
       tls_key_password: wp.tls_key_password,
+      public_url: wp.public_url,
       public_host: wp.public_host,
       public_port: wp.public_port,
       listen_host: wp.listen_host,
       listen_port: wp.listen_port,
       effective_listen_host: trimHost(wp.listen_host),
       effective_listen_port: resolveBindPort(wp),
+      effective_public_url: resolveDisplayUrl(wp, resolveBindPort(wp)),
       effective_public_host: resolveDisplayHost(wp),
       effective_public_port: resolveDisplayPort(wp, resolveBindPort(wp)),
       is_docker: existsSync('/.dockerenv'),
@@ -209,6 +213,19 @@ export class ProgramOpsService {
       );
     }
 
+    if ('public_url' in kwargs) {
+      const rawUrl = safeTrim(kwargs.public_url);
+      if (rawUrl) {
+        const parsed = parsePublicUrl(rawUrl);
+        if (!parsed) {
+          return { ok: false, error: 'web_panel_invalid_public_url' };
+        }
+        kwargs = { ...kwargs, public_url: parsed.origin };
+      } else {
+        kwargs = { ...kwargs, public_url: '' };
+      }
+    }
+
     const wpKeys = [
       'web_disable_effects',
       'sync_bans_across_instances',
@@ -234,6 +251,7 @@ export class ProgramOpsService {
       'tls_certfile',
       'tls_keyfile',
       'tls_key_password',
+      'public_url',
       'public_host',
       'public_port',
       'listen_host',

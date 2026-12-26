@@ -91,6 +91,7 @@ describe('Windows CLI scripts & Node.js version check', () => {
       expect(updated).toContain('# Header comment');
       expect(updated).toContain('HOST=127.0.0.1');
       expect(updated).toContain('PORT=9090');
+      expect(updated).toContain('PUBLIC_URL=https://factorio.example.com');
       expect(updated).toContain('PUBLIC_HOST=factorio.example.com');
       expect(updated).toContain('PUBLIC_PORT=443');
       expect(updated).toContain('API_TOKEN=keep-secret');
@@ -393,6 +394,7 @@ describe('Windows CLI scripts & Node.js version check', () => {
       expect(envContent).toContain('API_TOKEN=keep-me');
       expect(envContent).toContain('HOST=127.0.0.1');
       expect(envContent).toContain('PORT=8088');
+      expect(envContent).toContain('PUBLIC_URL=https://factorio.example.com');
       expect(envContent).toContain('PUBLIC_HOST=factorio.example.com');
       expect(envContent).toContain('PUBLIC_PORT=443');
     });

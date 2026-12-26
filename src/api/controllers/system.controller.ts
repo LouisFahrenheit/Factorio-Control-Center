@@ -53,7 +53,11 @@ import { sanitizeContactLinkUrl } from '../../common/url-guard';
 import { SessionUser } from '../../common/types';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { ALL_TABS, APP_VERSION } from '../../constants/fcc.constants';
-import { resolveBindPort } from '../../http/web-panel-bind.util';
+import {
+  parsePublicUrl,
+  resolveBindPort,
+  resolveDisplayUrl,
+} from '../../http/web-panel-bind.util';
 import { InstanceSummaryService } from '../../instances/instance-summary.service';
 import { InstancesService } from '../../instances/instances.service';
 import { LocaleService } from '../../locale/locale.service';
@@ -350,8 +354,10 @@ export class SystemController {
     const tlsEnabled = Boolean(wp.tls_enabled);
     const listenHost = trimHost(wp.listen_host || '0.0.0.0');
     const listenPort = resolveBindPort(wp);
+    const publicUrl = String(wp.public_url || '').trim();
     const publicHost = String(wp.public_host || '').trim();
     const publicPort = String(wp.public_port || '').trim();
+    const effectivePublicUrl = resolveDisplayUrl(wp, listenPort);
 
     const proxyHeadersPresent = Boolean(
       xForwardedFor || xRealIp || xForwardedProto || xForwardedHost,
@@ -364,7 +370,7 @@ export class SystemController {
     if (proxyHeadersPresent && !isSecure && !tlsEnabled) {
       warnings.push('https_proto_missing');
     }
-    if (proxyHeadersPresent && !publicHost) {
+    if (proxyHeadersPresent && !publicUrl && !publicHost) {
       warnings.push('public_host_unset');
     }
     if (
@@ -386,8 +392,10 @@ export class SystemController {
       tlsEnabled,
       listenHost,
       listenPort,
+      publicUrl,
       publicHost,
       publicPort,
+      effectivePublicUrl,
       proxyHeadersPresent,
       headers: {
         host,
@@ -539,6 +547,7 @@ export class SystemController {
           publicDescription: it.publicDescription,
           publicConnectionAddress:
             it.publicConnectionAddress ||
+            parsePublicUrl(this.config.webPanel.public_url)?.host ||
             this.config.webPanel.public_host ||
             '',
           status: it.status,

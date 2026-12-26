@@ -171,7 +171,9 @@ export function InstanceSettingsTab({
     typeof bindPortRaw === 'number' && Number.isFinite(bindPortRaw)
       ? bindPortRaw
       : parseInt(String(bindPortRaw ?? '8080'), 10) || 8080;
-  const bindLabel = `${bindHost}:${bindPort}`;
+  const bindLabel = s.effective_public_url
+    ? s.effective_public_url.replace(/\/$/, '')
+    : `${bindHost}:${bindPort}`;
   const isListening = Boolean(bindPort > 0 && bindHost);
   const initialLoading = tabInitialLoad(settings.loading, langs.length > 0);
 
@@ -798,6 +800,28 @@ export function InstanceSettingsTab({
                     <h4 className="settings-card__section-title">
                       {t('web_panel_public_address_section')}
                     </h4>
+                    <div className="settings-field">
+                      <label
+                        htmlFor="inpSelectorWebPublicUrl"
+                        className="settings-field__label"
+                      >
+                        {t('web_panel_public_url_label')}
+                      </label>
+                      <input
+                        type="url"
+                        id="inpSelectorWebPublicUrl"
+                        className="input"
+                        spellCheck={false}
+                        placeholder={t('web_panel_public_url_placeholder')}
+                        value={s.public_url || ''}
+                        onChange={(e) =>
+                          settings.patchDraft({ public_url: e.target.value })
+                        }
+                      />
+                      <span className="settings-card__hint">
+                        {t('web_panel_public_url_hint')}
+                      </span>
+                    </div>
                     <div className="settings-row-2col">
                       <div className="settings-field">
                         <label

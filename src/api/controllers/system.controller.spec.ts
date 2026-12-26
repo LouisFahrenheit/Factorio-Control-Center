@@ -43,6 +43,7 @@ describe('SystemController', () => {
       public_page_allow_mod_downloads?: boolean;
       public_page_show_players?: boolean;
       public_page_contact_link?: string;
+      public_url?: string;
       public_host?: string;
       public_port?: string;
       listen_host?: string;
@@ -115,6 +116,7 @@ describe('SystemController', () => {
         public_page_allow_mod_downloads: true,
         public_page_show_players: true,
         public_page_contact_link: 'https://example.com',
+        public_url: '',
         public_host: '1.2.3.4',
         public_port: '443',
         listen_host: '127.0.0.1',
@@ -524,6 +526,28 @@ describe('SystemController', () => {
       expect(res.warnings).toContain('proxy_headers_ignored');
       expect(res.warnings).toContain('https_proto_missing');
       expect(res.warnings).toContain('public_host_unset');
+    });
+
+    it('uses PUBLIC_URL for effectivePublicUrl and clears public_host_unset warning', () => {
+      delete process.env.TRUST_PROXY;
+      mockConfig.webPanel.public_url = 'https://factorio.raiden.company';
+      mockConfig.webPanel.public_host = '';
+      mockConfig.webPanel.public_port = '';
+      const req = createMockReq(
+        'alice',
+        {
+          host: 'factorio.raiden.company',
+          'x-forwarded-proto': 'https',
+          'x-forwarded-for': '203.0.113.10',
+        },
+        '127.0.0.1',
+      );
+
+      const res = controller.proxyDiagnostics(req);
+
+      expect(res.publicUrl).toBe('https://factorio.raiden.company');
+      expect(res.effectivePublicUrl).toBe('https://factorio.raiden.company/');
+      expect(res.warnings).not.toContain('public_host_unset');
     });
   });
 });

@@ -17,8 +17,7 @@ import {
   captureRuntimeSnapshot,
   customBindPortRequiresElevation,
   resolveBindPort,
-  resolveDisplayHost,
-  resolveDisplayPort,
+  resolveDisplayUrl,
   runtimeNeedsRestart,
   type WebPanelRuntimeSnapshot,
 } from './web-panel-bind.util';
@@ -115,10 +114,8 @@ export class WebPanelListenerService implements OnModuleDestroy {
     this.server = server;
     this.lastError = '';
 
-    const scheme = tlsOptions ? 'https' : 'http';
-    const urlHost = resolveDisplayHost(wp);
-    const urlPort = resolveDisplayPort(wp, port);
-    const started = `Web panel listening on ${scheme}://${urlHost}:${urlPort}/ (bind ${host}:${port})`;
+    const displayUrl = resolveDisplayUrl(wp, port);
+    const started = `Web panel listening on ${displayUrl} (bind ${host}:${port})`;
     this.log.log(started);
     this.webLog.logEvent('web_panel', started);
   }

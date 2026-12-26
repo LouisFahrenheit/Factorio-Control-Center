@@ -343,6 +343,7 @@ setup_https() {
 
   set_env_var "HOST" "127.0.0.1"
   set_env_var "PORT" "$backend_port"
+  set_env_var "PUBLIC_URL" "https://${domain}"
   set_env_var "PUBLIC_HOST" "$domain"
   set_env_var "PUBLIC_PORT" "443"
   set_env_var "TLS_ENABLED" ""
@@ -624,6 +625,7 @@ setup_external_proxy() {
 
   set_env_var "HOST" "127.0.0.1"
   set_env_var "PORT" "$selected_port"
+  set_env_var "PUBLIC_URL" "${display_url%/}"
   set_env_var "PUBLIC_HOST" "$host"
   set_env_var "PUBLIC_PORT" "$public_port"
   set_env_var "TLS_ENABLED" ""

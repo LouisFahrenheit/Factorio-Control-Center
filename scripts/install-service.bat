@@ -144,7 +144,7 @@ echo.
 echo Install options:
 echo   --host ^<ip^>          Bind address written to .env ^(e.g. 127.0.0.1^)
 echo   --port ^<port^>        TCP port written to .env ^(e.g. 8080^)
-echo   --public-url ^<url^>   Public panel URL ^(sets PUBLIC_HOST and PUBLIC_PORT^)
+echo   --public-url ^<url^>   Public panel URL written to .env ^(PUBLIC_URL^)
 echo   --public-host ^<host^> Public hostname written to .env
 echo   --public-port ^<port^> Public port written to .env
 echo   --data-dir ^<path^>    Custom FCC_DATA_DIR passed to the service
