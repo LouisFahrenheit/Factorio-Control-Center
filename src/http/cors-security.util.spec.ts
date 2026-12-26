@@ -1,6 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import {
   applySecurityHeadersMiddleware,
+  buildHstsHeaderValue,
   createPanelCorsDelegate,
   isAllowedRequestOrigin,
 } from './cors-security.util';
@@ -150,8 +151,58 @@ describe('cors-security.util', () => {
       applySecurityHeadersMiddleware(req, res, next);
       expect(headers.get('X-Content-Type-Options')).toBe('nosniff');
       expect(headers.get('X-Frame-Options')).toBe('DENY');
-      expect(headers.get('Strict-Transport-Security')).toContain('max-age=');
+      expect(headers.get('Strict-Transport-Security')).toBe('max-age=31536000');
       expect(next).toHaveBeenCalled();
+    });
+
+    it('supports HSTS_INCLUDE_SUBDOMAINS and HSTS_MAX_AGE overrides', () => {
+      expect(
+        buildHstsHeaderValue({ maxAgeEnv: '', includeSubDomainsEnv: '' }),
+      ).toBe('max-age=31536000');
+      expect(
+        buildHstsHeaderValue({
+          maxAgeEnv: '86400',
+          includeSubDomainsEnv: 'true',
+        }),
+      ).toBe('max-age=86400; includeSubDomains');
+      expect(buildHstsHeaderValue({ maxAgeEnv: '0' })).toBeNull();
+
+      const prevMaxAge = process.env.HSTS_MAX_AGE;
+      const prevSub = process.env.HSTS_INCLUDE_SUBDOMAINS;
+      try {
+        process.env.HSTS_INCLUDE_SUBDOMAINS = 'true';
+        process.env.HSTS_MAX_AGE = '3600';
+        const headersOn = new Map<string, string>();
+        applySecurityHeadersMiddleware(
+          {
+            secure: false,
+            headers: { 'x-forwarded-proto': 'https' },
+          } as unknown as Request,
+          {
+            setHeader: (k: string, v: string) => headersOn.set(k, v),
+          } as unknown as Response,
+          jest.fn(),
+        );
+        expect(headersOn.get('Strict-Transport-Security')).toBe(
+          'max-age=3600; includeSubDomains',
+        );
+
+        process.env.HSTS_MAX_AGE = '0';
+        const headersOff = new Map<string, string>();
+        applySecurityHeadersMiddleware(
+          { secure: true, headers: {} } as unknown as Request,
+          {
+            setHeader: (k: string, v: string) => headersOff.set(k, v),
+          } as unknown as Response,
+          jest.fn(),
+        );
+        expect(headersOff.has('Strict-Transport-Security')).toBe(false);
+      } finally {
+        if (prevMaxAge === undefined) delete process.env.HSTS_MAX_AGE;
+        else process.env.HSTS_MAX_AGE = prevMaxAge;
+        if (prevSub === undefined) delete process.env.HSTS_INCLUDE_SUBDOMAINS;
+        else process.env.HSTS_INCLUDE_SUBDOMAINS = prevSub;
+      }
     });
   });
 });

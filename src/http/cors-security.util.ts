@@ -151,6 +151,39 @@ export function createPanelCorsDelegate(
   };
 }
 
+const DEFAULT_HSTS_MAX_AGE = 31536000;
+
+/**
+ * Builds the Strict-Transport-Security header value from environment settings.
+ * Returns null when HSTS_MAX_AGE is explicitly set to 0 (disabled).
+ */
+export function buildHstsHeaderValue(opts?: {
+  maxAgeEnv?: string;
+  includeSubDomainsEnv?: string;
+}): string | null {
+  const rawMaxAge = (opts?.maxAgeEnv ?? process.env.HSTS_MAX_AGE ?? '').trim();
+  let maxAge = DEFAULT_HSTS_MAX_AGE;
+  if (rawMaxAge !== '') {
+    const parsed = Number.parseInt(rawMaxAge, 10);
+    if (Number.isFinite(parsed)) {
+      if (parsed <= 0) return null;
+      maxAge = parsed;
+    }
+  }
+
+  const rawIncludeSub = (
+    opts?.includeSubDomainsEnv ??
+    process.env.HSTS_INCLUDE_SUBDOMAINS ??
+    ''
+  )
+    .trim()
+    .toLowerCase();
+  const includeSubDomains = ['1', 'true', 'yes', 'on'].includes(rawIncludeSub);
+  return includeSubDomains
+    ? `max-age=${maxAge}; includeSubDomains`
+    : `max-age=${maxAge}`;
+}
+
 /**
  * Baseline HTTP security headers compatible with Vite chunks, data: QR codes,
  * and canvas/blob map previews.
@@ -171,10 +204,10 @@ export function applySecurityHeadersMiddleware(
     req.secure ||
     normalizeHostValue(req.headers['x-forwarded-proto']) === 'https';
   if (isSecure) {
-    res.setHeader(
-      'Strict-Transport-Security',
-      'max-age=31536000; includeSubDomains',
-    );
+    const hsts = buildHstsHeaderValue();
+    if (hsts) {
+      res.setHeader('Strict-Transport-Security', hsts);
+    }
   }
   next();
 }
