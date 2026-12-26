@@ -106,3 +106,60 @@ export async function linuxAddFactorioUdpRule(
     return { ok: false, detail: msg, created: false };
   }
 }
+
+export async function linuxRemoveFactorioUdpRule(
+  port: number,
+): Promise<{ ok: boolean; detail: string; removed: boolean }> {
+  if (port < 1 || port > 65535) {
+    return { ok: false, detail: 'invalid port', removed: false };
+  }
+  if (existsSync('/.dockerenv')) {
+    return { ok: true, detail: '', removed: false };
+  }
+
+  const iptables = await iptablesBin();
+  if (!iptables) {
+    return {
+      ok: false,
+      detail: 'iptables not found in PATH',
+      removed: false,
+    };
+  }
+
+  if (!(await linuxUdpRuleExists(port, iptables))) {
+    return { ok: true, detail: '', removed: false };
+  }
+
+  try {
+    const { stdout, stderr } = await execFileAsync(
+      iptables,
+      [
+        '-w',
+        '15',
+        '-D',
+        'INPUT',
+        '-p',
+        'udp',
+        '--dport',
+        String(port),
+        '-j',
+        'ACCEPT',
+      ],
+      EXEC_OPTS,
+    );
+    const combined = `${stdout || ''}${stderr || ''}`.trim();
+    if (!(await linuxUdpRuleExists(port, iptables))) {
+      return { ok: true, detail: '', removed: true };
+    }
+    return { ok: false, detail: combined || 'iptables failed', removed: false };
+  } catch (e) {
+    if (!(await linuxUdpRuleExists(port, iptables))) {
+      return { ok: true, detail: '', removed: true };
+    }
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/timeout/i.test(msg)) {
+      return { ok: false, detail: 'timeout', removed: false };
+    }
+    return { ok: false, detail: msg, removed: false };
+  }
+}

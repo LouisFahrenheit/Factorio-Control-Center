@@ -864,6 +864,48 @@ export function InstanceSettingsTab({
                       </div>
                     </div>
                   </div>
+
+                  {s.is_windows && !s.is_docker && (
+                    <div className="settings-card__section">
+                      <h4 className="settings-card__section-title">
+                        {t('web_panel_firewall_section')}
+                      </h4>
+                      <div className="settings-field">
+                        <label
+                          htmlFor="selWindowsFirewallProfile"
+                          className="settings-field__label"
+                        >
+                          {t('web_panel_firewall_profile_label')}
+                        </label>
+                        <select
+                          id="selWindowsFirewallProfile"
+                          className="input"
+                          value={s.firewall_windows_profile || 'any'}
+                          onChange={(e) =>
+                            settings.patchDraft({
+                              firewall_windows_profile: e.target.value as
+                                | 'any'
+                                | 'private,public'
+                                | 'private',
+                            })
+                          }
+                        >
+                          <option value="any">
+                            {t('web_panel_firewall_profile_any')}
+                          </option>
+                          <option value="private,public">
+                            {t('web_panel_firewall_profile_private_public')}
+                          </option>
+                          <option value="private">
+                            {t('web_panel_firewall_profile_private')}
+                          </option>
+                        </select>
+                        <span className="settings-card__hint">
+                          {t('web_panel_firewall_profile_hint')}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </SettingsCard>
 
                 {/* Card 2: Сертификаты TLS */}

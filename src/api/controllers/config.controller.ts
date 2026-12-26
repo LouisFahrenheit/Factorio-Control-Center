@@ -44,6 +44,7 @@ const WEB_TLS_CFG_KEYS = [
   'public_url',
   'public_host',
   'public_port',
+  'firewall_windows_profile',
 ] as const;
 
 const LOG_ROTATION_CFG_KEYS = [

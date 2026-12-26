@@ -524,7 +524,12 @@ export function useProgramSettings(
       if (Number.isFinite(n))
         public_port = String(Math.max(1, Math.min(65535, n)));
     }
-    const patch = {
+    const firewallProfile: 'any' | 'private,public' | 'private' =
+      draft.firewall_windows_profile === 'private' ||
+      draft.firewall_windows_profile === 'private,public'
+        ? draft.firewall_windows_profile
+        : 'any';
+    const patch: Partial<ProgramSettings> = {
       tls_enabled: !!draft.tls_enabled,
       tls_certfile: String(draft.tls_certfile || '').trim(),
       tls_keyfile: String(draft.tls_keyfile || '').trim(),
@@ -540,6 +545,9 @@ export function useProgramSettings(
       public_url: String(draft.public_url || '').trim(),
       public_host: String(draft.public_host || '').trim(),
       public_port,
+      ...(draft.is_windows && !draft.is_docker
+        ? { firewall_windows_profile: firewallProfile }
+        : {}),
     };
     try {
       await saveField(patch);

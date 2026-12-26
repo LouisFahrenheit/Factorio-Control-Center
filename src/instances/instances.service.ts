@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { AsyncLocalStorage } from 'async_hooks';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -20,6 +20,7 @@ import {
   nowStamp,
 } from '../ops/ops-utils';
 import { hasFactorioExecutable } from '../ops/path-manager';
+import { FirewallService } from '../ops/firewall/firewall.service';
 import { initializeInstanceServerFiles } from './instance-server-init';
 import type { OpResult } from '../ops/ops-utils';
 import { GameInstance } from './game-instance.entity';
@@ -70,7 +71,23 @@ export class InstancesService implements OnModuleInit {
     private readonly paths: PathsService,
     private readonly config: FccConfigService,
     private readonly auditLog: AuditLogService,
+    @Optional() private readonly firewall?: FirewallService,
   ) {}
+
+  private parseValidGamePort(raw: unknown): number | null {
+    const str =
+      typeof raw === 'number'
+        ? String(raw)
+        : typeof raw === 'string'
+          ? raw.trim()
+          : '';
+    const n = parseInt(str, 10);
+    return Number.isFinite(n) && n >= 1 && n <= 65535 ? n : null;
+  }
+
+  private isGamePortInUse(items: InstanceItem[], port: number): boolean {
+    return items.some((it) => this.parseValidGamePort(it.port) === port);
+  }
 
   private resolveAppSecret(): string {
     return (this.config.appSecret || process.env.APP_SECRET || '').trim();
@@ -311,8 +328,20 @@ export class InstancesService implements OnModuleInit {
       }
     }
 
+    const previousPort = this.parseValidGamePort(item.port);
+
     Object.assign(item, patch, { id });
     await this.save(st);
+
+    const nextPort = this.parseValidGamePort(item.port);
+    if (
+      previousPort !== null &&
+      nextPort !== previousPort &&
+      !this.isGamePortInUse(st.items, previousPort)
+    ) {
+      await this.firewall?.tryRemoveUnusedGamePort(previousPort);
+    }
+
     return { ok: true, changes };
   }
 
@@ -329,6 +358,8 @@ export class InstancesService implements OnModuleInit {
     const st = this.load();
     const item = st.items.find((i) => i.id === id);
     if (!item) return { ok: false, error: 'not_found' };
+
+    const removedPort = this.parseValidGamePort(item.port);
 
     st.items = st.items.filter((i) => i.id !== id);
     if (st.selectedId === id) st.selectedId = st.items[0]?.id || '';
@@ -370,6 +401,9 @@ export class InstancesService implements OnModuleInit {
       } catch {
         /* ignore backup cleanup hook failure */
       }
+    }
+    if (removedPort !== null && !this.isGamePortInUse(st.items, removedPort)) {
+      await this.firewall?.tryRemoveUnusedGamePort(removedPort);
     }
     return { ok: true, name: item.name };
   }

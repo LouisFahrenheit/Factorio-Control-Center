@@ -5,6 +5,7 @@ import { MaintenanceSchedule } from '../maintenance/maintenance-schedule.entity'
 import { PathsService } from '../config/paths.service';
 import { FccConfigService } from '../config/fcc-config.service';
 import { AuditLogService } from '../maintenance/audit-log.service';
+import { FirewallService } from '../ops/firewall/firewall.service';
 import { Repository } from 'typeorm';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -22,6 +23,7 @@ describe('InstancesService', () => {
   let mockPaths: Partial<PathsService>;
   let mockConfig: Partial<FccConfigService>;
   let mockAuditLog: Partial<AuditLogService>;
+  let mockFirewall: { tryRemoveUnusedGamePort: jest.Mock };
 
   const createMockInstance = (
     id: string,
@@ -149,6 +151,10 @@ describe('InstancesService', () => {
       purgeInstance: jest.fn(),
     };
 
+    mockFirewall = {
+      tryRemoveUnusedGamePort: jest.fn().mockResolvedValue(undefined),
+    };
+
     service = new InstancesService(
       mockRepo as Repository<GameInstance>,
       mockPrefs as Repository<SystemPreference>,
@@ -156,6 +162,7 @@ describe('InstancesService', () => {
       mockPaths as PathsService,
       mockConfig as FccConfigService,
       mockAuditLog as AuditLogService,
+      mockFirewall as unknown as FirewallService,
     );
 
     await service.onModuleInit();
@@ -334,6 +341,36 @@ describe('InstancesService', () => {
       expect(res.item?.name).toBe('Server 1 Clone');
       expect(res.item?.port).toBe('34198'); // Next free port
       expect(fs.existsSync(res.item!.serverPath)).toBe(true);
+    });
+  });
+
+  describe('firewall rule cleanup on port change and removal', () => {
+    it('removes old UDP firewall rule when instance port changes and no other instance uses it', async () => {
+      const res = await service.update('inst-1', { port: '34210' });
+      expect(res.ok).toBe(true);
+      expect(mockFirewall.tryRemoveUnusedGamePort).toHaveBeenCalledWith(34197);
+    });
+
+    it('keeps old UDP firewall rule when another instance still uses that port', async () => {
+      (
+        mockConfig.webPanel as { require_unique_instance_game_ports: boolean }
+      ).require_unique_instance_game_ports = false;
+
+      await service.add({
+        name: 'Shared Port Server',
+        serverPath: server2Dir,
+        port: '34197',
+      });
+
+      const res = await service.update('inst-1', { port: '34210' });
+      expect(res.ok).toBe(true);
+      expect(mockFirewall.tryRemoveUnusedGamePort).not.toHaveBeenCalled();
+    });
+
+    it('removes UDP firewall rule when removing an instance whose port is no longer used', async () => {
+      const res = await service.remove('inst-1');
+      expect(res.ok).toBe(true);
+      expect(mockFirewall.tryRemoveUnusedGamePort).toHaveBeenCalledWith(34197);
     });
   });
 });

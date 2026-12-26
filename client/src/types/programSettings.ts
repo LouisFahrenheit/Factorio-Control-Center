@@ -24,6 +24,7 @@ export interface ProgramSettings {
   public_url?: string;
   public_host?: string;
   public_port?: string;
+  firewall_windows_profile?: 'any' | 'private,public' | 'private';
   effective_listen_host?: string;
   effective_listen_port?: number;
   effective_public_url?: string;

@@ -24,6 +24,7 @@ describe('web-panel-bind.util', () => {
     public_url: '',
     public_host: '',
     public_port: '0',
+    firewall_windows_profile: 'any',
     block_hybrid_downgrade: true,
     tls_enabled: false,
     tls_certfile: '',

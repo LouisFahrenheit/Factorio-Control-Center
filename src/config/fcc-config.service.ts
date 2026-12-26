@@ -10,6 +10,10 @@ import {
   encryptWebhookTargetsJson,
   type GlobalNotifConfig,
 } from '../notifications/notifications-config';
+import {
+  normalizeWindowsFirewallProfile,
+  type WindowsFirewallProfile,
+} from '../ops/firewall/windows-firewall.util';
 
 const ENCRYPTED_PREF_SUFFIXES = [
   '.global_token',
@@ -33,6 +37,7 @@ export interface WebPanelIni {
   public_url: string;
   public_host: string;
   public_port: string;
+  firewall_windows_profile: WindowsFirewallProfile;
   web_disable_effects: boolean;
   toast_duration_sec: number;
   global_username: string;
@@ -205,6 +210,13 @@ export class FccConfigService implements OnModuleInit {
       public_url: overrideStr('public_url', 'PUBLIC_URL', ''),
       public_host: overrideStr('public_host', 'PUBLIC_HOST', ''),
       public_port: overrideStr('public_port', 'PUBLIC_PORT', ''),
+      firewall_windows_profile: normalizeWindowsFirewallProfile(
+        overrideStr(
+          'firewall_windows_profile',
+          'FIREWALL_WINDOWS_PROFILE',
+          'any',
+        ),
+      ),
       web_disable_effects: overrideBool(
         'web_disable_effects',
         'WEB_DISABLE_EFFECTS',

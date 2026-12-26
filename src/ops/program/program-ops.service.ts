@@ -30,6 +30,7 @@ import {
 } from '../../common/network-validation';
 import { listHostIPv4 } from '../../http/lan-address.util';
 import { ModPortalService } from '../mod-portal/mod-portal.service';
+import { normalizeWindowsFirewallProfile } from '../firewall/windows-firewall.util';
 
 const RUNTIME_TOUCH_KEYS = new Set([
   'tls_enabled',
@@ -129,6 +130,7 @@ export class ProgramOpsService {
       public_url: wp.public_url,
       public_host: wp.public_host,
       public_port: wp.public_port,
+      firewall_windows_profile: wp.firewall_windows_profile,
       listen_host: wp.listen_host,
       listen_port: wp.listen_port,
       effective_listen_host: trimHost(wp.listen_host),
@@ -226,6 +228,15 @@ export class ProgramOpsService {
       }
     }
 
+    if ('firewall_windows_profile' in kwargs) {
+      kwargs = {
+        ...kwargs,
+        firewall_windows_profile: normalizeWindowsFirewallProfile(
+          kwargs.firewall_windows_profile,
+        ),
+      };
+    }
+
     const wpKeys = [
       'web_disable_effects',
       'sync_bans_across_instances',
@@ -254,6 +265,7 @@ export class ProgramOpsService {
       'public_url',
       'public_host',
       'public_port',
+      'firewall_windows_profile',
       'listen_host',
       'listen_port',
       'public_page_enabled',
