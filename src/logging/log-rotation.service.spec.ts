@@ -43,6 +43,7 @@ describe('LogRotationService', () => {
   });
 
   afterEach(() => {
+    service.onModuleDestroy();
     try {
       rmSync(testDir, { recursive: true, force: true });
     } catch {
@@ -201,6 +202,66 @@ describe('LogRotationService', () => {
 
       const log1 = join(testDir, 'throttled.log.1');
       expect(existsSync(log1)).toBe(false);
+    });
+  });
+
+  describe('pruneRotatedServiceLogs', () => {
+    it('prunes oldest NSSM timestamp-rotated service logs beyond backup count and preserves active logs', () => {
+      const files = [
+        'service.stdout.log',
+        'service.stderr.log',
+        'caddy.log',
+        'web_panel.log',
+        'service.stdout.20261220T100000.001.log',
+        'service.stdout.20261221T100000.001.log',
+        'service.stdout.20261222T100000.001.log',
+        'service.stdout.20261223T100000.001.log',
+        'service.stderr.20261220T100000.001.log',
+        'service.stderr.20261221T100000.001.log',
+        'service.stderr.20261222T100000.001.log',
+        'caddy.20261220T100000.log',
+        'caddy.20261221T100000.log',
+        'caddy.20261222T100000.log',
+      ];
+      for (const f of files) {
+        writeFileSync(join(testDir, f), 'data', 'utf-8');
+      }
+
+      const removed = service.pruneRotatedServiceLogs(testDir, 2);
+
+      expect(removed).toBe(4);
+      // Active and unrelated logs untouched
+      expect(existsSync(join(testDir, 'service.stdout.log'))).toBe(true);
+      expect(existsSync(join(testDir, 'service.stderr.log'))).toBe(true);
+      expect(existsSync(join(testDir, 'caddy.log'))).toBe(true);
+      expect(existsSync(join(testDir, 'web_panel.log'))).toBe(true);
+      // Newest 2 per group kept
+      expect(
+        existsSync(join(testDir, 'service.stdout.20261223T100000.001.log')),
+      ).toBe(true);
+      expect(
+        existsSync(join(testDir, 'service.stdout.20261222T100000.001.log')),
+      ).toBe(true);
+      expect(
+        existsSync(join(testDir, 'service.stdout.20261221T100000.001.log')),
+      ).toBe(false);
+      expect(
+        existsSync(join(testDir, 'service.stdout.20261220T100000.001.log')),
+      ).toBe(false);
+      expect(
+        existsSync(join(testDir, 'service.stderr.20261222T100000.001.log')),
+      ).toBe(true);
+      expect(
+        existsSync(join(testDir, 'service.stderr.20261221T100000.001.log')),
+      ).toBe(true);
+      expect(
+        existsSync(join(testDir, 'service.stderr.20261220T100000.001.log')),
+      ).toBe(false);
+      expect(existsSync(join(testDir, 'caddy.20261222T100000.log'))).toBe(true);
+      expect(existsSync(join(testDir, 'caddy.20261221T100000.log'))).toBe(true);
+      expect(existsSync(join(testDir, 'caddy.20261220T100000.log'))).toBe(
+        false,
+      );
     });
   });
 });

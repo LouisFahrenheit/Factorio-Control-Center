@@ -443,6 +443,7 @@ function Start-OrReloadCaddyService([string]$CaddyExe) {
   & $NssmExe set $CaddyServiceName AppStdout (Join-Path $LogsDir 'caddy.log') | Out-Null
   & $NssmExe set $CaddyServiceName AppStderr (Join-Path $LogsDir 'caddy.err.log') | Out-Null
   & $NssmExe set $CaddyServiceName AppRotateFiles 1 | Out-Null
+  & $NssmExe set $CaddyServiceName AppRotateOnline 1 | Out-Null
   & $NssmExe set $CaddyServiceName AppRotateBytes 5242880 | Out-Null
   & $NssmExe start $CaddyServiceName | Out-Null
 }

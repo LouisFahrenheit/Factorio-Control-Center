@@ -5,6 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 FCC_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 export FCC_ROOT_DIR="$FCC_DIR"
+export NODE_ENV="${NODE_ENV:-production}"
 
 cd "$FCC_DIR"
 

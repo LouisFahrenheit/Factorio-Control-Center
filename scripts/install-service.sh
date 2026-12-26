@@ -85,6 +85,7 @@ Type=simple
 WorkingDirectory=${FCC_DIR}
 Environment="PATH=${node_dir}:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Environment=FCC_ROOT_DIR=${FCC_DIR}
+Environment=NODE_ENV=production
 ExecStart=${run_script}
 Restart=always
 RestartSec=5

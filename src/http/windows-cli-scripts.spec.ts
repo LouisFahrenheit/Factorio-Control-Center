@@ -15,7 +15,9 @@ const REPO_ROOT = resolve(__dirname, '..', '..');
 const START_BAT = join(REPO_ROOT, 'Start.bat');
 const CHECK_NODE_BAT = join(REPO_ROOT, 'scripts', 'check-node.bat');
 const INSTALL_SERVICE_BAT = join(REPO_ROOT, 'scripts', 'install-service.bat');
+const INSTALL_SERVICE_SH = join(REPO_ROOT, 'scripts', 'install-service.sh');
 const RUN_PROD_BAT = join(REPO_ROOT, 'scripts', 'run-prod-service.bat');
+const RUN_PROD_SH = join(REPO_ROOT, 'scripts', 'run-prod-service.sh');
 const UPDATE_BAT = join(REPO_ROOT, 'scripts', 'update-panel.bat');
 const MANAGE_CADDY_PS1 = join(REPO_ROOT, 'scripts', 'manage-caddy.ps1');
 const MANAGE_CADDY_SH = join(REPO_ROOT, 'scripts', 'manage-caddy.sh');
@@ -399,7 +401,25 @@ describe('Windows CLI scripts & Node.js version check', () => {
       const content = readFileSync(MANAGE_CADDY_PS1, 'utf8');
       expect(content).toContain('Test-IsManagedCaddyProcess');
       expect(content).toContain('Remove-FirewallPorts');
+      expect(content).toContain('AppRotateOnline 1');
       expect(content).not.toContain("if ($procName -ieq 'caddy') { continue }");
+    });
+
+    it('service installation and runner scripts enforce NODE_ENV=production and NSSM online log rotation', () => {
+      const winInstall = readFileSync(INSTALL_SERVICE_BAT, 'utf8');
+      expect(winInstall).toContain('NODE_ENV=production');
+      expect(winInstall).toContain('AppRotateOnline 1');
+
+      const winRun = readFileSync(RUN_PROD_BAT, 'utf8');
+      expect(winRun).toContain('NODE_ENV=production');
+
+      const linuxInstall = readFileSync(INSTALL_SERVICE_SH, 'utf8');
+      expect(linuxInstall).not.toContain('\r');
+      expect(linuxInstall).toContain('Environment=NODE_ENV=production');
+
+      const linuxRun = readFileSync(RUN_PROD_SH, 'utf8');
+      expect(linuxRun).not.toContain('\r');
+      expect(linuxRun).toContain('NODE_ENV="${NODE_ENV:-production}"');
     });
 
     it('manage-caddy.sh uses LF endings, implements external-proxy mode, and passes bash -n when available', () => {

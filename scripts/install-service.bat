@@ -258,14 +258,15 @@ if errorlevel 1 (
 "%NSSM_EXE%" set "%SERVICE_NAME%" Description "Factorio Control Center web panel" >nul
 "%NSSM_EXE%" set "%SERVICE_NAME%" Start SERVICE_AUTO_START >nul
 if defined OPT_DATA_DIR (
-    "%NSSM_EXE%" set "%SERVICE_NAME%" AppEnvironmentExtra "FCC_ROOT_DIR=%FCC_DIR%" "FCC_DATA_DIR=%OPT_DATA_DIR%" >nul
+    "%NSSM_EXE%" set "%SERVICE_NAME%" AppEnvironmentExtra "FCC_ROOT_DIR=%FCC_DIR%" "FCC_DATA_DIR=%OPT_DATA_DIR%" "NODE_ENV=production" >nul
 ) else (
-    "%NSSM_EXE%" set "%SERVICE_NAME%" AppEnvironmentExtra "FCC_ROOT_DIR=%FCC_DIR%" >nul
+    "%NSSM_EXE%" set "%SERVICE_NAME%" AppEnvironmentExtra "FCC_ROOT_DIR=%FCC_DIR%" "NODE_ENV=production" >nul
 )
 "%NSSM_EXE%" set "%SERVICE_NAME%" AppStdout "%FCC_DIR%\logs\service.stdout.log" >nul
 "%NSSM_EXE%" set "%SERVICE_NAME%" AppStderr "%FCC_DIR%\logs\service.stderr.log" >nul
 "%NSSM_EXE%" set "%SERVICE_NAME%" AppRotateFiles 1 >nul
-"%NSSM_EXE%" set "%SERVICE_NAME%" AppRotateBytes 1048576 >nul
+"%NSSM_EXE%" set "%SERVICE_NAME%" AppRotateOnline 1 >nul
+"%NSSM_EXE%" set "%SERVICE_NAME%" AppRotateBytes 5242880 >nul
 
 if "%OPT_NO_START%"=="1" goto after_install_start
 "%NSSM_EXE%" start "%SERVICE_NAME%" >nul
