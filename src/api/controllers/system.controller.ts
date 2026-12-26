@@ -36,18 +36,24 @@ import {
 import type { Request, Response } from 'express';
 import { AdminGuard } from '../../auth/admin.guard';
 import { AuthGuard, AUTH_USER_KEY } from '../../auth/auth.guard';
-import { extractBearerToken, extractClientIp } from '../../auth/auth.util';
+import { normalizeClientIp } from '../../auth/auth-rate-limiter.service';
+import {
+  extractBearerToken,
+  extractClientIp,
+  isPrivateOrLoopbackIp,
+} from '../../auth/auth.util';
 import { SessionService } from '../../auth/session.service';
 import { UsersService } from '../../auth/users.service';
 import { resolveAppBuild } from '../../common/app-build.util';
 import { getDockerVolumes, isDockerContainer } from '../../common/docker.util';
 import { ChatSendDto } from '../../common/dto/api.dto';
-import { safeStr } from '../../common/trim.util';
+import { safeStr, trimHost } from '../../common/trim.util';
 import { diskUpload, UPLOAD_LIMITS } from '../../common/upload.config';
 import { sanitizeContactLinkUrl } from '../../common/url-guard';
 import { SessionUser } from '../../common/types';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { ALL_TABS, APP_VERSION } from '../../constants/fcc.constants';
+import { resolveBindPort } from '../../http/web-panel-bind.util';
 import { InstanceSummaryService } from '../../instances/instance-summary.service';
 import { InstancesService } from '../../instances/instances.service';
 import { LocaleService } from '../../locale/locale.service';
@@ -295,6 +301,103 @@ export class SystemController {
       uptime: Math.floor(process.uptime()),
       node_version: process.version,
       diagnostics: await this.buildDiagnostics(authUser, docker_volumes.length),
+    };
+  }
+
+  private firstHeaderValue(raw: string | string[] | undefined): string {
+    const val = Array.isArray(raw) ? raw[0] : raw;
+    return typeof val === 'string' ? val.trim() : '';
+  }
+
+  @UseGuards(AuthGuard, AdminGuard)
+  @Get('system/proxy-diagnostics')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Inspect reverse proxy headers and resolved client IP (admin)',
+    description:
+      'Returns the direct socket IP, resolved client IP, forwarded HTTP headers, trust-proxy status, and configuration warnings for troubleshooting reverse proxies.',
+  })
+  @ApiResponse({ status: 200, description: 'Proxy diagnostics snapshot' })
+  @ApiResponse({ status: 403, description: 'Admin role required' })
+  proxyDiagnostics(@Req() req: Request) {
+    const directIp = normalizeClientIp(req?.socket?.remoteAddress || req?.ip);
+    const resolvedClientIp = extractClientIp(req);
+    const trustProxyMode = this.resolveTrustProxyMode();
+    const directIpIsPrivateOrLoopback = isPrivateOrLoopbackIp(directIp);
+    const proxyTrusted =
+      trustProxyMode === 'true'
+        ? true
+        : trustProxyMode === 'false'
+          ? false
+          : directIpIsPrivateOrLoopback;
+
+    const host = this.firstHeaderValue(req?.headers?.['host']);
+    const xForwardedHost = this.firstHeaderValue(
+      req?.headers?.['x-forwarded-host'],
+    );
+    const xForwardedProto = this.firstHeaderValue(
+      req?.headers?.['x-forwarded-proto'],
+    );
+    const xForwardedFor = this.firstHeaderValue(
+      req?.headers?.['x-forwarded-for'],
+    );
+    const xRealIp = this.firstHeaderValue(req?.headers?.['x-real-ip']);
+    const origin = this.firstHeaderValue(req?.headers?.['origin']);
+
+    const firstProto = xForwardedProto.split(',')[0].trim().toLowerCase();
+    const isSecure = Boolean(req?.secure || firstProto === 'https');
+    const wp = this.config.webPanel;
+    const tlsEnabled = Boolean(wp.tls_enabled);
+    const listenHost = trimHost(wp.listen_host || '0.0.0.0');
+    const listenPort = resolveBindPort(wp);
+    const publicHost = String(wp.public_host || '').trim();
+    const publicPort = String(wp.public_port || '').trim();
+
+    const proxyHeadersPresent = Boolean(
+      xForwardedFor || xRealIp || xForwardedProto || xForwardedHost,
+    );
+
+    const warnings: string[] = [];
+    if (proxyHeadersPresent && !proxyTrusted) {
+      warnings.push('proxy_headers_ignored');
+    }
+    if (proxyHeadersPresent && !isSecure && !tlsEnabled) {
+      warnings.push('https_proto_missing');
+    }
+    if (proxyHeadersPresent && !publicHost) {
+      warnings.push('public_host_unset');
+    }
+    if (
+      proxyHeadersPresent &&
+      (listenHost === '0.0.0.0' || listenHost === '::') &&
+      !isDockerContainer()
+    ) {
+      warnings.push('direct_bind_exposed');
+    }
+
+    return {
+      ok: true,
+      directIp,
+      resolvedClientIp,
+      trustProxyMode,
+      directIpIsPrivateOrLoopback,
+      proxyTrusted,
+      isSecure,
+      tlsEnabled,
+      listenHost,
+      listenPort,
+      publicHost,
+      publicPort,
+      proxyHeadersPresent,
+      headers: {
+        host,
+        xForwardedHost,
+        xForwardedProto,
+        xForwardedFor,
+        xRealIp,
+        origin,
+      },
+      warnings,
     };
   }
 

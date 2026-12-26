@@ -1,8 +1,12 @@
 param(
-  [ValidateSet('menu', 'setup', 'disable', 'status', 'current-domain', 'help')]
+  [ValidateSet('menu', 'setup', 'external-proxy', 'disable', 'status', 'current-domain', 'help')]
   [string]$Action = 'menu',
   [Alias('Domain')]
   [string]$DomainArg = '',
+  [Alias('Port')]
+  [string]$PortArg = '',
+  [ValidateSet('all', 'caddy', 'nginx', 'traefik')]
+  [string]$ProxyType = 'all',
   [switch]$Yes,
   [switch]$Force,
   [switch]$Quiet,
@@ -35,20 +39,23 @@ function Write-Info([string]$Message, [ConsoleColor]$Color) {
 
 function Show-Usage {
   Write-Host ''
-  Write-Host 'Factorio Control Center - HTTPS / Domain (Caddy)'
+  Write-Host 'Factorio Control Center - HTTPS / Domain & Reverse Proxy'
   Write-Host ''
   Write-Host 'Usage:'
   Write-Host '  manage-caddy.ps1 -Action menu'
   Write-Host '  manage-caddy.ps1 -Action setup -Domain <domain> [-Yes] [-Force] [-Quiet] [-NoHttp3]'
+  Write-Host '  manage-caddy.ps1 -Action external-proxy -Domain <domain|url> [-Port <port>] [-ProxyType all|caddy|nginx|traefik] [-Yes] [-Quiet]'
   Write-Host '  manage-caddy.ps1 -Action disable [-Yes] [-Force] [-Quiet]'
   Write-Host '  manage-caddy.ps1 -Action status'
   Write-Host '  manage-caddy.ps1 -Action current-domain'
   Write-Host ''
   Write-Host 'Flags:'
-  Write-Host '  -Yes       Skip interactive confirmation prompts'
-  Write-Host '  -Force     Skip confirmation prompts and ignore DNS mismatch warnings'
-  Write-Host '  -Quiet     Non-interactive mode with minimal output'
-  Write-Host '  -NoHttp3   Do not open Windows Firewall port 443/UDP'
+  Write-Host '  -Yes        Skip interactive confirmation prompts'
+  Write-Host '  -Force      Skip confirmation prompts and ignore DNS mismatch warnings'
+  Write-Host '  -Quiet      Non-interactive mode with minimal output'
+  Write-Host '  -NoHttp3    Do not open Windows Firewall port 443/UDP'
+  Write-Host '  -Port       Local loopback port for external-proxy mode (default: current or next free >= 8080)'
+  Write-Host '  -ProxyType  Snippet target for external-proxy mode: all, caddy, nginx, traefik'
   Write-Host ''
 }
 
@@ -95,6 +102,35 @@ function Format-Domain([string]$Raw) {
   $d = $d -replace '/.*$', ''
   $d = $d -replace ':.*$', ''
   return $d.Trim()
+}
+
+function Resolve-PublicEndpoint([string]$Raw) {
+  $trimmed = ($Raw -as [string]).Trim()
+  if (-not $trimmed) { return $null }
+  $candidate = if ($trimmed -match '^https?://') { $trimmed } else { "https://$trimmed" }
+  $uri = $null
+  if (-not [System.Uri]::TryCreate($candidate, [System.UriKind]::Absolute, [ref]$uri)) {
+    return $null
+  }
+  if ($uri.Scheme -ne 'http' -and $uri.Scheme -ne 'https') { return $null }
+  $hostName = $uri.Host.ToLowerInvariant()
+  if (-not $hostName) { return $null }
+  $port = if ($uri.IsDefaultPort) {
+    if ($uri.Scheme -eq 'https') { '443' } else { '80' }
+  } else {
+    [string]$uri.Port
+  }
+  $displayUrl = if (($uri.Scheme -eq 'https' -and $port -eq '443') -or ($uri.Scheme -eq 'http' -and $port -eq '80')) {
+    "$($uri.Scheme)://$hostName/"
+  } else {
+    "$($uri.Scheme)://$hostName`:$port/"
+  }
+  return @{
+    Scheme = $uri.Scheme
+    Host = $hostName
+    Port = $port
+    DisplayUrl = $displayUrl
+  }
 }
 
 function Test-ValidDomain([string]$Domain) {
@@ -158,17 +194,89 @@ function Install-CaddyIfNeeded {
   return $CaddyExeLocal
 }
 
+function Get-ManagedCaddyPid {
+  try {
+    $svc = Get-CimInstance -ClassName Win32_Service -Filter "Name='$CaddyServiceName'" -ErrorAction SilentlyContinue
+    if ($svc -and $svc.ProcessId -and ([int]$svc.ProcessId -gt 0)) {
+      return [int]$svc.ProcessId
+    }
+  } catch {}
+  return 0
+}
+
+function Test-IsManagedCaddyProcess([int]$ProcessId) {
+  if ($ProcessId -le 0) { return $false }
+  $managedPid = Get-ManagedCaddyPid
+  if ($managedPid -gt 0 -and $ProcessId -eq $managedPid) {
+    return $true
+  }
+  try {
+    $proc = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction SilentlyContinue
+    if ($proc -and $proc.CommandLine -and $proc.CommandLine.IndexOf($CaddyfilePath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      return $true
+    }
+  } catch {}
+  return $false
+}
+
+function Test-IsFccNodeProcess([int]$ProcessId) {
+  if ($ProcessId -le 0) { return $false }
+  try {
+    $proc = Get-CimInstance -ClassName Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction SilentlyContinue
+    if ($proc -and $proc.Name -ieq 'node.exe' -and $proc.CommandLine) {
+      if ($proc.CommandLine -match 'dist[/\\]main' -or $proc.CommandLine.IndexOf($FccDir, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+        return $true
+      }
+    }
+  } catch {}
+  return $false
+}
+
+function Find-AvailableBackendPort([string]$PreferredPort) {
+  $startPort = 8080
+  if ($PreferredPort -match '^\d+$') {
+    $parsed = [int]$PreferredPort
+    if ($parsed -ge 1 -and $parsed -le 65535 -and $parsed -ne 80 -and $parsed -ne 443) {
+      $startPort = $parsed
+    }
+  }
+
+  for ($candidate = $startPort; $candidate -le ($startPort + 50) -and $candidate -le 65535; $candidate++) {
+    if ($candidate -eq 80 -or $candidate -eq 443) { continue }
+    $listeners = @(Get-NetTCPConnection -LocalPort $candidate -State Listen -ErrorAction SilentlyContinue)
+    $busyByOther = $false
+    foreach ($conn in $listeners) {
+      if ($conn.OwningProcess -eq 0) { continue }
+      if (-not (Test-IsFccNodeProcess ([int]$conn.OwningProcess))) {
+        $busyByOther = $true
+        break
+      }
+    }
+    if (-not $busyByOther) {
+      return [string]$candidate
+    }
+  }
+  return [string]$startPort
+}
+
 function Test-Ports80And443([string]$BackendPort) {
   foreach ($port in @(80, 443)) {
     $listeners = @(Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue)
     foreach ($conn in $listeners) {
       if ($conn.OwningProcess -eq 0) { continue }
+      $owningPid = [int]$conn.OwningProcess
       $procName = ''
-      try { $procName = (Get-Process -Id $conn.OwningProcess -ErrorAction SilentlyContinue).ProcessName } catch {}
-      if ($procName -ieq 'caddy') { continue }
-      if ($procName -ieq 'node' -and $BackendPort -eq [string]$port) { continue }
-      Write-Host "ERROR: Port $port is already in use by '$procName' (PID $($conn.OwningProcess))." -ForegroundColor Red
-      Write-Host "Stop the conflicting service first so Caddy can bind ports 80 and 443."
+      try { $procName = (Get-Process -Id $owningPid -ErrorAction SilentlyContinue).ProcessName } catch {}
+      if ($procName -ieq 'caddy' -and (Test-IsManagedCaddyProcess $owningPid)) { continue }
+      if ($procName -ieq 'node' -and $BackendPort -eq [string]$port -and (Test-IsFccNodeProcess $owningPid)) { continue }
+      Write-Host "ERROR: Port $port is already in use by '$procName' (PID $owningPid)." -ForegroundColor Red
+      if ($procName -ieq 'caddy') {
+        Write-Host 'An external Caddy instance is already running on ports 80/443.'
+        Write-Host 'Use External Reverse Proxy mode instead so FCC binds to 127.0.0.1 and prints a snippet for your existing Caddy:'
+        Write-Host '  Start.bat caddy external-proxy <your-domain> --proxy caddy'
+      } else {
+        Write-Host 'Stop the conflicting service, or use External Reverse Proxy mode (menu option 2 / external-proxy).'
+      }
       return $false
     }
   }
@@ -243,6 +351,14 @@ function Test-DomainDns([string]$Domain) {
   return ($confirm -match '^[Yy]$')
 }
 
+function Get-FirewallRuleNames {
+  return @(
+    'FCC Caddy HTTP (80)',
+    'FCC Caddy HTTPS (443 TCP)',
+    'FCC Caddy HTTP/3 (443 UDP)'
+  )
+}
+
 function Open-FirewallPorts {
   $rules = @(
     @{ Name = 'FCC Caddy HTTP (80)'; Proto = 'TCP'; Port = '80' },
@@ -250,6 +366,8 @@ function Open-FirewallPorts {
   )
   if (-not $NoHttp3) {
     $rules += @{ Name = 'FCC Caddy HTTP/3 (443 UDP)'; Proto = 'UDP'; Port = '443' }
+  } else {
+    & netsh advfirewall firewall delete rule name="FCC Caddy HTTP/3 (443 UDP)" >$null 2>&1
   }
   foreach ($r in $rules) {
     & netsh advfirewall firewall delete rule name="$($r.Name)" >$null 2>&1
@@ -262,12 +380,37 @@ function Open-FirewallPorts {
   }
 }
 
+function Remove-FirewallPorts {
+  foreach ($ruleName in (Get-FirewallRuleNames)) {
+    & netsh advfirewall firewall delete rule name="$ruleName" >$null 2>&1
+  }
+  Write-Info 'Removed FCC Caddy Windows Firewall rules.'
+}
+
 function Restart-FccServiceIfRunning {
   $svc = Get-Service -Name $FccServiceName -ErrorAction SilentlyContinue
   if ($svc -and $svc.Status -eq 'Running') {
+    if (-not (Test-IsAdmin)) {
+      Write-Info "NOTE: Restart $FccServiceName service as Administrator to apply the updated .env settings." Yellow
+      return
+    }
     Write-Info "Restarting $FccServiceName service to apply network bind..."
     Restart-Service -Name $FccServiceName -Force
   }
+}
+
+function Remove-ManagedCaddyService {
+  $svc = Get-Service -Name $CaddyServiceName -ErrorAction SilentlyContinue
+  if ($svc) {
+    if (Test-Path $NssmExe) {
+      & $NssmExe stop $CaddyServiceName >$null 2>&1
+      & $NssmExe remove $CaddyServiceName confirm >$null 2>&1
+    } else {
+      Stop-Service -Name $CaddyServiceName -Force -ErrorAction SilentlyContinue
+      & sc.exe delete $CaddyServiceName >$null 2>&1
+    }
+  }
+  Remove-Item -Path $CaddyfilePath -Force -ErrorAction SilentlyContinue
 }
 
 function Start-OrReloadCaddyService([string]$CaddyExe) {
@@ -302,6 +445,136 @@ function Start-OrReloadCaddyService([string]$CaddyExe) {
   & $NssmExe set $CaddyServiceName AppRotateFiles 1 | Out-Null
   & $NssmExe set $CaddyServiceName AppRotateBytes 5242880 | Out-Null
   & $NssmExe start $CaddyServiceName | Out-Null
+}
+
+function Write-ExternalProxySnippets([string]$HostName, [string]$BackendPort, [string]$TargetProxy) {
+  if ($TargetProxy -eq 'all' -or $TargetProxy -eq 'caddy') {
+    Write-Host ''
+    Write-Host '--- Caddy (Caddyfile) ---' -ForegroundColor Cyan
+    Write-Host @"
+$HostName {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:$BackendPort {
+        header_up X-Real-IP {remote_host}
+        flush_interval -1
+    }
+}
+"@
+  }
+
+  if ($TargetProxy -eq 'all' -or $TargetProxy -eq 'nginx') {
+    Write-Host ''
+    Write-Host '--- Nginx ---' -ForegroundColor Cyan
+    Write-Host @"
+server {
+    listen 443 ssl http2;
+    server_name $HostName;
+
+    # ssl_certificate     /path/to/fullchain.pem;
+    # ssl_certificate_key /path/to/privkey.pem;
+
+    client_max_body_size 512M;
+
+    location / {
+        proxy_pass http://127.0.0.1:$BackendPort;
+        proxy_http_version 1.1;
+        proxy_set_header Host `$host;
+        proxy_set_header X-Real-IP `$remote_addr;
+        proxy_set_header X-Forwarded-For `$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto `$scheme;
+        # WebSocket (Socket.IO)
+        proxy_set_header Upgrade `$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_buffering off;
+    }
+}
+"@
+  }
+
+  if ($TargetProxy -eq 'all' -or $TargetProxy -eq 'traefik') {
+    Write-Host ''
+    Write-Host '--- Traefik (dynamic YAML) ---' -ForegroundColor Cyan
+    Write-Host @"
+http:
+  routers:
+    fcc:
+      rule: "Host(``$HostName``)"
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      service: fcc
+  services:
+    fcc:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:$BackendPort"
+"@
+  }
+
+  Write-Host ''
+  Write-Host 'Notes:' -ForegroundColor Yellow
+  Write-Host '  - WebSocket (Socket.IO): keep Upgrade/Connection enabled (automatic in Caddy & Traefik; explicit in Nginx).'
+  Write-Host '  - Factorio game port: UDP 34197 (or your instance game port) bypasses HTTP reverse proxies - forward UDP directly on your router/firewall.'
+  Write-Host ''
+}
+
+function Set-ExternalProxy([string]$InputDomain, [string]$InputPort, [string]$TargetProxy) {
+  if (-not $InputDomain) {
+    if ($NonInteractive) {
+      Write-Host 'ERROR: Public domain or URL is required in non-interactive mode (pass -Domain <domain|url>).' -ForegroundColor Red
+      return $false
+    }
+    $InputDomain = Read-Host 'Enter public domain or URL (e.g. https://panel.example.com)'
+  }
+
+  $endpoint = Resolve-PublicEndpoint $InputDomain
+  if (-not $endpoint) {
+    Write-Host "ERROR: '$InputDomain' is not a valid domain or HTTP(S) URL." -ForegroundColor Red
+    return $false
+  }
+
+  $currentPort = Read-FccPort
+  $selectedPort = ''
+  if ($InputPort) {
+    if ($InputPort -notmatch '^\d+$' -or [int]$InputPort -lt 1 -or [int]$InputPort -gt 65535) {
+      Write-Host "ERROR: Invalid local port '$InputPort' (must be 1..65535)." -ForegroundColor Red
+      return $false
+    }
+    $selectedPort = [string]([int]$InputPort)
+  } else {
+    $selectedPort = Find-AvailableBackendPort $currentPort
+  }
+
+  $managedSvc = Get-Service -Name $CaddyServiceName -ErrorAction SilentlyContinue
+  if ($managedSvc -or (Test-Path $CaddyfilePath)) {
+    if (Test-IsAdmin) {
+      Write-Info 'Disabling FCC-managed Caddy service so your external reverse proxy owns ports 80/443...'
+      Remove-ManagedCaddyService
+      Remove-FirewallPorts
+    } else {
+      Write-Info "NOTE: Managed $CaddyServiceName service exists; run disable as Administrator if it is still running." Yellow
+    }
+  }
+
+  Set-EnvVar 'HOST' '127.0.0.1'
+  Set-EnvVar 'PORT' $selectedPort
+  Set-EnvVar 'PUBLIC_HOST' $endpoint.Host
+  Set-EnvVar 'PUBLIC_PORT' $endpoint.Port
+  Set-EnvVar 'TLS_ENABLED' ''
+
+  Restart-FccServiceIfRunning
+
+  Write-Info ''
+  Write-Info 'External reverse proxy mode configured!' Green
+  Write-Info "  Public URL:    $($endpoint.DisplayUrl)"
+  Write-Info "  Internal bind: 127.0.0.1:$selectedPort"
+
+  if (-not $Quiet) {
+    Write-ExternalProxySnippets $endpoint.Host $selectedPort $TargetProxy
+  }
+  return $true
 }
 
 function Enable-Https([string]$InputDomain) {
@@ -350,6 +623,7 @@ $domain {
     encode zstd gzip
     reverse_proxy 127.0.0.1:$backendPort {
         header_up X-Real-IP {remote_host}
+        flush_interval -1
     }
 }
 "@
@@ -363,6 +637,8 @@ $domain {
 
   Set-EnvVar 'HOST' '127.0.0.1'
   Set-EnvVar 'PORT' $backendPort
+  Set-EnvVar 'PUBLIC_HOST' $domain
+  Set-EnvVar 'PUBLIC_PORT' '443'
   Set-EnvVar 'TLS_ENABLED' ''
 
   Open-FirewallPorts
@@ -395,17 +671,8 @@ function Disable-Https {
     }
   }
 
-  if ($svc) {
-    if (Test-Path $NssmExe) {
-      & $NssmExe stop $CaddyServiceName >$null 2>&1
-      & $NssmExe remove $CaddyServiceName confirm >$null 2>&1
-    } else {
-      Stop-Service -Name $CaddyServiceName -Force -ErrorAction SilentlyContinue
-      & sc.exe delete $CaddyServiceName >$null 2>&1
-    }
-  }
-
-  Remove-Item -Path $CaddyfilePath -Force -ErrorAction SilentlyContinue
+  Remove-ManagedCaddyService
+  Remove-FirewallPorts
   Set-EnvVar 'HOST' ''
   if ((Read-FccPort) -eq '8080') {
     Set-EnvVar 'PORT' ''
@@ -424,7 +691,7 @@ function Show-Status {
   if ($cur) {
     Write-Host "FCC HTTPS domain: https://$cur/ -> 127.0.0.1:$backendPort"
   } else {
-    Write-Host "FCC HTTPS domain: not configured (direct HTTP on port $backendPort)"
+    Write-Host "FCC HTTPS domain: not configured (managed Caddy disabled; panel port $backendPort)"
   }
   Write-Host ''
 
@@ -449,20 +716,21 @@ function Show-Menu {
     $backendPort = Read-FccPort
     Clear-Host
     Write-Host ''
-    Write-Host ' Factorio Control Center - HTTPS / Domain (Caddy)'
-    Write-Host ' ------------------------------------------------'
+    Write-Host ' Factorio Control Center - HTTPS / Domain & Reverse Proxy'
+    Write-Host ' --------------------------------------------------------'
     if ($cur) {
-      Write-Host " Status: Enabled -> https://$cur/ (local 127.0.0.1:$backendPort)"
+      Write-Host " Status: Managed Caddy -> https://$cur/ (local 127.0.0.1:$backendPort)"
     } else {
-      Write-Host " Status: Disabled (HTTP port $backendPort)"
+      Write-Host " Status: Managed Caddy disabled (panel port $backendPort)"
     }
     Write-Host ''
-    Write-Host '  1. Enable / Change domain (automatic Let''s Encrypt HTTPS)'
-    Write-Host '  2. Disable HTTPS (revert to direct HTTP)'
-    Write-Host '  3. Caddy service & status'
-    Write-Host '  4. Back'
+    Write-Host '  1. Enable / Change domain (managed Caddy + Let''s Encrypt)'
+    Write-Host '  2. External reverse proxy (Caddy / Nginx / Traefik)'
+    Write-Host '  3. Disable managed Caddy HTTPS (revert to direct HTTP)'
+    Write-Host '  4. Caddy service & status'
+    Write-Host '  5. Back'
     Write-Host ''
-    $choice = Read-Host 'Choose [1-4]'
+    $choice = Read-Host 'Choose [1-5]'
     switch ($choice) {
       '1' {
         Write-Host ''
@@ -471,15 +739,20 @@ function Show-Menu {
       }
       '2' {
         Write-Host ''
-        try { [void](Disable-Https) } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
+        try { [void](Set-ExternalProxy '' '' 'all') } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
         [void](Read-Host 'Press Enter')
       }
       '3' {
+        Write-Host ''
+        try { [void](Disable-Https) } catch { Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red }
+        [void](Read-Host 'Press Enter')
+      }
+      '4' {
         Show-Status
         Write-Host ''
         [void](Read-Host 'Press Enter')
       }
-      '4' { return }
+      '5' { return }
     }
   }
 }
@@ -489,6 +762,9 @@ switch ($Action) {
   'menu' { Show-Menu }
   'setup' {
     if (-not (Enable-Https $DomainArg)) { exit 1 }
+  }
+  'external-proxy' {
+    if (-not (Set-ExternalProxy $DomainArg $PortArg $ProxyType)) { exit 1 }
   }
   'disable' {
     if (-not (Disable-Https)) { exit 1 }

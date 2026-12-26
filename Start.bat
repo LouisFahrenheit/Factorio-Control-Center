@@ -106,8 +106,9 @@ echo   stop-service [--quiet]              Stop Windows service
 echo   service-status                      Query Windows service status
 echo   update [options]                    Update panel
 echo       --yes --quiet --archive ^<zip^> --no-start
-echo   caddy ^<action^> [options]            Manage Caddy HTTPS
+echo   caddy ^<action^> [options]            Manage Caddy HTTPS ^& external proxy
 echo       setup ^<domain^> [--yes] [--force] [--quiet] [--no-http3]
+echo       external-proxy ^<domain^|url^> [--port ^<p^>] [--proxy all^|caddy^|nginx^|traefik] [--yes] [--quiet]
 echo       disable [--yes] [--force] [--quiet]
 echo       status ^| current-domain ^| menu
 echo   backup [args...]                    Backup / restore CLI
@@ -237,6 +238,8 @@ if "%CADDY_ACTION%"=="/?" set "CADDY_ACTION=help"
 if not "%~1"=="" shift
 
 set "CADDY_DOMAIN="
+set "CADDY_PORT="
+set "CADDY_PROXY="
 set "CADDY_PS_FLAGS="
 
 :parse_caddy_args
@@ -303,6 +306,10 @@ if /I "%~1"=="-NoHttp3" (
 )
 if /I "%~1"=="--domain" goto opt_caddy_domain
 if /I "%~1"=="-Domain" goto opt_caddy_domain
+if /I "%~1"=="--port" goto opt_caddy_port
+if /I "%~1"=="-Port" goto opt_caddy_port
+if /I "%~1"=="--proxy" goto opt_caddy_proxy
+if /I "%~1"=="-ProxyType" goto opt_caddy_proxy
 set "CUR_CADDY_ARG=%~1"
 if "!CUR_CADDY_ARG:~0,1!"=="-" (
     echo ERROR: Unknown option for caddy: %~1
@@ -326,12 +333,32 @@ shift
 shift
 goto parse_caddy_args
 
-:invoke_caddy_ps
-if defined CADDY_DOMAIN (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%FCC_DIR%\scripts\manage-caddy.ps1" -Action "%CADDY_ACTION%" -Domain "%CADDY_DOMAIN%" %CADDY_PS_FLAGS%
-) else (
-    powershell -NoProfile -ExecutionPolicy Bypass -File "%FCC_DIR%\scripts\manage-caddy.ps1" -Action "%CADDY_ACTION%" %CADDY_PS_FLAGS%
+:opt_caddy_port
+if "%~2"=="" (
+    echo ERROR: Missing value for %~1.
+    exit /b 1
 )
+set "CADDY_PORT=%~2"
+shift
+shift
+goto parse_caddy_args
+
+:opt_caddy_proxy
+if "%~2"=="" (
+    echo ERROR: Missing value for %~1.
+    exit /b 1
+)
+set "CADDY_PROXY=%~2"
+shift
+shift
+goto parse_caddy_args
+
+:invoke_caddy_ps
+set "CADDY_EXTRA_ARGS="
+if defined CADDY_DOMAIN set "CADDY_EXTRA_ARGS=!CADDY_EXTRA_ARGS! -Domain "!CADDY_DOMAIN!""
+if defined CADDY_PORT set "CADDY_EXTRA_ARGS=!CADDY_EXTRA_ARGS! -Port "!CADDY_PORT!""
+if defined CADDY_PROXY set "CADDY_EXTRA_ARGS=!CADDY_EXTRA_ARGS! -ProxyType "!CADDY_PROXY!""
+powershell -NoProfile -ExecutionPolicy Bypass -File "%FCC_DIR%\scripts\manage-caddy.ps1" -Action "%CADDY_ACTION%" !CADDY_EXTRA_ARGS! %CADDY_PS_FLAGS%
 exit /b !ERRORLEVEL!
 
 :start_panel

@@ -1802,3 +1802,104 @@ textarea.input.global-chat-bc-textarea--tall {
 .global-chat-bc-sched-unit {
   font-size: 12px;
 }
+
+/* ── Proxy Diagnostics Card ──────────────────────────────────────────── */
+
+.settings-proxy-diag__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 10px 14px;
+}
+
+.settings-proxy-diag__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
+  min-width: 0;
+}
+
+.settings-proxy-diag__label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.settings-proxy-diag__value-row {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.settings-proxy-diag__value {
+  font-family: var(--font-mono, monospace);
+  font-size: 12.5px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.settings-proxy-diag__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--border);
+}
+
+.settings-proxy-diag__badge--ok {
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.12);
+  border-color: rgba(74, 222, 128, 0.35);
+}
+
+.settings-proxy-diag__badge--warn {
+  color: #fbbf24;
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+.settings-proxy-diag__badge--muted {
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-widget) 70%, transparent);
+}
+
+.settings-proxy-diag__alerts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.settings-proxy-diag__alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.settings-proxy-diag__alert svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.settings-proxy-diag__alert--warn {
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.12);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+
+.settings-proxy-diag__alert--ok {
+  color: #bbf7d0;
+  background: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.3);
+}

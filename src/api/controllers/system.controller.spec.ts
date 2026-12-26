@@ -44,6 +44,10 @@ describe('SystemController', () => {
       public_page_show_players?: boolean;
       public_page_contact_link?: string;
       public_host?: string;
+      public_port?: string;
+      listen_host?: string;
+      listen_port?: number;
+      tls_enabled?: boolean;
       api_token?: string;
     };
   };
@@ -112,6 +116,10 @@ describe('SystemController', () => {
         public_page_show_players: true,
         public_page_contact_link: 'https://example.com',
         public_host: '1.2.3.4',
+        public_port: '443',
+        listen_host: '127.0.0.1',
+        listen_port: 8080,
+        tls_enabled: false,
         api_token: 'secret-api-token',
       },
     };
@@ -446,6 +454,76 @@ describe('SystemController', () => {
 
       await controller.factorioUpdateStop();
       expect(mockBridge.submit).toHaveBeenCalledWith('factorio_update_stop');
+    });
+  });
+
+  describe('proxyDiagnostics', () => {
+    const prevTrustProxy = process.env.TRUST_PROXY;
+
+    afterEach(() => {
+      if (prevTrustProxy === undefined) {
+        delete process.env.TRUST_PROXY;
+      } else {
+        process.env.TRUST_PROXY = prevTrustProxy;
+      }
+    });
+
+    it('reports resolved client IP, proxy headers, and HTTPS state behind a trusted loopback proxy', () => {
+      delete process.env.TRUST_PROXY;
+      const req = createMockReq(
+        'alice',
+        {
+          host: 'panel.example.com',
+          'x-forwarded-host': 'panel.example.com',
+          'x-forwarded-proto': 'https',
+          'x-forwarded-for': '203.0.113.42, 127.0.0.1',
+          'x-real-ip': '203.0.113.42',
+        },
+        '::ffff:127.0.0.1',
+      );
+
+      const res = controller.proxyDiagnostics(req);
+
+      expect(res.ok).toBe(true);
+      expect(res.directIp).toBe('127.0.0.1');
+      expect(res.resolvedClientIp).toBe('203.0.113.42');
+      expect(res.trustProxyMode).toBe('auto');
+      expect(res.directIpIsPrivateOrLoopback).toBe(true);
+      expect(res.proxyTrusted).toBe(true);
+      expect(res.isSecure).toBe(true);
+      expect(res.proxyHeadersPresent).toBe(true);
+      expect(res.headers).toMatchObject({
+        host: 'panel.example.com',
+        xForwardedHost: 'panel.example.com',
+        xForwardedProto: 'https',
+        xForwardedFor: '203.0.113.42, 127.0.0.1',
+        xRealIp: '203.0.113.42',
+      });
+      expect(res.warnings).toEqual([]);
+    });
+
+    it('emits warnings when proxy headers are ignored, proto is not https, public host is empty, or bind is 0.0.0.0', () => {
+      process.env.TRUST_PROXY = 'false';
+      mockConfig.webPanel.public_host = '';
+      mockConfig.webPanel.listen_host = '0.0.0.0';
+      const req = createMockReq(
+        'alice',
+        {
+          host: 'panel.example.com',
+          'x-forwarded-proto': 'http',
+          'x-forwarded-for': '198.51.100.7',
+        },
+        '127.0.0.1',
+      );
+
+      const res = controller.proxyDiagnostics(req);
+
+      expect(res.proxyTrusted).toBe(false);
+      expect(res.resolvedClientIp).toBe('127.0.0.1');
+      expect(res.isSecure).toBe(false);
+      expect(res.warnings).toContain('proxy_headers_ignored');
+      expect(res.warnings).toContain('https_proto_missing');
+      expect(res.warnings).toContain('public_host_unset');
     });
   });
 });

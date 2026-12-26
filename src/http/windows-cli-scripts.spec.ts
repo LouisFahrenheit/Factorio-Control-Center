@@ -18,6 +18,7 @@ const INSTALL_SERVICE_BAT = join(REPO_ROOT, 'scripts', 'install-service.bat');
 const RUN_PROD_BAT = join(REPO_ROOT, 'scripts', 'run-prod-service.bat');
 const UPDATE_BAT = join(REPO_ROOT, 'scripts', 'update-panel.bat');
 const MANAGE_CADDY_PS1 = join(REPO_ROOT, 'scripts', 'manage-caddy.ps1');
+const MANAGE_CADDY_SH = join(REPO_ROOT, 'scripts', 'manage-caddy.sh');
 const SET_ENV_MJS = join(REPO_ROOT, 'scripts', 'set-env.mjs');
 
 function writeFileEnsureDir(filePath: string, content: string): void {
@@ -342,6 +343,89 @@ describe('Windows CLI scripts & Node.js version check', () => {
       expect(helpRes.stdout).toContain('-Force');
       expect(helpRes.stdout).toContain('-Quiet');
       expect(helpRes.stdout).toContain('-NoHttp3');
+      expect(helpRes.stdout).toContain('external-proxy');
+    });
+
+    it('manage-caddy.ps1 configures external-proxy mode, writes .env, and prints Caddy/Nginx/Traefik snippets', () => {
+      const isolatedRoot = join(tempDir, 'fcc-ext-proxy');
+      mkdirSync(isolatedRoot, { recursive: true });
+      writeFileEnsureDir(join(isolatedRoot, '.env'), 'API_TOKEN=keep-me\r\n');
+
+      const res = spawnSync(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-File',
+          MANAGE_CADDY_PS1,
+          '-Action',
+          'external-proxy',
+          '-Domain',
+          'https://factorio.example.com',
+          '-Port',
+          '8088',
+          '-ProxyType',
+          'all',
+          '-Yes',
+        ],
+        {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe'],
+          env: { ...process.env, FCC_ROOT_DIR: isolatedRoot },
+          windowsHide: true,
+        },
+      );
+
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain('--- Caddy (Caddyfile) ---');
+      expect(res.stdout).toContain('flush_interval -1');
+      expect(res.stdout).toContain('header_up X-Real-IP {remote_host}');
+      expect(res.stdout).toContain('--- Nginx ---');
+      expect(res.stdout).toContain('proxy_set_header Upgrade');
+      expect(res.stdout).toContain('--- Traefik (dynamic YAML) ---');
+      expect(res.stdout).toContain('127.0.0.1:8088');
+      expect(res.stdout).toContain('UDP 34197');
+
+      const envContent = readFileSync(join(isolatedRoot, '.env'), 'utf8');
+      expect(envContent).toContain('API_TOKEN=keep-me');
+      expect(envContent).toContain('HOST=127.0.0.1');
+      expect(envContent).toContain('PORT=8088');
+      expect(envContent).toContain('PUBLIC_HOST=factorio.example.com');
+      expect(envContent).toContain('PUBLIC_PORT=443');
+    });
+
+    it('manage-caddy.ps1 guards managed Caddy PID in Test-Ports80And443 and removes firewall rules on disable', () => {
+      const content = readFileSync(MANAGE_CADDY_PS1, 'utf8');
+      expect(content).toContain('Test-IsManagedCaddyProcess');
+      expect(content).toContain('Remove-FirewallPorts');
+      expect(content).not.toContain("if ($procName -ieq 'caddy') { continue }");
+    });
+
+    it('manage-caddy.sh uses LF endings, implements external-proxy mode, and passes bash -n when available', () => {
+      const content = readFileSync(MANAGE_CADDY_SH, 'utf8');
+      expect(content).not.toContain('\r');
+      expect(content).toContain('setup_external_proxy');
+      expect(content).toContain('flush_interval -1');
+      expect(content).toContain('UDP 34197');
+
+      const bashCandidates =
+        process.platform === 'win32'
+          ? ['C:\\Program Files\\Git\\bin\\bash.exe', 'bash']
+          : ['bash'];
+      for (const candidate of bashCandidates) {
+        const check = spawnSync(candidate, ['-n', MANAGE_CADDY_SH], {
+          encoding: 'utf8',
+          stdio: 'pipe',
+        });
+        if (check.error) continue;
+        const combined = `${check.stdout || ''}\n${check.stderr || ''}`;
+        if (process.platform === 'win32' && /WSL|execvpe/i.test(combined)) {
+          continue;
+        }
+        expect(check.status).toBe(0);
+        break;
+      }
     });
   });
 });

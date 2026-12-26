@@ -39,6 +39,7 @@ import { TabPanelsTransition } from '../TabPanelsTransition';
 import { IntegrationsTab } from './IntegrationsTab';
 import { GlobalChatTab } from './GlobalChatTab';
 import { AnnouncementsTab } from './AnnouncementsTab';
+import { ProxyDiagnosticsCard } from './ProxyDiagnosticsCard';
 import type { InstanceItem } from '../../types/instance';
 import { SlidingTabIndicator } from '../SlidingTabHighlight';
 import {
@@ -1025,6 +1026,9 @@ export function InstanceSettingsTab({
                     </div>
                   </div>
                 </SettingsCard>
+
+                {/* Card 3: Proxy Diagnostics */}
+                <ProxyDiagnosticsCard t={t} />
               </div>
             </div>
           ))}

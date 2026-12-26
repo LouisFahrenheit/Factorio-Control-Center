@@ -262,6 +262,7 @@ ${domain} {
     encode zstd gzip
     reverse_proxy 127.0.0.1:${backend_port} {
         header_up X-Real-IP {remote_host}
+        flush_interval -1
     }
 }
 EOF
@@ -342,6 +343,8 @@ setup_https() {
 
   set_env_var "HOST" "127.0.0.1"
   set_env_var "PORT" "$backend_port"
+  set_env_var "PUBLIC_HOST" "$domain"
+  set_env_var "PUBLIC_PORT" "443"
   set_env_var "TLS_ENABLED" ""
 
   open_https_firewall_ports
@@ -399,6 +402,243 @@ disable_https() {
   echo "HTTPS disabled. Panel listens on http://0.0.0.0:${backend_port}/"
 }
 
+parse_public_endpoint() {
+  local raw="${1:-}"
+  raw="$(printf '%s' "$raw" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+  [[ -z "$raw" ]] && return 1
+
+  local scheme="https"
+  local rest="$raw"
+  if [[ "$rest" =~ ^https:// ]]; then
+    scheme="https"
+    rest="${rest#https://}"
+  elif [[ "$rest" =~ ^http:// ]]; then
+    scheme="http"
+    rest="${rest#http://}"
+  fi
+  rest="${rest%%/*}"
+
+  local host="$rest"
+  local port=""
+  if [[ "$rest" == *:* ]]; then
+    host="${rest%%:*}"
+    port="${rest##*:}"
+  fi
+  host="$(printf '%s' "$host" | tr '[:upper:]' '[:lower:]')"
+  if [[ -z "$host" ]] || [[ "$host" =~ [[:space:]] ]]; then
+    return 1
+  fi
+  if [[ -z "$port" ]]; then
+    if [[ "$scheme" == "https" ]]; then port="443"; else port="80"; fi
+  elif ! [[ "$port" =~ ^[0-9]+$ ]] || ((port < 1 || port > 65535)); then
+    return 1
+  fi
+
+  local display_url="${scheme}://${host}/"
+  if ! { [[ "$scheme" == "https" && "$port" == "443" ]] || [[ "$scheme" == "http" && "$port" == "80" ]]; }; then
+    display_url="${scheme}://${host}:${port}/"
+  fi
+  printf '%s|%s|%s|%s' "$scheme" "$host" "$port" "$display_url"
+}
+
+find_available_backend_port() {
+  local start_port="${1:-8080}"
+  if ! [[ "$start_port" =~ ^[0-9]+$ ]] || ((start_port < 1 || start_port > 65535 || start_port == 80 || start_port == 443)); then
+    start_port=8080
+  fi
+
+  local candidate busy
+  for ((candidate = start_port; candidate <= start_port + 50 && candidate <= 65535; candidate++)); do
+    ((candidate == 80 || candidate == 443)) && continue
+    busy=""
+    if command -v ss >/dev/null 2>&1; then
+      busy="$(ss -H -tlnp "sport = :${candidate}" 2>/dev/null | grep -v '"node"' || true)"
+    elif command -v lsof >/dev/null 2>&1; then
+      busy="$(lsof -nP -iTCP:"${candidate}" -sTCP:LISTEN 2>/dev/null | tail -n +2 | grep -v '^node[[:space:]]' || true)"
+    fi
+    if [[ -z "$busy" ]]; then
+      printf '%s' "$candidate"
+      return 0
+    fi
+  done
+  printf '%s' "$start_port"
+}
+
+print_external_proxy_snippets() {
+  local host="$1"
+  local backend_port="$2"
+  local target="${3:-all}"
+
+  if [[ "$target" == "all" || "$target" == "caddy" ]]; then
+    cat <<EOF
+
+--- Caddy (Caddyfile) ---
+${host} {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:${backend_port} {
+        header_up X-Real-IP {remote_host}
+        flush_interval -1
+    }
+}
+EOF
+  fi
+
+  if [[ "$target" == "all" || "$target" == "nginx" ]]; then
+    cat <<EOF
+
+--- Nginx ---
+server {
+    listen 443 ssl http2;
+    server_name ${host};
+
+    # ssl_certificate     /path/to/fullchain.pem;
+    # ssl_certificate_key /path/to/privkey.pem;
+
+    client_max_body_size 512M;
+
+    location / {
+        proxy_pass http://127.0.0.1:${backend_port};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        # WebSocket (Socket.IO)
+        proxy_set_header Upgrade \$http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_read_timeout 3600s;
+        proxy_buffering off;
+    }
+}
+EOF
+  fi
+
+  if [[ "$target" == "all" || "$target" == "traefik" ]]; then
+    cat <<EOF
+
+--- Traefik (dynamic YAML) ---
+http:
+  routers:
+    fcc:
+      rule: "Host(\`${host}\`)"
+      entryPoints:
+        - websecure
+      tls:
+        certResolver: letsencrypt
+      service: fcc
+  services:
+    fcc:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:${backend_port}"
+EOF
+  fi
+
+  cat <<EOF
+
+Notes:
+  - WebSocket (Socket.IO): keep Upgrade/Connection enabled (automatic in Caddy & Traefik; explicit in Nginx).
+  - Factorio game port: UDP 34197 (or your instance game port) bypasses HTTP reverse proxies - forward UDP directly on your router/firewall.
+
+EOF
+}
+
+setup_external_proxy() {
+  local input_domain=""
+  local input_port=""
+  local proxy_type="all"
+  local quiet=0
+  local non_interactive=0
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --domain)
+        input_domain="${2:-}"
+        shift 2
+        ;;
+      --port)
+        input_port="${2:-}"
+        shift 2
+        ;;
+      --proxy)
+        proxy_type="${2:-all}"
+        shift 2
+        ;;
+      --yes|-y|--force)
+        non_interactive=1
+        shift
+        ;;
+      --quiet|-q)
+        quiet=1
+        non_interactive=1
+        shift
+        ;;
+      -*)
+        echo "ERROR: Unknown option: $1" >&2
+        return 1
+        ;;
+      *)
+        if [[ -z "$input_domain" ]]; then
+          input_domain="$1"
+        fi
+        shift
+        ;;
+    esac
+  done
+
+  case "$proxy_type" in
+    all|caddy|nginx|traefik) ;;
+    *)
+      echo "ERROR: Invalid --proxy value '${proxy_type}' (expected: all, caddy, nginx, traefik)." >&2
+      return 1
+      ;;
+  esac
+
+  if [[ -z "$input_domain" ]]; then
+    if ((non_interactive == 1)); then
+      echo "ERROR: Public domain or URL is required in non-interactive mode." >&2
+      return 1
+    fi
+    read -r -p "Enter public domain or URL (e.g. https://panel.example.com): " input_domain
+  fi
+
+  local parsed
+  if ! parsed="$(parse_public_endpoint "$input_domain")"; then
+    echo "ERROR: '${input_domain}' is not a valid domain or HTTP(S) URL." >&2
+    return 1
+  fi
+
+  local scheme host public_port display_url
+  IFS='|' read -r scheme host public_port display_url <<<"$parsed"
+
+  local selected_port=""
+  if [[ -n "$input_port" ]]; then
+    if ! [[ "$input_port" =~ ^[0-9]+$ ]] || ((input_port < 1 || input_port > 65535)); then
+      echo "ERROR: Invalid local port '${input_port}' (must be 1..65535)." >&2
+      return 1
+    fi
+    selected_port="$input_port"
+  else
+    selected_port="$(find_available_backend_port "$(read_fcc_port)")"
+  fi
+
+  set_env_var "HOST" "127.0.0.1"
+  set_env_var "PORT" "$selected_port"
+  set_env_var "PUBLIC_HOST" "$host"
+  set_env_var "PUBLIC_PORT" "$public_port"
+  set_env_var "TLS_ENABLED" ""
+
+  restart_fcc_if_running
+
+  if ((quiet == 0)); then
+    echo
+    echo "External reverse proxy mode configured!"
+    echo "  Public URL:    ${display_url}"
+    echo "  Internal bind: 127.0.0.1:${selected_port}"
+    print_external_proxy_snippets "$host" "$selected_port" "$proxy_type"
+  fi
+}
+
 show_status() {
   local cur backend_port
   cur="$(get_current_domain)"
@@ -432,12 +672,13 @@ interactive_menu() {
       echo " Status: Disabled (HTTP port ${backend_port})"
     fi
     echo
-    echo "  1. Enable / Change domain (automatic Let's Encrypt HTTPS)"
-    echo "  2. Disable HTTPS (revert to direct HTTP)"
-    echo "  3. Caddy service & certificate status"
-    echo "  4. Back"
+    echo "  1. Enable / Change domain (managed Caddy + Let's Encrypt)"
+    echo "  2. External reverse proxy (Caddy / Nginx / Traefik)"
+    echo "  3. Disable managed Caddy HTTPS (revert to direct HTTP)"
+    echo "  4. Caddy service & certificate status"
+    echo "  5. Back"
     echo
-    read -r -p "Choose [1-4]: " choice
+    read -r -p "Choose [1-5]: " choice
     case "$choice" in
       1)
         echo
@@ -446,29 +687,39 @@ interactive_menu() {
         ;;
       2)
         echo
-        disable_https || true
+        setup_external_proxy || true
         read -r -p "Press Enter..."
         ;;
       3)
+        echo
+        disable_https || true
+        read -r -p "Press Enter..."
+        ;;
+      4)
         show_status
         echo
         read -r -p "Press Enter..."
         ;;
-      4) return 0 ;;
+      5) return 0 ;;
       *) ;;
     esac
   done
 }
 
 ACTION="${1:-menu}"
+shift || true
 case "$ACTION" in
   menu) interactive_menu ;;
-  setup) setup_https "${2:-}" ;;
+  setup) setup_https "${1:-}" ;;
+  external-proxy) setup_external_proxy "$@" ;;
   disable) disable_https ;;
   status) show_status ;;
   current-domain) get_current_domain ;;
+  help|--help|-h)
+    echo "Usage: $0 {menu|setup [domain]|external-proxy [domain] [--port <port>] [--proxy all|caddy|nginx|traefik] [--yes] [--quiet]|disable|status|current-domain}"
+    ;;
   *)
-    echo "Usage: $0 {menu|setup [domain]|disable|status|current-domain}" >&2
+    echo "Usage: $0 {menu|setup [domain]|external-proxy [domain] [--port <port>] [--proxy all|caddy|nginx|traefik]|disable|status|current-domain}" >&2
     exit 1
     ;;
 esac
