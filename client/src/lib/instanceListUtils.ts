@@ -15,14 +15,37 @@ export type InstanceSortColumn =
 const STATUS_SORT_ORDER: Record<string, number> = {
   running: 0,
   starting: 1,
-  stopping: 2,
-  restoring: 3,
-  maintenance: 4,
-  maintenance_manual: 5,
-  ready: 6,
-  missing: 7,
-  error: 8,
+  auto_restarting: 2,
+  stopping: 3,
+  restoring: 4,
+  maintenance: 5,
+  maintenance_manual: 6,
+  ready: 7,
+  missing: 8,
+  error: 9,
 };
+
+export function formatInstanceRowStatusLabel(
+  item: InstanceItem,
+  statusRaw: string,
+  nowMs: number,
+  t: (key: string, ...args: (string | number)[]) => string,
+): string {
+  if (statusRaw === 'auto_restarting') {
+    const att = Number(item.watchdogAttempt || 0);
+    const maxAtt = Number(item.watchdogMaxAttempts || 3);
+    const nextAt = Number(item.watchdogNextAt || 0);
+    if (att > 0 && nextAt > 0) {
+      const remSec = Math.max(0, Math.ceil((nextAt - nowMs) / 1000));
+      return t('status_auto_restarting_timer', att, maxAtt, remSec);
+    }
+    if (att > 0) {
+      return t('status_auto_restarting_attempt', att, maxAtt);
+    }
+    return t('instances_status_auto_restarting');
+  }
+  return t('instances_status_' + String(statusRaw || 'ready'));
+}
 
 export function instanceSortDefaultAsc(col: InstanceSortColumn): boolean {
   if (col === 'online' || col === 'uptime' || col === 'mods') return false;

@@ -143,12 +143,48 @@ export class WebhookService {
         title = '💥 Server Crashed';
         description = `**${sName}** crashed unexpectedly.`;
         color = 0xe74c3c;
-        const code = safeStr(data.exitCode);
+        const code = safeStr(data.exit_code ?? data.exitCode);
         if (code) {
           fields.push({
             name: 'Exit Code',
             value: `\`${code}\``,
             inline: true,
+          });
+        }
+        const sig = safeStr(data.signal);
+        if (sig) {
+          fields.push({
+            name: 'Signal',
+            value: `\`${sig}\``,
+            inline: true,
+          });
+        }
+        const wdStatus = safeStr(data.watchdog_status);
+        if (wdStatus === 'scheduled') {
+          const att = safeStr(data.watchdog_attempt, '1');
+          const maxAtt = safeStr(data.watchdog_max_attempts, '3');
+          const delaySec = safeStr(data.watchdog_delay_sec, '10');
+          fields.push({
+            name: 'Auto-Restart',
+            value: `Attempt ${att}/${maxAtt} in ${delaySec}s`,
+            inline: true,
+          });
+        } else if (wdStatus === 'exhausted') {
+          const maxAtt = safeStr(data.watchdog_max_attempts, '3');
+          fields.push({
+            name: 'Auto-Restart',
+            value: `Stopped (${maxAtt}/${maxAtt} attempts failed)`,
+            inline: true,
+          });
+        }
+        const logTail = safeStr(data.log_tail).trim();
+        if (logTail) {
+          const clipped =
+            logTail.length > 950 ? `…${logTail.slice(-949)}` : logTail;
+          fields.push({
+            name: 'Log Tail',
+            value: `\`\`\`\n${clipped}\n\`\`\``,
+            inline: false,
           });
         }
         break;

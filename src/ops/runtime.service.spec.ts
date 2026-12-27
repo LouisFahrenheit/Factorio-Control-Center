@@ -27,7 +27,13 @@ jest.mock('child_process', () => {
 import { EventEmitter } from 'events';
 import { PassThrough } from 'stream';
 import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
-import { RuntimeService, InstanceRuntime } from './runtime.service';
+import {
+  RuntimeService,
+  InstanceRuntime,
+  WATCHDOG_BACKOFF_SEC,
+  WATCHDOG_STABLE_RESET_MS,
+  extractCrashLogTail,
+} from './runtime.service';
 import { RconService } from './rcon.service';
 import { PathsService } from '../config/paths.service';
 import { InstancesService } from '../instances/instances.service';
@@ -551,7 +557,14 @@ describe('RuntimeService', () => {
       expect(rt?.lastStartFailed).toBe(false);
       expect(rt?.inGame).toBe(false);
       expect(rt?.onlinePlayers).toEqual({});
-      expect(mockNotifications.onServerCrash).toHaveBeenCalledWith('inst-1', 1);
+      expect(mockNotifications.onServerCrash).toHaveBeenCalledWith(
+        'inst-1',
+        1,
+        expect.objectContaining({
+          signal: null,
+          logTail: expect.any(String) as string,
+        }),
+      );
       expect(mockNotifications.onServerStopped).not.toHaveBeenCalled();
     });
 
@@ -750,6 +763,222 @@ describe('RuntimeService', () => {
 
       fakeProc.exitCode = 0;
       fakeProc.emit('close', 0);
+    });
+  });
+
+  describe('Crash Watchdog', () => {
+    const mockedSpawn = spawn as jest.MockedFunction<typeof spawn>;
+
+    beforeEach(() => {
+      mockedSpawn.mockReset();
+      jest.useFakeTimers();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+    });
+
+    function setupServerWithSaves(): { olderSave: string; newerSave: string } {
+      const binDir = path.join(tempDir, 'bin', 'x64');
+      const savesDir = path.join(tempDir, 'saves');
+      fs.mkdirSync(binDir, { recursive: true });
+      fs.mkdirSync(savesDir, { recursive: true });
+      const exeName =
+        process.platform === 'win32' ? 'factorio.exe' : 'factorio';
+      fs.writeFileSync(path.join(binDir, exeName), 'binary');
+      fs.writeFileSync(
+        path.join(tempDir, 'server-settings.json'),
+        JSON.stringify({ name: 'Watchdog Test' }),
+      );
+      const olderSave = path.join(savesDir, 'pinned.zip');
+      const newerSave = path.join(savesDir, '_autosave1.zip');
+      fs.writeFileSync(olderSave, 'old');
+      fs.writeFileSync(newerSave, 'new');
+      const now = Date.now() / 1000;
+      fs.utimesSync(olderSave, now - 3600, now - 3600);
+      fs.utimesSync(newerSave, now, now);
+      return { olderSave, newerSave };
+    }
+
+    function createProc(): FakeChildProcess {
+      const proc = new EventEmitter() as FakeChildProcess;
+      proc.stdout = new PassThrough();
+      proc.stderr = new PassThrough();
+      proc.stdin = new PassThrough();
+      proc.pid = Math.floor(1000 + Math.random() * 9000);
+      proc.killed = false;
+      proc.exitCode = null;
+      proc.kill = jest.fn(() => true);
+      return proc;
+    }
+
+    it('extractCrashLogTail strips watchdog/shutdown banners and limits lines', () => {
+      const lines = [
+        ...Array.from({ length: 20 }, (_, i) => `line-${i + 1}`),
+        '2026-01-01 12:00:00  *** SERVER SHUTDOWN COMPLETE ***',
+        '2026-01-01 12:00:00  *** CRASH WATCHDOG: Auto-restart attempt 1/3 in 10s ***',
+      ];
+      const tail = extractCrashLogTail(lines, 5);
+      expect(tail.split('\n')).toEqual([
+        'line-16',
+        'line-17',
+        'line-18',
+        'line-19',
+        'line-20',
+      ]);
+    });
+
+    it('schedules 3 backoff attempts (10s, 30s, 90s), loads latest autosave, and stops after exhaustion', async () => {
+      const { newerSave } = setupServerWithSaves();
+      const item: InstanceItem = {
+        id: 'inst-wd',
+        name: 'Watchdog Server',
+        serverPath: tempDir,
+        ip: '0.0.0.0',
+        port: '34197',
+        rconPort: 27015,
+        rconPassword: 'secret',
+        autostartServer: false,
+        autoEnterPanel: false,
+        launchSave: 'pinned.zip',
+        crashWatchdogEnabled: true,
+        crashWatchdogLatestSave: true,
+      };
+      (mockInstances.getById as jest.Mock).mockReturnValue(item);
+
+      const procs: FakeChildProcess[] = [];
+      mockedSpawn.mockImplementation(() => {
+        const p = createProc();
+        procs.push(p);
+        return p as unknown as ChildProcessWithoutNullStreams;
+      });
+
+      await service.start(item);
+      expect(procs).toHaveLength(1);
+      // Initial manual launch respects pinned launchSave
+      expect(mockedSpawn.mock.calls[0]?.[1]).toContain(
+        path.join(tempDir, 'saves', 'pinned.zip'),
+      );
+
+      for (let i = 0; i < WATCHDOG_BACKOFF_SEC.length; i += 1) {
+        const cur = procs[i];
+        cur.stdout.write(
+          '1.000 changing state from(CreatingGame) to(InGame)\nError Lua crash stacktrace\n',
+        );
+        // Simulate SIGKILL / OOM crash (code === null, signal === 'SIGKILL') on first crash, non-zero code on rest
+        if (i === 0) {
+          cur.exitCode = null;
+          cur.emit('close', null, 'SIGKILL');
+        } else {
+          cur.exitCode = 139;
+          cur.emit('close', 139, null);
+        }
+
+        const wd = service.getWatchdogStatus('inst-wd');
+        expect(wd).toEqual(
+          expect.objectContaining({
+            active: true,
+            attempt: i + 1,
+            maxAttempts: 3,
+          }),
+        );
+        expect(mockNotifications.onServerCrash).toHaveBeenLastCalledWith(
+          'inst-wd',
+          i === 0 ? -1 : 139,
+          expect.objectContaining({
+            signal: i === 0 ? 'SIGKILL' : null,
+            logTail: expect.stringContaining(
+              'Error Lua crash stacktrace',
+            ) as string,
+            watchdog: {
+              status: 'scheduled',
+              attempt: i + 1,
+              maxAttempts: 3,
+              delaySec: WATCHDOG_BACKOFF_SEC[i],
+            },
+          }),
+        );
+
+        await jest.advanceTimersByTimeAsync(WATCHDOG_BACKOFF_SEC[i] * 1000);
+        expect(procs).toHaveLength(i + 2);
+        // Watchdog restart loads the fresher _autosave1.zip
+        expect(mockedSpawn.mock.calls[i + 1]?.[1]).toContain(newerSave);
+      }
+
+      // 4th crash before 10-minute stability window exhausts watchdog
+      const fourth = procs[3];
+      fourth.stdout.write(
+        '1.000 changing state from(CreatingGame) to(InGame)\nFatal crash again\n',
+      );
+      fourth.exitCode = 1;
+      fourth.emit('close', 1, null);
+
+      expect(service.getWatchdogStatus('inst-wd')).toBeNull();
+      expect(mockNotifications.onServerCrash).toHaveBeenLastCalledWith(
+        'inst-wd',
+        1,
+        expect.objectContaining({
+          watchdog: {
+            status: 'exhausted',
+            attempt: 3,
+            maxAttempts: 3,
+          },
+        }),
+      );
+    });
+
+    it('resets attempt counter after 10 minutes of stable InGame runtime and supports cancelWatchdog', async () => {
+      setupServerWithSaves();
+      const item: InstanceItem = {
+        id: 'inst-wd2',
+        name: 'Watchdog Stable',
+        serverPath: tempDir,
+        ip: '0.0.0.0',
+        port: '34197',
+        rconPort: 27015,
+        rconPassword: 'secret',
+        autostartServer: false,
+        autoEnterPanel: false,
+        launchSave: 'pinned.zip',
+        crashWatchdogEnabled: true,
+        crashWatchdogLatestSave: false,
+      };
+      (mockInstances.getById as jest.Mock).mockReturnValue(item);
+
+      const procs: FakeChildProcess[] = [];
+      mockedSpawn.mockImplementation(() => {
+        const p = createProc();
+        procs.push(p);
+        return p as unknown as ChildProcessWithoutNullStreams;
+      });
+
+      await service.start(item);
+      procs[0].stdout.write('1.000 Hosting game\n');
+      procs[0].exitCode = 1;
+      procs[0].emit('close', 1, null);
+
+      expect(service.getWatchdogStatus('inst-wd2')?.attempt).toBe(1);
+      await jest.advanceTimersByTimeAsync(10_000);
+      expect(procs).toHaveLength(2);
+      // crashWatchdogLatestSave is false -> keeps pinned.zip
+      expect(mockedSpawn.mock.calls[1]?.[1]).toContain(
+        path.join(tempDir, 'saves', 'pinned.zip'),
+      );
+
+      // Enters InGame and runs stably for 10 minutes
+      procs[1].stdout.write('1.000 Hosting game\n');
+      await jest.advanceTimersByTimeAsync(WATCHDOG_STABLE_RESET_MS + 100);
+
+      // Next crash starts fresh at attempt 1/3
+      procs[1].exitCode = 1;
+      procs[1].emit('close', 1, null);
+      expect(service.getWatchdogStatus('inst-wd2')?.attempt).toBe(1);
+
+      // Admin cancels pending auto-restart
+      expect(service.cancelWatchdog('inst-wd2')).toBe(true);
+      expect(service.getWatchdogStatus('inst-wd2')).toBeNull();
+      await jest.advanceTimersByTimeAsync(30_000);
+      expect(procs).toHaveLength(2);
     });
   });
 });

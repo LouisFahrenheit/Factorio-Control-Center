@@ -434,5 +434,35 @@ describe('EventsGateway', () => {
         instances: ['inst-1', 'inst-2'],
       });
     });
+
+    it('emits instances_update only to authorized sockets on emitStatusUpdate and emitPlayersUpdate', async () => {
+      const limited = createMockSocket('s-lim', 't-lim');
+      const admin = createMockSocket('s-adm', 't-adm');
+      mockServer.sockets.sockets.set('s-lim', limited);
+      mockServer.sockets.sockets.set('s-adm', admin);
+
+      sessionsMock.resolve.mockImplementation((token: string) =>
+        Promise.resolve({
+          username: token,
+          enabled: true,
+          role: token === 't-adm' ? 'administrator' : 'user',
+          tabs: ['control'],
+          instance_ids: token === 't-adm' ? ['*'] : ['inst-1'],
+        } as SessionUser),
+      );
+      await gateway.handleConnection(limited as unknown as Socket);
+      await gateway.handleConnection(admin as unknown as Socket);
+
+      gateway.emitStatusUpdate('inst-2', { status_kind: 'running' });
+      expect(limited.emit).not.toHaveBeenCalled();
+      expect(admin.emit).toHaveBeenCalledWith('instances_update', {
+        instanceId: 'inst-2',
+      });
+
+      gateway.emitPlayersUpdate('inst-1', { Alice: '2026-12-27T12:00:00Z' });
+      expect(limited.emit).toHaveBeenCalledWith('instances_update', {
+        instanceId: 'inst-1',
+      });
+    });
   });
 });

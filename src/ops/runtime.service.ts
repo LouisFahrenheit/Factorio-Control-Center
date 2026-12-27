@@ -49,6 +49,7 @@ import {
   trimLiveLogRing,
 } from '../shared/factorio-log-timestamps';
 import { NotificationsService } from '../notifications/notifications.service';
+import type { CrashWatchdogNotifInfo } from '../notifications/notifications-config';
 import {
   recordPlayerJoin,
   recordPlayerLeave,
@@ -96,6 +97,50 @@ const STOP_SAVE_FALLBACK_MS = 180_000;
 const STOP_MARKER_KILL_DELAY_MS = 4000;
 const STOP_WAIT_POLL_MS = 450;
 const MAX_STARTUP_RAW_LINES = 2000;
+export const WATCHDOG_BACKOFF_SEC = [10, 30, 90] as const;
+export const WATCHDOG_STABLE_RESET_MS = 10 * 60 * 1000;
+const CRASH_LOG_TAIL_LINES = 15;
+const CRASH_LOG_TAIL_MAX_CHARS = 1200;
+
+export interface CrashWatchdogStatus {
+  active: true;
+  attempt: number;
+  maxAttempts: number;
+  nextRestartAt: number;
+}
+
+interface CrashWatchdogEntry {
+  attempts: number;
+  pendingAttempt: number | null;
+  nextRestartAt: number | null;
+  timer: NodeJS.Timeout | null;
+  stableResetTimer: NodeJS.Timeout | null;
+}
+
+export function extractCrashLogTail(
+  lines: readonly string[],
+  maxLines = CRASH_LOG_TAIL_LINES,
+): string {
+  if (!Array.isArray(lines) || lines.length === 0) return '';
+  const filtered: string[] = [];
+  for (let i = lines.length - 1; i >= 0 && filtered.length < maxLines; i -= 1) {
+    const line = String(lines[i] || '').trim();
+    if (!line) continue;
+    if (
+      line.includes('*** SERVER SHUTDOWN COMPLETE ***') ||
+      line.includes('*** CRASH WATCHDOG')
+    ) {
+      continue;
+    }
+    filtered.push(line);
+  }
+  if (!filtered.length) return '';
+  filtered.reverse();
+  const joined = filtered.join('\n');
+  return joined.length > CRASH_LOG_TAIL_MAX_CHARS
+    ? `…${joined.slice(-(CRASH_LOG_TAIL_MAX_CHARS - 1))}`
+    : joined;
+}
 
 function createUtf8LinePump(onLine: (line: string) => void): {
   push: (chunk: Buffer | string) => void;
@@ -165,10 +210,167 @@ export class RuntimeService implements OnModuleDestroy {
   private readonly log = new Logger(RuntimeService.name);
   readonly runtimes = new Map<string, InstanceRuntime>();
   private readonly startingInstances = new Set<string>();
+  private readonly watchdogs = new Map<string, CrashWatchdogEntry>();
+  private shuttingDown = false;
 
   private playerStatsTimer: NodeJS.Timeout | null = null;
   private readonly stopHooks: ((instanceId: string) => void)[] = [];
   private globalChatHooks: GlobalChatHooks | null = null;
+
+  getWatchdogStatus(instanceId: string): CrashWatchdogStatus | null {
+    const iid = String(instanceId || '').trim();
+    if (!iid) return null;
+    const entry = this.watchdogs.get(iid);
+    if (
+      !entry ||
+      !entry.timer ||
+      entry.pendingAttempt === null ||
+      entry.nextRestartAt === null
+    ) {
+      return null;
+    }
+    return {
+      active: true,
+      attempt: entry.pendingAttempt,
+      maxAttempts: WATCHDOG_BACKOFF_SEC.length,
+      nextRestartAt: entry.nextRestartAt,
+    };
+  }
+
+  cancelWatchdog(
+    instanceId: string,
+    resetAttempts = true,
+    logCancelled = true,
+  ): boolean {
+    const iid = String(instanceId || '').trim();
+    if (!iid) return false;
+    const entry = this.watchdogs.get(iid);
+    if (!entry) return false;
+    const wasPending = entry.timer !== null;
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+      entry.timer = null;
+    }
+    this.clearWatchdogStableTimer(iid);
+    entry.pendingAttempt = null;
+    entry.nextRestartAt = null;
+    if (resetAttempts) {
+      entry.attempts = 0;
+    }
+    if (wasPending) {
+      if (logCancelled) {
+        this.appendSystemLog(
+          iid,
+          '*** CRASH WATCHDOG: Auto-restart cancelled ***',
+        );
+      }
+      const rt = this.runtimes.get(iid);
+      if (rt) {
+        this.emitRuntimeStatus(rt);
+      } else {
+        this.emitIdleWatchdogStatus(iid);
+      }
+    }
+    return wasPending;
+  }
+
+  private getOrCreateWatchdog(instanceId: string): CrashWatchdogEntry {
+    let entry = this.watchdogs.get(instanceId);
+    if (!entry) {
+      entry = {
+        attempts: 0,
+        pendingAttempt: null,
+        nextRestartAt: null,
+        timer: null,
+        stableResetTimer: null,
+      };
+      this.watchdogs.set(instanceId, entry);
+    }
+    return entry;
+  }
+
+  private clearWatchdogStableTimer(instanceId: string): void {
+    const entry = this.watchdogs.get(instanceId);
+    if (entry?.stableResetTimer) {
+      clearTimeout(entry.stableResetTimer);
+      entry.stableResetTimer = null;
+    }
+  }
+
+  private scheduleWatchdogStabilityReset(instanceId: string): void {
+    const entry = this.watchdogs.get(instanceId);
+    if (!entry || entry.attempts <= 0) return;
+    this.clearWatchdogStableTimer(instanceId);
+    entry.stableResetTimer = setTimeout(() => {
+      entry.stableResetTimer = null;
+      entry.attempts = 0;
+    }, WATCHDOG_STABLE_RESET_MS);
+    entry.stableResetTimer.unref?.();
+  }
+
+  private emitIdleWatchdogStatus(instanceId: string): void {
+    try {
+      const wd = this.getWatchdogStatus(instanceId);
+      const item = this.instances.getById(instanceId);
+      this.eventsGateway.emitStatusUpdate(instanceId, {
+        server_running: false,
+        server_starting: false,
+        server_stopping: false,
+        status_kind: wd ? 'auto_restarting' : 'stopped',
+        watchdog_active: !!wd,
+        watchdog_attempt: wd?.attempt ?? 0,
+        watchdog_max_attempts: wd?.maxAttempts ?? WATCHDOG_BACKOFF_SEC.length,
+        watchdog_next_at: wd?.nextRestartAt ?? null,
+        last_start_failed: false,
+        last_exit_code: 0,
+        game_bind: `0.0.0.0:${item?.port || '34197'}`,
+        uptime_seconds: null,
+        online_players: [],
+        game_version: item ? gameVersion(item.serverPath) : '',
+      });
+    } catch {
+      /* ignore WS errors */
+    }
+  }
+
+  private async runWatchdogRestart(
+    instanceId: string,
+    attempt: number,
+  ): Promise<void> {
+    const entry = this.watchdogs.get(instanceId);
+    if (!entry) return;
+    entry.timer = null;
+    entry.pendingAttempt = null;
+    entry.nextRestartAt = null;
+    if (this.shuttingDown) return;
+    const item = this.instances.getById(instanceId);
+    if (
+      !item ||
+      item.crashWatchdogEnabled === false ||
+      item.maintenanceLock ||
+      this.isRunning(instanceId)
+    ) {
+      entry.attempts = 0;
+      const rt = this.runtimes.get(instanceId);
+      if (rt) this.emitRuntimeStatus(rt);
+      return;
+    }
+    this.appendSystemLog(
+      instanceId,
+      `*** CRASH WATCHDOG: Starting server (attempt ${attempt}/${WATCHDOG_BACKOFF_SEC.length}) ***`,
+    );
+    const res = await this.start(item, { fromWatchdog: true });
+    if (!res.ok) {
+      this.appendSystemLog(
+        instanceId,
+        `*** CRASH WATCHDOG: Restart attempt ${attempt}/${WATCHDOG_BACKOFF_SEC.length} aborted (${res.error || 'start_failed'}) ***`,
+      );
+      entry.attempts = 0;
+      const rt = this.runtimes.get(instanceId);
+      if (rt) this.emitRuntimeStatus(rt);
+      else this.emitIdleWatchdogStatus(instanceId);
+    }
+  }
 
   registerStopHook(fn: (instanceId: string) => void): void {
     this.stopHooks.push(fn);
@@ -206,6 +408,10 @@ export class RuntimeService implements OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
+    this.shuttingDown = true;
+    for (const iid of this.watchdogs.keys()) {
+      this.cancelWatchdog(iid, true, false);
+    }
     if (this.playerStatsTimer) {
       clearInterval(this.playerStatsTimer);
       this.playerStatsTimer = null;
@@ -305,14 +511,20 @@ export class RuntimeService implements OnModuleDestroy {
     return id;
   }
 
-  async start(item: InstanceItem): Promise<{ ok: boolean; error?: string }> {
+  async start(
+    item: InstanceItem,
+    opts?: { fromWatchdog?: boolean },
+  ): Promise<{ ok: boolean; error?: string }> {
     const iid = item.id;
+    if (!opts?.fromWatchdog) {
+      this.cancelWatchdog(iid, true, false);
+    }
     if (this.isRunning(iid) || this.startingInstances.has(iid)) {
       return { ok: false, error: 'already_busy' };
     }
     this.startingInstances.add(iid);
     try {
-      return await this.startInternal(item);
+      return await this.startInternal(item, opts);
     } finally {
       this.startingInstances.delete(iid);
     }
@@ -320,6 +532,7 @@ export class RuntimeService implements OnModuleDestroy {
 
   private async startInternal(
     item: InstanceItem,
+    opts?: { fromWatchdog?: boolean },
   ): Promise<{ ok: boolean; error?: string }> {
     const iid = item.id;
     if (this.isRunning(iid)) return { ok: false, error: 'already_busy' };
@@ -339,8 +552,13 @@ export class RuntimeService implements OnModuleDestroy {
     if (!existsSync(pm.savesDir)) return { ok: false, error: 'no_saves' };
 
     let saveName = (item.launchSave || '').trim();
-    if (!saveName || saveName === 'latest') saveName = pm.latestSave() || '';
-    if (!saveName) return { ok: false, error: 'no_saves' };
+    const forceLatestOnCrash =
+      opts?.fromWatchdog === true && item.crashWatchdogLatestSave !== false;
+    if (forceLatestOnCrash || !saveName || saveName === 'latest') {
+      saveName = pm.latestSave() || saveName;
+    }
+    if (!saveName || saveName === 'latest')
+      return { ok: false, error: 'no_saves' };
     if (/[/\\]/.test(saveName) || saveName === '.' || saveName.includes('..')) {
       return { ok: false, error: 'save_not_found' };
     }
@@ -447,13 +665,22 @@ export class RuntimeService implements OnModuleDestroy {
     const stderrPump = createUtf8LinePump(handleOutputLine);
     proc.stdout.on('data', stdoutPump.push);
     proc.stderr.on('data', stderrPump.push);
-    proc.on('close', (code) => {
+    proc.on('close', (code, signal) => {
       stdoutPump.flush();
       stderrPump.flush();
-      rt.lastExitCode = code ?? 0;
+      this.clearWatchdogStableTimer(rt.instanceId);
+      const sig =
+        typeof signal === 'string' && signal.length > 0 ? signal : null;
       const graceful =
-        rt.sawShutdownMarker || rt.sawRemoteQuit || rt.killRequested;
-      rt.lastStartFailed = !graceful && !rt.wasEverInGame && (code ?? 0) !== 0;
+        this.shuttingDown ||
+        rt.sawShutdownMarker ||
+        rt.sawRemoteQuit ||
+        rt.killRequested;
+      const abnormalExit = !graceful && ((code ?? 0) !== 0 || sig !== null);
+      rt.lastExitCode = code ?? (abnormalExit ? -1 : 0);
+      rt.lastStartFailed = abnormalExit && !rt.wasEverInGame;
+      const crashLogTail =
+        abnormalExit && rt.wasEverInGame ? extractCrashLogTail(rt.logRing) : '';
       if (rt.lastStartFailed && !rt.missingStartupDependencies.length) {
         rt.missingStartupDependencies = parseMissingStartupDependencies(
           rt.sessionRawLines,
@@ -465,20 +692,69 @@ export class RuntimeService implements OnModuleDestroy {
           rt.sessionRawLines,
         );
       }
+      let crashWatchdogNotif: CrashWatchdogNotifInfo | undefined;
       if (rt.lastStartFailed) {
+        this.cancelWatchdog(rt.instanceId, true, false);
         try {
           this.instanceHistory.recordStartupError(rt.serverPath, {
-            exit_code: code ?? 0,
+            exit_code: rt.lastExitCode,
             missing_deps: rt.missingStartupDependencies.slice(),
           });
         } catch {
           /* ignore history failures */
         }
         // Notify: start failed
-        void this.notifications.onServerStartFailed(rt.instanceId, code ?? 0);
-      } else if (!graceful && (code ?? 0) !== 0) {
+        void this.notifications.onServerStartFailed(
+          rt.instanceId,
+          rt.lastExitCode,
+        );
+      } else if (abnormalExit) {
+        const currentItem = this.instances.getById(rt.instanceId);
+        const watchdogEligible =
+          !this.shuttingDown &&
+          !!currentItem &&
+          currentItem.crashWatchdogEnabled !== false &&
+          !currentItem.maintenanceLock;
+        if (watchdogEligible) {
+          const entry = this.getOrCreateWatchdog(rt.instanceId);
+          if (entry.timer) {
+            clearTimeout(entry.timer);
+            entry.timer = null;
+          }
+          if (entry.attempts < WATCHDOG_BACKOFF_SEC.length) {
+            const attempt = entry.attempts + 1;
+            const delaySec = WATCHDOG_BACKOFF_SEC[attempt - 1];
+            const nextRestartAt = Date.now() + delaySec * 1000;
+            entry.attempts = attempt;
+            entry.pendingAttempt = attempt;
+            entry.nextRestartAt = nextRestartAt;
+            entry.timer = setTimeout(() => {
+              void this.runWatchdogRestart(rt.instanceId, attempt);
+            }, delaySec * 1000);
+            entry.timer.unref?.();
+            crashWatchdogNotif = {
+              status: 'scheduled',
+              attempt,
+              maxAttempts: WATCHDOG_BACKOFF_SEC.length,
+              delaySec,
+            };
+          } else {
+            entry.attempts = 0;
+            entry.pendingAttempt = null;
+            entry.nextRestartAt = null;
+            crashWatchdogNotif = {
+              status: 'exhausted',
+              attempt: WATCHDOG_BACKOFF_SEC.length,
+              maxAttempts: WATCHDOG_BACKOFF_SEC.length,
+            };
+          }
+        }
         // Notify: crash (died unexpectedly or killed)
-        void this.notifications.onServerCrash(rt.instanceId, code ?? 0);
+        void this.notifications.onServerCrash(rt.instanceId, rt.lastExitCode, {
+          signal: sig,
+          logTail: crashLogTail,
+          watchdog: crashWatchdogNotif,
+        });
       } else {
         // Notify: server stopped normally
         void this.notifications.onServerStopped(rt.instanceId);
@@ -512,6 +788,17 @@ export class RuntimeService implements OnModuleDestroy {
         /* ignore global chat cleanup errors */
       }
       this.emitServerShutdownLogOnce(rt);
+      if (crashWatchdogNotif?.status === 'scheduled') {
+        this.appendRuntimeEvent(
+          rt,
+          `*** CRASH WATCHDOG: Auto-restart attempt ${crashWatchdogNotif.attempt}/${crashWatchdogNotif.maxAttempts} in ${crashWatchdogNotif.delaySec ?? 0}s ***`,
+        );
+      } else if (crashWatchdogNotif?.status === 'exhausted') {
+        this.appendRuntimeEvent(
+          rt,
+          `*** CRASH WATCHDOG: Auto-restart stopped after ${crashWatchdogNotif.maxAttempts} failed attempts ***`,
+        );
+      }
 
       if (
         !rt.lastStartFailed &&
@@ -531,6 +818,7 @@ export class RuntimeService implements OnModuleDestroy {
       this.emitRuntimeStatus(rt);
     });
 
+    this.emitRuntimeStatus(rt);
     return { ok: true };
   }
 
@@ -565,7 +853,11 @@ export class RuntimeService implements OnModuleDestroy {
     instanceId: string,
   ): Promise<{ ok: boolean; error?: string; forced_kill?: boolean }> {
     this.log.log(`Stopping instance ${this.instanceLabel(instanceId)}`);
+    const cancelledWatchdog = this.cancelWatchdog(instanceId, true, true);
     const rt = this.runtimes.get(instanceId);
+    if ((!rt?.proc || rt.proc.exitCode !== null) && cancelledWatchdog) {
+      return { ok: true };
+    }
     const ep = this.rconEndpoint(instanceId);
     if (!ep) {
       if (!rt?.proc || rt.proc.exitCode !== null)
@@ -601,9 +893,13 @@ export class RuntimeService implements OnModuleDestroy {
 
   async kill(instanceId: string): Promise<{ ok: boolean; error?: string }> {
     this.log.log(`Killing instance ${this.instanceLabel(instanceId)}`);
+    const cancelledWatchdog = this.cancelWatchdog(instanceId, true, true);
     const rt = this.runtimes.get(instanceId);
-    if (!rt?.proc || rt.proc.exitCode !== null)
-      return { ok: false, error: 'not_running' };
+    if (!rt?.proc || rt.proc.exitCode !== null) {
+      return cancelledWatchdog
+        ? { ok: true }
+        : { ok: false, error: 'not_running' };
+    }
     rt.killRequested = true;
     rt.inGame = false;
     rt.stopping = false;
@@ -1285,6 +1581,7 @@ export class RuntimeService implements OnModuleDestroy {
       rt.missingStartupDepsSeen.clear();
       rt.incompatibleStartupMods = [];
       if (!wasInGame) {
+        this.scheduleWatchdogStabilityReset(rt.instanceId);
         // Push status change: server is now in-game
         this.emitRuntimeStatus(rt);
         // Notify: server started
@@ -1386,10 +1683,12 @@ export class RuntimeService implements OnModuleDestroy {
   private emitRuntimeStatus(rt: InstanceRuntime): void {
     try {
       const running = !!(rt.proc && rt.proc.exitCode === null);
+      const wd = !running ? this.getWatchdogStatus(rt.instanceId) : null;
       let statusKind = 'stopped';
       if (running && rt.stopping) statusKind = 'stopping';
       else if (running && rt.inGame) statusKind = 'running';
       else if (running) statusKind = 'starting';
+      else if (wd) statusKind = 'auto_restarting';
       else if (rt.lastStartFailed) statusKind = 'error';
 
       this.eventsGateway.emitStatusUpdate(rt.instanceId, {
@@ -1397,6 +1696,10 @@ export class RuntimeService implements OnModuleDestroy {
         server_starting: running && !rt.inGame && !rt.stopping,
         server_stopping: running && rt.stopping,
         status_kind: statusKind,
+        watchdog_active: !!wd,
+        watchdog_attempt: wd?.attempt ?? 0,
+        watchdog_max_attempts: wd?.maxAttempts ?? WATCHDOG_BACKOFF_SEC.length,
+        watchdog_next_at: wd?.nextRestartAt ?? null,
         last_start_failed: rt.lastStartFailed,
         last_exit_code: rt.lastExitCode,
         game_bind: rt.bind,

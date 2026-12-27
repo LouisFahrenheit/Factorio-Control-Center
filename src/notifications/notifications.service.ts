@@ -5,6 +5,7 @@ import { InstancesService } from '../instances/instances.service';
 import { TelegramService } from './telegram.service';
 import { WebhookService } from './webhook.service';
 import type {
+  CrashNotificationDetails,
   InstanceNotifOverride,
   ResolvedNotifConfig,
   NotifEvent,
@@ -89,19 +90,34 @@ export class NotificationsService {
     });
   }
 
-  async onServerCrash(instanceId: string, exitCode: number): Promise<void> {
+  async onServerCrash(
+    instanceId: string,
+    exitCode: number,
+    details?: CrashNotificationDetails,
+  ): Promise<void> {
     const { cfg, name } = this.resolveInstance(instanceId);
     if (!cfg || !cfg.notif_server_crash) return;
     const silent = cfg.notif_silent_events.includes('server_crash');
+    const extra: Record<string, unknown> = { exit_code: exitCode };
+    if (details?.signal) extra.signal = details.signal;
+    if (details?.logTail) extra.log_tail = details.logTail;
+    if (details?.watchdog) {
+      extra.watchdog_status = details.watchdog.status;
+      extra.watchdog_attempt = details.watchdog.attempt;
+      extra.watchdog_max_attempts = details.watchdog.maxAttempts;
+      if (typeof details.watchdog.delaySec === 'number') {
+        extra.watchdog_delay_sec = details.watchdog.delaySec;
+      }
+    }
     await this.dispatch(cfg, instanceId, name, 'server_crash', {
       telegram: () =>
         this.telegram.sendMessage(
           cfg.telegram_bot_token,
           cfg.telegram_chat_id,
-          this.telegram.fmtServerCrash(name, exitCode),
+          this.telegram.fmtServerCrash(name, exitCode, details),
           silent,
         ),
-      extra: { exit_code: exitCode },
+      extra,
     });
   }
 

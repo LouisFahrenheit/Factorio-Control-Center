@@ -221,6 +221,27 @@ describe('TelegramService', () => {
     it('fmtTest returns test notification text', () => {
       expect(service.fmtTest()).toContain('✅ <b>Test Notification</b>');
     });
+
+    it('fmtServerCrash includes signal, watchdog status, and escaped log tail', () => {
+      const msg = service.fmtServerCrash('Alpha', -1, {
+        signal: 'SIGKILL',
+        logTail: 'Error <lua>: crash & burn',
+        watchdog: {
+          status: 'scheduled',
+          attempt: 2,
+          maxAttempts: 3,
+          delaySec: 30,
+        },
+      });
+      expect(msg).toContain('signal: <code>SIGKILL</code>');
+      expect(msg).toContain('attempt <b>2/3</b> in <b>30s</b>');
+      expect(msg).toContain('<pre>Error &lt;lua&gt;: crash &amp; burn</pre>');
+
+      const exhausted = service.fmtServerCrash('Alpha', 1, {
+        watchdog: { status: 'exhausted', attempt: 3, maxAttempts: 3 },
+      });
+      expect(exhausted).toContain('all <b>3</b> attempts failed');
+    });
   });
 
   describe('polling', () => {

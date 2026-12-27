@@ -75,6 +75,9 @@ interface BootstrapAddPayload {
   autoEnterPanel?: boolean;
   blockUpdates?: boolean;
   experimentalUpdates?: boolean;
+  collectGameMetrics?: boolean;
+  crashWatchdogEnabled?: boolean;
+  crashWatchdogLatestSave?: boolean;
 }
 
 @Injectable()
@@ -120,6 +123,15 @@ export class InstanceBootstrapService {
       autoEnterPanel: !!kwargs.autoEnterPanel,
       blockUpdates: !!kwargs.blockUpdates,
       experimentalUpdates: !!kwargs.experimentalUpdates,
+      collectGameMetrics: !!kwargs.collectGameMetrics,
+      crashWatchdogEnabled:
+        kwargs.crashWatchdogEnabled === undefined
+          ? true
+          : !!kwargs.crashWatchdogEnabled,
+      crashWatchdogLatestSave:
+        kwargs.crashWatchdogLatestSave === undefined
+          ? true
+          : !!kwargs.crashWatchdogLatestSave,
     };
     this.state = {
       ...this.idleState(),
@@ -1007,6 +1019,9 @@ export class InstanceBootstrapService {
       autoEnterPanel: addPayload.autoEnterPanel,
       blockUpdates: addPayload.blockUpdates,
       experimentalUpdates: addPayload.experimentalUpdates,
+      collectGameMetrics: addPayload.collectGameMetrics,
+      crashWatchdogEnabled: addPayload.crashWatchdogEnabled,
+      crashWatchdogLatestSave: addPayload.crashWatchdogLatestSave,
       autoFixPortsOnConflict: true,
     });
     if (add.ok && add.item?.id) {

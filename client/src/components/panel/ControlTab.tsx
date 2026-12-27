@@ -149,6 +149,24 @@ export function ControlTab({
     'idle' | 'backingUp' | 'backedUp'
   >('idle');
   const [restarting, setRestarting] = useState(false);
+  const [cancellingWatchdog, setCancellingWatchdog] = useState(false);
+  const [watchdogNowMs, setWatchdogNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!control.autoRestarting) return;
+    setWatchdogNowMs(Date.now());
+    const id = window.setInterval(() => setWatchdogNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [control.autoRestarting]);
+
+  const handleCancelWatchdog = useCallback(async () => {
+    try {
+      setCancellingWatchdog(true);
+      await control.cancelWatchdog();
+    } finally {
+      setCancellingWatchdog(false);
+    }
+  }, [control]);
 
   const handleRestart = useCallback(async () => {
     try {
@@ -656,6 +674,58 @@ export function ControlTab({
             </div>
           </div>
         </motion.section>
+
+        {control.autoRestarting && (
+          <motion.section
+            className="control-tab__startup-alert"
+            role="status"
+            variants={blockVariants}
+          >
+            <div className="control-tab__startup-alert-main">
+              <AppIcon
+                name="autostart"
+                size={18}
+                className="control-tab__startup-alert-icon"
+              />
+              <div className="control-tab__startup-alert-body">
+                <div className="control-tab__startup-alert-title">
+                  {control.watchdogNextAt
+                    ? t(
+                        'status_auto_restarting_timer',
+                        control.watchdogAttempt || 1,
+                        control.watchdogMaxAttempts || 3,
+                        Math.max(
+                          0,
+                          Math.ceil(
+                            (control.watchdogNextAt - watchdogNowMs) / 1000,
+                          ),
+                        ),
+                      )
+                    : t(
+                        'status_auto_restarting_attempt',
+                        control.watchdogAttempt || 1,
+                        control.watchdogMaxAttempts || 3,
+                      )}
+                </div>
+                <div className="control-tab__startup-alert-desc">
+                  {t('watchdog_banner_desc')}
+                </div>
+              </div>
+            </div>
+            <div className="control-tab__startup-alert-actions">
+              <button
+                type="button"
+                id="btnCancelWatchdog"
+                className="btn btn--sm btn--danger btn--with-icon"
+                disabled={cancellingWatchdog}
+                onClick={() => void handleCancelWatchdog()}
+              >
+                <AppIcon name="stop" size={14} />
+                {t('watchdog_cancel_btn')}
+              </button>
+            </div>
+          </motion.section>
+        )}
 
         {showStartupIncompatBanner && (
           <motion.section

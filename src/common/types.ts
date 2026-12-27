@@ -20,6 +20,8 @@ export interface InstanceItem {
   publicDescription?: string;
   publicConnectionAddress?: string;
   collectGameMetrics?: boolean;
+  crashWatchdogEnabled?: boolean;
+  crashWatchdogLatestSave?: boolean;
   notifOverride?: string | null;
 }
 

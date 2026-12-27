@@ -31,6 +31,7 @@ interface MobileServerCardProps {
 function statusClass(status: string): string {
   const s = String(status || 'stopped');
   if (s === 'running') return 'running';
+  if (s === 'auto_restarting') return 'starting';
   if (s === 'starting' || s === 'stopping' || s === 'restoring') return s;
   if (s === 'error') return 'error';
   return 'stopped';
@@ -39,7 +40,9 @@ function statusClass(status: string): string {
 function resolveRunDotClass(item: InstanceItem, statusRaw: string): string {
   if (statusRaw === 'restoring') return ' instance-run-dot--restoring';
   if (statusRaw === 'running') return ' instance-run-dot--on';
-  if (statusRaw === 'starting') return ' instance-run-dot--starting';
+  if (statusRaw === 'starting' || statusRaw === 'auto_restarting') {
+    return ' instance-run-dot--starting';
+  }
   if (statusRaw === 'stopping') return ' instance-run-dot--stopping';
   if (instanceMaintenanceManualMode(item, () => statusRaw)) {
     return ' instance-run-dot--maintenance-manual';
@@ -135,6 +138,7 @@ export function MobileServerCard({
   const version = formatInstanceGameVersion(item.gameVersion, placeholder);
   const modsCount = Number(item.modsCount || 0);
   const modsText = modsCount > 0 ? String(modsCount) : t('instances_mods_none');
+  const isAutoRestarting = String(status || '') === 'auto_restarting';
   const runningLike = ['running', 'starting', 'stopping'].includes(
     String(status || ''),
   );
@@ -197,9 +201,13 @@ export function MobileServerCard({
           <button
             type="button"
             className="instance-servers-toolbar__btn instance-servers-toolbar__btn--danger"
-            disabled={busy || !runningLike || isRestoring}
-            title={t('stop_btn')}
-            aria-label={t('stop_btn')}
+            disabled={
+              busy || (!runningLike && !isAutoRestarting) || isRestoring
+            }
+            title={isAutoRestarting ? t('watchdog_cancel_btn') : t('stop_btn')}
+            aria-label={
+              isAutoRestarting ? t('watchdog_cancel_btn') : t('stop_btn')
+            }
             onClick={onStop}
           >
             <AppIcon name="stop" size={18} />

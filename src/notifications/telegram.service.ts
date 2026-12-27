@@ -1,4 +1,5 @@
 import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import type { CrashNotificationDetails } from './notifications-config';
 
 @Injectable()
 export class TelegramService implements OnModuleDestroy {
@@ -155,8 +156,28 @@ export class TelegramService implements OnModuleDestroy {
     return `🔴 <b>Server Offline</b>\n<b>${this.esc(instanceName)}</b> has stopped.`;
   }
 
-  fmtServerCrash(instanceName: string, exitCode: number): string {
-    return `💥 <b>Server Crashed</b>\n<b>${this.esc(instanceName)}</b> crashed (exit code: <code>${exitCode}</code>).`;
+  fmtServerCrash(
+    instanceName: string,
+    exitCode: number,
+    details?: CrashNotificationDetails,
+  ): string {
+    const codePart = details?.signal
+      ? `exit code: <code>${exitCode}</code>, signal: <code>${this.esc(details.signal)}</code>`
+      : `exit code: <code>${exitCode}</code>`;
+    let text = `💥 <b>Server Crashed</b>\n<b>${this.esc(instanceName)}</b> crashed (${codePart}).`;
+    if (details?.watchdog) {
+      const wd = details.watchdog;
+      if (wd.status === 'scheduled') {
+        text += `\n🔄 Auto-restart: attempt <b>${wd.attempt}/${wd.maxAttempts}</b> in <b>${wd.delaySec ?? 0}s</b>.`;
+      } else {
+        text += `\n⛔ Auto-restart stopped: all <b>${wd.maxAttempts}</b> attempts failed.`;
+      }
+    }
+    const tail = (details?.logTail || '').trim();
+    if (tail) {
+      text += `\n<pre>${this.esc(tail)}</pre>`;
+    }
+    return text;
   }
 
   fmtStartFailed(instanceName: string, exitCode: number): string {

@@ -1,10 +1,11 @@
 import { motion } from 'motion/react';
-import { useState, type MouseEvent, type RefObject } from 'react';
+import { useEffect, useState, type MouseEvent, type RefObject } from 'react';
 import {
   formatUptime,
   instanceMaintenanceManualMode,
 } from '../../lib/instanceUtils';
 import {
+  formatInstanceRowStatusLabel,
   resolveInstanceDisplaySave,
   type InstanceSortColumn,
 } from '../../lib/instanceListUtils';
@@ -138,6 +139,16 @@ export function InstanceTable({
   const [peekModal, setPeekModal] = useState<InstancePeekModalState | null>(
     null,
   );
+  const hasAutoRestarting = rows.some(
+    (r) => getEffectiveStatus(r) === 'auto_restarting',
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!hasAutoRestarting) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasAutoRestarting]);
 
   const openPeek = (
     type: 'players' | 'mods',
@@ -202,8 +213,11 @@ export function InstanceTable({
           {rows.map((it) => {
             const statusRaw = getEffectiveStatus(it);
             const isRunning = statusRaw === 'running';
-            const rowStatus = t(
-              'instances_status_' + String(statusRaw || 'ready'),
+            const rowStatus = formatInstanceRowStatusLabel(
+              it,
+              statusRaw,
+              nowMs,
+              t,
             );
             const modsCount = Number(it.modsCount || 0);
             const modsText =
@@ -229,7 +243,8 @@ export function InstanceTable({
               typeof it.uptimeSeconds === 'number' && it.uptimeSeconds >= 0
                 ? formatUptime(it.uptimeSeconds, placeholder)
                 : placeholder;
-            const isStarting = statusRaw === 'starting';
+            const isStarting =
+              statusRaw === 'starting' || statusRaw === 'auto_restarting';
             const isStopping = statusRaw === 'stopping';
             const isRestoring = statusRaw === 'restoring';
             const maintDotClass = isMaintManual

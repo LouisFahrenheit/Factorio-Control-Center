@@ -125,7 +125,7 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                   />
                   <div className="instance-editor-card__body">
                     <label
-                      className="instance-editor-field"
+                      className="instance-editor-field instance-editor-field--compact"
                       htmlFor="instanceEditorName"
                     >
                       <span className="instance-editor-field__label">
@@ -146,93 +146,6 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                   </div>
                 </section>
 
-                <section className="instance-editor-card instance-editor-card--toggles">
-                  <InstanceEditorCardHeader
-                    icon="autostart"
-                    title={t('instances_editor_section_behavior')}
-                  />
-                  <div className="instance-editor-card__body instance-editor-card__body--options">
-                    <div className="instance-editor-option">
-                      <FccSwitch
-                        id="instanceEditorAutostart"
-                        className="instance-editor-option__switch"
-                        checked={form.autostartServer}
-                        onChange={(checked) =>
-                          setForm((f) => ({ ...f, autostartServer: checked }))
-                        }
-                        label={t('program_autostart_server_cb')}
-                      />
-                      <span className="instance-editor-option__hint">
-                        {t('instances_autostart_help')}
-                      </span>
-                    </div>
-                    <div className="instance-editor-option">
-                      <FccSwitch
-                        id="instanceEditorAutoEnter"
-                        className="instance-editor-option__switch"
-                        checked={form.autoEnterPanel}
-                        onChange={(checked) =>
-                          setForm((f) => ({ ...f, autoEnterPanel: checked }))
-                        }
-                        label={t('instances_auto_enter_cb')}
-                      />
-                      <span className="instance-editor-option__hint">
-                        {t('instances_auto_enter_help')}
-                      </span>
-                    </div>
-                    <div className="instance-editor-option">
-                      <FccSwitch
-                        id="instanceEditorBlockUpdates"
-                        className="instance-editor-option__switch"
-                        checked={form.blockUpdates}
-                        onChange={(checked) =>
-                          setForm((f) => ({ ...f, blockUpdates: checked }))
-                        }
-                        label={t('instances_block_updates_cb')}
-                      />
-                      <span className="instance-editor-option__hint">
-                        {t('instances_block_updates_help')}
-                      </span>
-                    </div>
-                    <div className="instance-editor-option">
-                      <FccSwitch
-                        id="instanceEditorExperimentalUpdates"
-                        className="instance-editor-option__switch"
-                        checked={form.experimentalUpdates}
-                        onChange={(checked) =>
-                          setForm((f) => ({
-                            ...f,
-                            experimentalUpdates: checked,
-                          }))
-                        }
-                        label={t('instances_experimental_updates_cb')}
-                      />
-                      <span className="instance-editor-option__hint">
-                        {t('instances_experimental_updates_help')}
-                      </span>
-                    </div>
-                    <div className="instance-editor-option">
-                      <FccSwitch
-                        id="instanceEditorCollectGameMetrics"
-                        className="instance-editor-option__switch"
-                        checked={form.collectGameMetrics}
-                        onChange={(checked) =>
-                          setForm((f) => ({
-                            ...f,
-                            collectGameMetrics: checked,
-                          }))
-                        }
-                        label={t('instances_collect_game_metrics_cb')}
-                      />
-                      <span className="instance-editor-option__hint">
-                        {t('instances_collect_game_metrics_help')}
-                      </span>
-                    </div>
-                  </div>
-                </section>
-              </div>
-
-              <div className="instance-editor-side">
                 <section className="instance-editor-card instance-editor-card--net">
                   <InstanceEditorCardHeader
                     icon="lan"
@@ -240,122 +153,117 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                   />
                   <div className="instance-editor-card__body">
                     <div className="instance-editor-net-grid">
-                      <div className="instance-editor-net-col">
-                        <label
-                          className="instance-editor-field instance-editor-field--compact instance-editor-field--ip"
-                          htmlFor="instanceEditorIp"
+                      <label
+                        className="instance-editor-field instance-editor-field--compact instance-editor-field--ip"
+                        htmlFor="instanceEditorIp"
+                      >
+                        <span className="instance-editor-field__label">
+                          {t('instances_server_ip_label')}
+                        </span>
+                        <ServerIpCombobox
+                          id="instanceEditorIp"
+                          className="input input--net-text instance-editor-field__input"
+                          value={form.ip}
+                          onChange={(val) =>
+                            setForm((f) => ({ ...f, ip: val }))
+                          }
+                          t={t}
+                        />
+                      </label>
+                      <label
+                        className="instance-editor-field instance-editor-field--compact"
+                        htmlFor="instanceEditorPort"
+                      >
+                        <span className="instance-editor-field__label">
+                          {t('instances_col_server_port')}
+                        </span>
+                        <input
+                          type="number"
+                          id="instanceEditorPort"
+                          className="input input--port instance-editor-field__input"
+                          min={1}
+                          max={65535}
+                          step={1}
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={form.port}
+                          onChange={(e) =>
+                            setForm((f) => ({ ...f, port: e.target.value }))
+                          }
+                        />
+                      </label>
+                      {isOutsideDockerPortRange ? (
+                        <div
+                          className="instances-default-creds-banner instance-editor-docker-warning instance-editor-net-span"
+                          role="alert"
                         >
-                          <span className="instance-editor-field__label">
-                            {t('instances_server_ip_label')}
+                          <AppIcon name="info" size={20} />
+                          <span>
+                            {t('instances_docker_port_warning', form.port)}
                           </span>
-                          <ServerIpCombobox
-                            id="instanceEditorIp"
-                            className="input input--net-text instance-editor-field__input"
-                            value={form.ip}
-                            onChange={(val) =>
-                              setForm((f) => ({ ...f, ip: val }))
-                            }
-                            t={t}
-                          />
-                        </label>
-                        <label
-                          className="instance-editor-field instance-editor-field--compact fcc-rcon-secret-field"
-                          htmlFor="instanceEditorRconPassword"
-                        >
-                          <input
-                            type="text"
-                            className="fcc-credential-pair-break"
-                            tabIndex={-1}
-                            autoComplete="off"
-                            aria-hidden="true"
-                            value=""
-                            readOnly
-                          />
-                          <span className="instance-editor-field__label">
-                            {t('instances_rcon_password_label')}
-                          </span>
-                          <input
-                            type="text"
-                            id="instanceEditorRconPassword"
-                            className="input input--net-text instance-editor-field__input"
-                            autoComplete="off"
-                            autoCapitalize="off"
-                            autoCorrect="off"
-                            spellCheck={false}
-                            data-lpignore="true"
-                            data-1p-ignore="true"
-                            data-bwignore="true"
-                            value={form.rconPassword}
-                            onChange={(e) =>
-                              setForm((f) => ({
-                                ...f,
-                                rconPassword: e.target.value,
-                              }))
-                            }
-                          />
-                        </label>
-                      </div>
-                      <div className="instance-editor-net-col">
-                        <label
-                          className="instance-editor-field instance-editor-field--compact"
-                          htmlFor="instanceEditorPort"
-                        >
-                          <span className="instance-editor-field__label">
-                            {t('instances_col_server_port')}
-                          </span>
-                          <input
-                            type="number"
-                            id="instanceEditorPort"
-                            className="input input--port instance-editor-field__input"
-                            min={1}
-                            max={65535}
-                            step={1}
-                            inputMode="numeric"
-                            autoComplete="off"
-                            value={form.port}
-                            onChange={(e) =>
-                              setForm((f) => ({ ...f, port: e.target.value }))
-                            }
-                          />
-                          {isOutsideDockerPortRange ? (
-                            <div
-                              className="instances-default-creds-banner instance-editor-docker-warning"
-                              role="alert"
-                              style={{ marginTop: '12px' }}
-                            >
-                              <AppIcon name="info" size={20} />
-                              <span>
-                                {t('instances_docker_port_warning', form.port)}
-                              </span>
-                            </div>
-                          ) : null}
-                        </label>
-                        <label
-                          className="instance-editor-field instance-editor-field--compact"
-                          htmlFor="instanceEditorRconPort"
-                        >
-                          <span className="instance-editor-field__label">
-                            {t('instances_rcon_port_label')}
-                          </span>
-                          <input
-                            type="number"
-                            id="instanceEditorRconPort"
-                            className="input input--port instance-editor-field__input"
-                            min={1}
-                            max={65535}
-                            step={1}
-                            inputMode="numeric"
-                            autoComplete="off"
-                            value={form.rconPort}
-                            onChange={(e) =>
-                              setForm((f) => ({
-                                ...f,
-                                rconPort: e.target.value,
-                              }))
-                            }
-                          />
-                        </label>
-                      </div>
+                        </div>
+                      ) : null}
+                      <label
+                        className="instance-editor-field instance-editor-field--compact fcc-rcon-secret-field"
+                        htmlFor="instanceEditorRconPassword"
+                      >
+                        <input
+                          type="text"
+                          className="fcc-credential-pair-break"
+                          tabIndex={-1}
+                          autoComplete="off"
+                          aria-hidden="true"
+                          value=""
+                          readOnly
+                        />
+                        <span className="instance-editor-field__label">
+                          {t('instances_rcon_password_label')}
+                        </span>
+                        <input
+                          type="text"
+                          id="instanceEditorRconPassword"
+                          className="input input--net-text instance-editor-field__input"
+                          autoComplete="off"
+                          autoCapitalize="off"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          data-lpignore="true"
+                          data-1p-ignore="true"
+                          data-bwignore="true"
+                          value={form.rconPassword}
+                          onChange={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              rconPassword: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                      <label
+                        className="instance-editor-field instance-editor-field--compact"
+                        htmlFor="instanceEditorRconPort"
+                      >
+                        <span className="instance-editor-field__label">
+                          {t('instances_rcon_port_label')}
+                        </span>
+                        <input
+                          type="number"
+                          id="instanceEditorRconPort"
+                          className="input input--port instance-editor-field__input"
+                          min={1}
+                          max={65535}
+                          step={1}
+                          inputMode="numeric"
+                          autoComplete="off"
+                          value={form.rconPort}
+                          onChange={(e) =>
+                            setForm((f) => ({
+                              ...f,
+                              rconPort: e.target.value,
+                            }))
+                          }
+                        />
+                      </label>
                     </div>
                   </div>
                 </section>
@@ -402,7 +310,7 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                         <div
                           className="instances-default-creds-banner instance-editor-docker-warning"
                           role="alert"
-                          style={{ marginTop: '12px' }}
+                          style={{ marginTop: '8px' }}
                         >
                           <AppIcon name="info" size={20} />
                           <span>{t('instances_docker_volume_warning')}</span>
@@ -419,7 +327,7 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                       title={t('instances_editor_section_download')}
                     />
                     <div className="instance-editor-card__body instance-editor-card__body--download">
-                      <div className="instance-editor-option">
+                      <div className="instance-editor-option instance-editor-option--compact">
                         <FccSwitch
                           id="instanceEditorDownloadPackage"
                           className="instance-editor-option__switch"
@@ -456,15 +364,15 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                             {editor.showPackageBuild ? (
                               <label
                                 id="instanceEditorPackageBuildWrap"
-                                className="instance-editor-field"
+                                className="instance-editor-download-row"
                                 htmlFor="instanceEditorPackageBuild"
                               >
-                                <span className="instance-editor-field__label">
+                                <span className="instance-editor-download-row__label">
                                   {t('instances_download_build_label')}
                                 </span>
                                 <select
                                   id="instanceEditorPackageBuild"
-                                  className="input instance-editor-field__input"
+                                  className="input instance-editor-download-row__input"
                                   value={form.packageBuild}
                                   onChange={(e) =>
                                     setForm((f) => ({
@@ -495,10 +403,10 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                             {editor.isHybridBuild ? (
                               <>
                                 <label
-                                  className="instance-editor-field"
+                                  className="instance-editor-download-row"
                                   htmlFor="instanceEditorHybridClient"
                                 >
-                                  <span className="instance-editor-field__label">
+                                  <span className="instance-editor-download-row__label">
                                     {t(
                                       'instances_download_hybrid_client_label',
                                     )}
@@ -670,7 +578,7 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                                 ) : form.hybridClientPath === '__custom__' ||
                                   !editor.windowsClients.length ? (
                                   <label
-                                    className="instance-editor-field"
+                                    className="instance-editor-field instance-editor-field--compact"
                                     htmlFor="instanceEditorHybridClientCustom"
                                   >
                                     <span className="instance-editor-field__label">
@@ -789,6 +697,132 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
                     </div>
                   </section>
                 ) : null}
+              </div>
+
+              <div className="instance-editor-side">
+                <section className="instance-editor-card instance-editor-card--toggles">
+                  <InstanceEditorCardHeader
+                    icon="settings"
+                    title={t('instances_editor_section_behavior')}
+                  />
+                  <div className="instance-editor-card__body instance-editor-card__body--options">
+                    <div className="instance-editor-option instance-editor-option--compact">
+                      <FccSwitch
+                        id="instanceEditorAutostart"
+                        className="instance-editor-option__switch"
+                        checked={form.autostartServer}
+                        onChange={(checked) =>
+                          setForm((f) => ({ ...f, autostartServer: checked }))
+                        }
+                        label={t('program_autostart_server_cb')}
+                      />
+                      <span className="instance-editor-option__hint">
+                        {t('instances_autostart_help')}
+                      </span>
+                    </div>
+
+                    <div className="instance-editor-option instance-editor-option--compact">
+                      <FccSwitch
+                        id="instanceEditorAutoEnter"
+                        className="instance-editor-option__switch"
+                        checked={form.autoEnterPanel}
+                        onChange={(checked) =>
+                          setForm((f) => ({ ...f, autoEnterPanel: checked }))
+                        }
+                        label={t('instances_auto_enter_cb')}
+                      />
+                      <span className="instance-editor-option__hint">
+                        {t('instances_auto_enter_help')}
+                      </span>
+                    </div>
+
+                    <div className="instance-editor-option instance-editor-option--compact">
+                      <FccSwitch
+                        id="instanceEditorCrashWatchdog"
+                        className="instance-editor-option__switch"
+                        checked={form.crashWatchdogEnabled}
+                        onChange={(checked) =>
+                          setForm((f) => ({
+                            ...f,
+                            crashWatchdogEnabled: checked,
+                          }))
+                        }
+                        label={t('instances_crash_watchdog_cb')}
+                      />
+                      <span className="instance-editor-option__hint">
+                        {t('instances_crash_watchdog_help')}
+                      </span>
+                      {form.crashWatchdogEnabled ? (
+                        <div className="instance-editor-option__sub">
+                          <FccSwitch
+                            id="instanceEditorCrashWatchdogLatestSave"
+                            className="instance-editor-option__sub-switch"
+                            labelClassName="instance-editor-option__sub-label"
+                            checked={form.crashWatchdogLatestSave}
+                            onChange={(checked) =>
+                              setForm((f) => ({
+                                ...f,
+                                crashWatchdogLatestSave: checked,
+                              }))
+                            }
+                            label={t('instances_crash_watchdog_latest_save_cb')}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="instance-editor-option instance-editor-option--compact">
+                      <FccSwitch
+                        id="instanceEditorBlockUpdates"
+                        className="instance-editor-option__switch"
+                        checked={form.blockUpdates}
+                        onChange={(checked) =>
+                          setForm((f) => ({ ...f, blockUpdates: checked }))
+                        }
+                        label={t('instances_block_updates_cb')}
+                      />
+                      <span className="instance-editor-option__hint">
+                        {t('instances_block_updates_help')}
+                      </span>
+                    </div>
+
+                    <div className="instance-editor-option instance-editor-option--compact">
+                      <FccSwitch
+                        id="instanceEditorExperimentalUpdates"
+                        className="instance-editor-option__switch"
+                        checked={form.experimentalUpdates}
+                        onChange={(checked) =>
+                          setForm((f) => ({
+                            ...f,
+                            experimentalUpdates: checked,
+                          }))
+                        }
+                        label={t('instances_experimental_updates_cb')}
+                      />
+                      <span className="instance-editor-option__hint">
+                        {t('instances_experimental_updates_help')}
+                      </span>
+                    </div>
+
+                    <div className="instance-editor-option instance-editor-option--compact">
+                      <FccSwitch
+                        id="instanceEditorCollectGameMetrics"
+                        className="instance-editor-option__switch"
+                        checked={form.collectGameMetrics}
+                        onChange={(checked) =>
+                          setForm((f) => ({
+                            ...f,
+                            collectGameMetrics: checked,
+                          }))
+                        }
+                        label={t('instances_collect_game_metrics_cb')}
+                      />
+                      <span className="instance-editor-option__hint">
+                        {t('instances_collect_game_metrics_help')}
+                      </span>
+                    </div>
+                  </div>
+                </section>
               </div>
             </div>
           </form>

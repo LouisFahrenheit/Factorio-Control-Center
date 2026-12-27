@@ -34,6 +34,11 @@ export interface InstanceItem {
   ip?: string;
   rconPassword?: string;
   collectGameMetrics?: boolean;
+  crashWatchdogEnabled?: boolean;
+  crashWatchdogLatestSave?: boolean;
+  watchdogAttempt?: number;
+  watchdogMaxAttempts?: number;
+  watchdogNextAt?: number | null;
   serverSettingsName?: string;
   serverSettingsDesc?: string;
   serverSettingsAutoPause?: boolean;

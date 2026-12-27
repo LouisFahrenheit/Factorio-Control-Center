@@ -243,6 +243,14 @@ export class InstancesService implements OnModuleInit {
       blockUpdates: !!body.blockUpdates,
       experimentalUpdates: !!body.experimentalUpdates,
       collectGameMetrics: !!body.collectGameMetrics,
+      crashWatchdogEnabled:
+        body.crashWatchdogEnabled === undefined
+          ? true
+          : !!body.crashWatchdogEnabled,
+      crashWatchdogLatestSave:
+        body.crashWatchdogLatestSave === undefined
+          ? true
+          : !!body.crashWatchdogLatestSave,
     });
 
     if (this.config.webPanel.require_unique_instance_game_ports) {
@@ -524,6 +532,9 @@ export class InstancesService implements OnModuleInit {
       rconPassword: randomBytes(12).toString('base64url'),
       launchSave: src.launchSave,
       experimentalUpdates: !!src.experimentalUpdates,
+      collectGameMetrics: !!src.collectGameMetrics,
+      crashWatchdogEnabled: src.crashWatchdogEnabled !== false,
+      crashWatchdogLatestSave: src.crashWatchdogLatestSave !== false,
     });
   }
 

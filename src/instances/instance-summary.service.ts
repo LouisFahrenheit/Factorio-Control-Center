@@ -71,6 +71,11 @@ export interface InstanceSummaryRow {
   isHybridHeadless: boolean;
   experimentalUpdates: boolean;
   collectGameMetrics: boolean;
+  crashWatchdogEnabled: boolean;
+  crashWatchdogLatestSave: boolean;
+  watchdogAttempt?: number;
+  watchdogMaxAttempts?: number;
+  watchdogNextAt?: number | null;
   launchSave: string;
   activeSave: string;
   modJobRunning: boolean;
@@ -381,8 +386,11 @@ export class InstanceSummaryService implements OnModuleDestroy {
     }
 
     const iid = item.id;
+    const wd = this.runtime.getWatchdogStatus?.(iid) ?? null;
     if (this.serverBackups?.isRestoringInstance(iid)) {
       status = 'restoring';
+    } else if (wd && !['running', 'starting', 'stopping'].includes(status)) {
+      status = 'auto_restarting';
     } else if (
       item.maintenanceLock &&
       !['running', 'starting', 'stopping'].includes(status)
@@ -443,6 +451,15 @@ export class InstanceSummaryService implements OnModuleDestroy {
       isHybridHeadless: isWindowsHybridHeadlessInstall(sp),
       experimentalUpdates: !!item.experimentalUpdates,
       collectGameMetrics: !!item.collectGameMetrics,
+      crashWatchdogEnabled: item.crashWatchdogEnabled !== false,
+      crashWatchdogLatestSave: item.crashWatchdogLatestSave !== false,
+      ...(wd
+        ? {
+            watchdogAttempt: wd.attempt,
+            watchdogMaxAttempts: wd.maxAttempts,
+            watchdogNextAt: wd.nextRestartAt,
+          }
+        : {}),
       launchSave: String(item.launchSave || 'latest').trim() || 'latest',
       activeSave,
       modJobRunning: this.modJobs.isRunningForInstance(iid),

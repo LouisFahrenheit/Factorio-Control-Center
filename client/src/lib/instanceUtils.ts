@@ -77,6 +77,7 @@ export function runningInstanceBlocked(
     statusRaw === 'running' ||
     statusRaw === 'starting' ||
     statusRaw === 'stopping' ||
+    statusRaw === 'auto_restarting' ||
     statusRaw === 'restoring'
   );
 }
@@ -93,7 +94,12 @@ export function instanceMaintenanceManualMode(
 }
 
 export function hasRunningStatusForPortConflict(status: string): boolean {
-  return status === 'running' || status === 'starting' || status === 'stopping';
+  return (
+    status === 'running' ||
+    status === 'starting' ||
+    status === 'stopping' ||
+    status === 'auto_restarting'
+  );
 }
 
 export function isGamePortBusyByAnotherInstance(

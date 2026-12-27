@@ -2,6 +2,7 @@ export type StatusKind =
   | 'running'
   | 'starting'
   | 'stopping'
+  | 'auto_restarting'
   | 'restoring'
   | 'stopped'
   | 'error'
@@ -19,6 +20,10 @@ export interface PanelStatus {
   server_starting?: boolean;
   server_stopping?: boolean;
   status_kind?: string;
+  watchdog_active?: boolean;
+  watchdog_attempt?: number;
+  watchdog_max_attempts?: number;
+  watchdog_next_at?: number | null;
   game_bind?: string;
   game_version?: string;
   uptime_seconds?: number;
@@ -41,6 +46,7 @@ export function resolveStatusKind(
     k === 'running' ||
     k === 'starting' ||
     k === 'stopping' ||
+    k === 'auto_restarting' ||
     k === 'restoring' ||
     k === 'stopped' ||
     k === 'error' ||
@@ -49,6 +55,7 @@ export function resolveStatusKind(
   ) {
     return k;
   }
+  if (s?.watchdog_active) return 'auto_restarting';
   if (s?.server_starting) return 'starting';
   if (s?.server_stopping) return 'stopping';
   if (s?.server_running) return 'running';
@@ -74,10 +81,19 @@ export function statusLabel(
   t: (key: string, ...args: (string | number)[]) => string,
 ): string {
   const kind = resolveStatusKind(s);
+  if (kind === 'auto_restarting') {
+    const att = Number(s?.watchdog_attempt || 0);
+    const maxAtt = Number(s?.watchdog_max_attempts || 3);
+    if (att > 0) {
+      return t('status_auto_restarting_attempt', att, maxAtt);
+    }
+    return t('instances_status_auto_restarting');
+  }
   const labelByKind: Record<string, string> = {
     running: t('status_running'),
     starting: t('status_starting'),
     stopping: t('status_stopping'),
+    auto_restarting: t('instances_status_auto_restarting'),
     restoring: t('instances_status_restoring'),
     stopped: t('status_stopped'),
     error: t('status_error'),

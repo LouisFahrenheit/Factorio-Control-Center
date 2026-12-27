@@ -161,7 +161,9 @@ function resolveSwitcherDotClass(
 
   if (statusRaw === 'restoring') return ' instance-run-dot--restoring';
   if (statusRaw === 'running') return ' instance-run-dot--on';
-  if (statusRaw === 'starting') return ' instance-run-dot--starting';
+  if (statusRaw === 'starting' || statusRaw === 'auto_restarting') {
+    return ' instance-run-dot--starting';
+  }
   if (statusRaw === 'stopping') return ' instance-run-dot--stopping';
   if (isMaintManual) return ' instance-run-dot--maintenance-manual';
   if (isMaintLocked) return ' instance-run-dot--maintenance';
@@ -302,7 +304,7 @@ export function AppStatusBar({
   const statusIcon =
     kind === 'running'
       ? 'start'
-      : kind === 'starting'
+      : kind === 'starting' || kind === 'auto_restarting'
         ? 'autostart'
         : kind === 'restoring'
           ? 'restore'

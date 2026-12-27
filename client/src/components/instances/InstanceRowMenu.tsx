@@ -52,6 +52,7 @@ export function InstanceRowMenu({
   if (!item) return null;
 
   const statusRaw = getEffectiveStatus(item);
+  const isAutoRestarting = statusRaw === 'auto_restarting';
   const isActive =
     statusRaw === 'running' ||
     statusRaw === 'starting' ||
@@ -97,7 +98,7 @@ export function InstanceRowMenu({
           {t('start_btn')}
         </button>
       )}
-      {isActive && (
+      {(isActive || isAutoRestarting) && (
         <button
           type="button"
           className="btn instance-row-menu__item btn--with-icon"
@@ -108,7 +109,7 @@ export function InstanceRowMenu({
           }}
         >
           <AppIcon name="stop" size={16} />
-          {t('stop_btn')}
+          {isAutoRestarting ? t('watchdog_cancel_btn') : t('stop_btn')}
         </button>
       )}
       {isActive && (

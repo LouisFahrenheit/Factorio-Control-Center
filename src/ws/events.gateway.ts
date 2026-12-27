@@ -178,6 +178,7 @@ export class EventsGateway
       instanceId,
       ...status,
     });
+    this.notifyInstancesChanged(instanceId);
   }
 
   /** Push a chat line to subscribed clients that hold `control` or `players`. */
@@ -202,6 +203,19 @@ export class EventsGateway
         since,
       })),
     });
+    this.notifyInstancesChanged(instanceId);
+  }
+
+  /** Notify authenticated clients with access to `instanceId` to refresh the instances list. */
+  notifyInstancesChanged(instanceId?: string): void {
+    if (!this.server) return;
+    const iid = String(instanceId || '').trim();
+    for (const [socketId] of this.authenticated) {
+      if (iid && !this.canAccessInstance(socketId, iid)) continue;
+      const socket = this.server.sockets.sockets.get(socketId);
+      if (!socket) continue;
+      socket.emit('instances_update', iid ? { instanceId: iid } : {});
+    }
   }
 
   /** Broadcast instances list update to all authenticated clients. */

@@ -276,6 +276,9 @@ describe('InstanceBootstrapService', () => {
         autoEnterPanel: true,
         blockUpdates: false,
         experimentalUpdates: false,
+        collectGameMetrics: false,
+        crashWatchdogEnabled: true,
+        crashWatchdogLatestSave: true,
         autoFixPortsOnConflict: true,
       });
 

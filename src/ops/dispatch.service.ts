@@ -181,6 +181,8 @@ export class DispatchService {
       }
       case 'stop_server':
         return this.server.stop();
+      case 'cancel_watchdog':
+        return this.server.cancelWatchdog();
       case 'restart_server': {
         const restartId = safeTrim(this.instances.getSelectedId());
         const pendingManualRestart = restartId

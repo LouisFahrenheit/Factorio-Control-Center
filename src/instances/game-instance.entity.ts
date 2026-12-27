@@ -59,6 +59,12 @@ export class GameInstance {
   @Column({ default: false })
   collectGameMetrics: boolean;
 
+  @Column({ default: true })
+  crashWatchdogEnabled: boolean;
+
+  @Column({ default: true })
+  crashWatchdogLatestSave: boolean;
+
   /**
    * Per-instance notification override (JSON-serialized InstanceNotifOverride).
    * Null = use global notification settings from SystemPreference.

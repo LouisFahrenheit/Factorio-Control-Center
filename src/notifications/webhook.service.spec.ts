@@ -196,6 +196,48 @@ describe('WebhookService', () => {
       ]);
     });
 
+    it('formats Discord embed fields for server_crash with watchdog info and log tail', async () => {
+      fetchMock.mockResolvedValue({ ok: true, status: 204 });
+      const target: WebhookTarget = {
+        url: 'https://discord.com/api/webhooks/12345/abcde',
+        enabled: true,
+        events: ['server_crash'],
+      };
+
+      await service.dispatch([target], 'server_crash', 'inst-1', 'Nauvis', {
+        exit_code: 139,
+        signal: 'SIGSEGV',
+        watchdog_status: 'scheduled',
+        watchdog_attempt: 1,
+        watchdog_max_attempts: 3,
+        watchdog_delay_sec: 10,
+        log_tail: 'Segmentation fault in mod foo',
+      });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const parsedBody = JSON.parse(fetchMock.mock.calls[0][1].body) as {
+        embeds: Array<{
+          title: string;
+          fields?: Array<{ name: string; value: string; inline?: boolean }>;
+        }>;
+      };
+      expect(parsedBody.embeds[0].title).toBe('💥 Server Crashed');
+      expect(parsedBody.embeds[0].fields).toEqual([
+        { name: 'Exit Code', value: '`139`', inline: true },
+        { name: 'Signal', value: '`SIGSEGV`', inline: true },
+        {
+          name: 'Auto-Restart',
+          value: 'Attempt 1/3 in 10s',
+          inline: true,
+        },
+        {
+          name: 'Log Tail',
+          value: '```\nSegmentation fault in mod foo\n```',
+          inline: false,
+        },
+      ]);
+    });
+
     it('handles network failure gracefully without throwing', async () => {
       fetchMock.mockRejectedValue(new Error('Connection timeout'));
 

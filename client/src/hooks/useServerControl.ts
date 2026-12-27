@@ -87,7 +87,9 @@ export function useServerControl(
   const saves = savesQuery.data?.saves || [];
   const kind = resolveStatusKind(status);
   const running = kind === 'running';
-  const busy = running || kind === 'starting' || kind === 'stopping';
+  const autoRestarting = kind === 'auto_restarting';
+  const busy =
+    running || kind === 'starting' || kind === 'stopping' || autoRestarting;
   const maintLocked = kind === 'maintenance';
   const modJobRunning = !!status?.mod_job_running;
 
@@ -409,6 +411,27 @@ export function useServerControl(
     ]);
   }, [qc, selectedId]);
 
+  const cancelWatchdog = useCallback(async () => {
+    try {
+      const r = await api<{ ok?: boolean; error?: string }>(
+        '/api/server/watchdog/cancel',
+        {
+          method: 'POST',
+          body: JSON.stringify({ instance_id: selectedId || undefined }),
+        },
+      );
+      if (r?.ok === false) {
+        throw new Error(String(r.error || 'stop_failed'));
+      }
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['panel', 'status'] }),
+        qc.invalidateQueries({ queryKey: ['instances'] }),
+      ]);
+    } catch (e) {
+      notifyApiError(t('watchdog_cancel_btn'), e, t);
+    }
+  }, [qc, selectedId, t]);
+
   const kill = useCallback(async () => {
     const ok = await modConfirm(
       t('confirm_kill_msg'),
@@ -560,6 +583,13 @@ export function useServerControl(
     latestLabel,
     busy,
     running,
+    autoRestarting,
+    watchdogAttempt: Number(status?.watchdog_attempt || 0),
+    watchdogMaxAttempts: Number(status?.watchdog_max_attempts || 3),
+    watchdogNextAt:
+      typeof status?.watchdog_next_at === 'number'
+        ? status.watchdog_next_at
+        : null,
     maintLocked,
     modJobRunning,
     kind,
@@ -570,6 +600,7 @@ export function useServerControl(
     saveNetworkConfig,
     saveStartupConfig,
     toggleStartStop,
+    cancelWatchdog,
     kill,
     saveGame,
     backup,

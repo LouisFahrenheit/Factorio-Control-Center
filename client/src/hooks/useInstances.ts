@@ -50,7 +50,9 @@ export function useInstances(
     queryKey: ['instances'],
     queryFn: () => api<InstancesListResponse>('/api/instances'),
     enabled,
-    refetchInterval: enabled ? (isSocketConnected() ? 15_000 : 3000) : false,
+    refetchInterval: enabled
+      ? () => (isSocketConnected() ? 5000 : 3000)
+      : false,
   });
 
   const rows = useMemo(() => {
@@ -93,6 +95,7 @@ export function useInstances(
     if (
       realStatus === 'starting' ||
       realStatus === 'stopping' ||
+      realStatus === 'auto_restarting' ||
       realStatus === 'restoring'
     )
       return realStatus;
@@ -309,6 +312,28 @@ export function useInstances(
             return;
           }
         }
+      }
+
+      if (
+        action === 'stop' &&
+        item &&
+        getEffectiveStatus(item) === 'auto_restarting'
+      ) {
+        const r = await api<{ ok?: boolean; error?: string }>(
+          '/api/server/watchdog/cancel',
+          {
+            method: 'POST',
+            body: JSON.stringify({ instance_id: iid }),
+          },
+        );
+        if (r?.ok === false) {
+          throw new Error(String(r.error || 'stop_failed'));
+        }
+        overridesRef.current.delete(iid);
+        setInstanceMsgTimed(t('watchdog_cancelled_toast', name), false, 5000);
+        await reload();
+        triggerBurstRefresh();
+        return;
       }
 
       if (action === 'start') setStatusOverride(iid, 'starting', 9000);

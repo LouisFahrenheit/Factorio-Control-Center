@@ -58,6 +58,19 @@ export class ServerOpsController {
     );
   }
 
+  @Post('server/watchdog/cancel')
+  @ApiOperation({ summary: 'Cancel pending crash watchdog auto-restart' })
+  @ApiBody({ type: ServerActionDto })
+  @ApiResponse({ status: 200, description: 'Pending auto-restart cancelled' })
+  serverCancelWatchdog(@Req() req: Request, @Body() body?: ServerActionDto) {
+    const iid = this.explicitInstanceId(body?.instance_id);
+    return this.bridge.submit(
+      'cancel_watchdog',
+      { web_actor: this.bridge.webActor(this.me(req)) },
+      iid,
+    );
+  }
+
   @Post('server/restart')
   @ApiOperation({ summary: 'Restart the Factorio game server' })
   @ApiBody({ type: ServerActionDto })

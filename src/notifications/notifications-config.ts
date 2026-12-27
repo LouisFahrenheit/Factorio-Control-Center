@@ -36,6 +36,19 @@ export const ALL_NOTIF_EVENTS: NotifEvent[] = [
   'test',
 ];
 
+export interface CrashWatchdogNotifInfo {
+  status: 'scheduled' | 'exhausted';
+  attempt: number;
+  maxAttempts: number;
+  delaySec?: number;
+}
+
+export interface CrashNotificationDetails {
+  signal?: string | null;
+  logTail?: string;
+  watchdog?: CrashWatchdogNotifInfo;
+}
+
 /** One configured generic webhook target. */
 export interface WebhookTarget {
   url: string;

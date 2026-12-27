@@ -80,6 +80,7 @@ export class ServerOpsService {
       rt,
     );
     const pendingManual = this.hasPendingManualResume(sel.item.id);
+    const wd = this.runtime.getWatchdogStatus?.(sel.item.id) ?? null;
     if (rt) {
       const running = !!rt.proc && rt.proc.exitCode === null;
       let statusKind = running
@@ -88,21 +89,27 @@ export class ServerOpsService {
           : rt.inGame
             ? 'running'
             : 'starting'
-        : rt.lastStartFailed
-          ? 'error'
-          : sel.item.maintenanceLock
-            ? 'maintenance'
-            : 'stopped';
+        : wd
+          ? 'auto_restarting'
+          : rt.lastStartFailed
+            ? 'error'
+            : sel.item.maintenanceLock
+              ? 'maintenance'
+              : 'stopped';
       if (this.serverBackups?.isRestoringInstance(sel.item.id)) {
         statusKind = 'restoring';
       } else if (
         sel.item.maintenanceLock &&
-        !['running', 'starting', 'stopping'].includes(statusKind)
+        !['running', 'starting', 'stopping', 'auto_restarting'].includes(
+          statusKind,
+        )
       ) {
         statusKind = 'maintenance';
       } else if (
         pendingManual &&
-        !['running', 'starting', 'stopping'].includes(statusKind)
+        !['running', 'starting', 'stopping', 'auto_restarting'].includes(
+          statusKind,
+        )
       ) {
         statusKind = 'maintenance_manual';
       }
@@ -113,6 +120,10 @@ export class ServerOpsService {
         server_stopping: running && rt.stopping,
         process_state: running ? 'running' : 'not_running',
         status_kind: statusKind,
+        watchdog_active: !!wd && !running,
+        watchdog_attempt: !running && wd ? wd.attempt : 0,
+        watchdog_max_attempts: !running && wd ? wd.maxAttempts : 3,
+        watchdog_next_at: !running && wd ? wd.nextRestartAt : null,
         maintenance_manual_pending: pendingManual,
         mod_job_running: this.modJobs.isRunningForInstance(sel.item.id),
         last_start_failed: rt.lastStartFailed,
@@ -135,18 +146,26 @@ export class ServerOpsService {
     const logFailed =
       missingStartupDependencies.length > 0 ||
       incompatibleStartupMods.length > 0;
-    let statusKind = logFailed
-      ? 'error'
-      : sel.item.maintenanceLock
-        ? 'maintenance'
-        : 'stopped';
+    let statusKind = wd
+      ? 'auto_restarting'
+      : logFailed
+        ? 'error'
+        : sel.item.maintenanceLock
+          ? 'maintenance'
+          : 'stopped';
     if (this.serverBackups?.isRestoringInstance(sel.item.id))
       statusKind = 'restoring';
-    else if (sel.item.maintenanceLock && statusKind !== 'error')
+    else if (
+      sel.item.maintenanceLock &&
+      statusKind !== 'error' &&
+      statusKind !== 'auto_restarting'
+    )
       statusKind = 'maintenance';
     else if (
       pendingManual &&
-      !['running', 'starting', 'stopping'].includes(statusKind)
+      !['running', 'starting', 'stopping', 'auto_restarting'].includes(
+        statusKind,
+      )
     )
       statusKind = 'maintenance_manual';
     return {
@@ -156,6 +175,10 @@ export class ServerOpsService {
       server_stopping: false,
       process_state: 'not_running',
       status_kind: statusKind,
+      watchdog_active: !!wd,
+      watchdog_attempt: wd?.attempt ?? 0,
+      watchdog_max_attempts: wd?.maxAttempts ?? 3,
+      watchdog_next_at: wd?.nextRestartAt ?? null,
       maintenance_manual_pending: pendingManual,
       mod_job_running: this.modJobs.isRunningForInstance(sel.item.id),
       last_start_failed: logFailed,
@@ -274,6 +297,13 @@ export class ServerOpsService {
     const id = this.instances.getSelectedId();
     if (!id) return Promise.resolve({ ok: false, error: 'instance_not_found' });
     return this.runtime.stop(id);
+  }
+
+  cancelWatchdog(): OpResult {
+    const id = this.instances.getSelectedId();
+    if (!id) return { ok: false, error: 'instance_not_found' };
+    const cancelled = this.runtime.cancelWatchdog?.(id, true, true) ?? false;
+    return { ok: true, cancelled };
   }
 
   async restart(): Promise<OpResult> {

@@ -1,5 +1,6 @@
 import { motion } from 'motion/react';
 import {
+  useEffect,
   useState,
   type KeyboardEvent,
   type MouseEvent,
@@ -17,6 +18,7 @@ import {
   instanceMaintenanceManualMode,
   runningInstanceBlocked,
 } from '../../lib/instanceUtils';
+import { formatInstanceRowStatusLabel } from '../../lib/instanceListUtils';
 import {
   LIST_CONTAINER_VARIANTS,
   LIST_ROW_VARIANTS,
@@ -81,6 +83,16 @@ export function InstanceCards({
   const [peekModal, setPeekModal] = useState<InstancePeekModalState | null>(
     null,
   );
+  const hasAutoRestarting = rows.some(
+    (r) => getEffectiveStatus(r) === 'auto_restarting',
+  );
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    if (!hasAutoRestarting) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [hasAutoRestarting]);
 
   const handleCardDoubleClick = (item: InstanceItem, ev: MouseEvent) => {
     ev.preventDefault();
@@ -117,12 +129,16 @@ export function InstanceCards({
         {rows.map((it) => {
           const statusRaw = getEffectiveStatus(it);
           const isRunning = statusRaw === 'running';
+          const isAutoRestarting = statusRaw === 'auto_restarting';
           const isActive =
             statusRaw === 'running' ||
             statusRaw === 'starting' ||
             statusRaw === 'stopping';
-          const rowStatus = t(
-            'instances_status_' + String(statusRaw || 'ready'),
+          const rowStatus = formatInstanceRowStatusLabel(
+            it,
+            statusRaw,
+            nowMs,
+            t,
           );
           const modsCount = Number(it.modsCount || 0);
           const isMaintLocked =
@@ -139,7 +155,7 @@ export function InstanceCards({
               ? formatUptime(it.uptimeSeconds, placeholder)
               : placeholder;
 
-          const isStarting = statusRaw === 'starting';
+          const isStarting = statusRaw === 'starting' || isAutoRestarting;
           const isStopping = statusRaw === 'stopping';
           const isRestoring = statusRaw === 'restoring';
           const maintDotClass = isMaintManual
@@ -477,12 +493,20 @@ export function InstanceCards({
                   <AppIcon name="open_panel" size={18} />
                 </button>
 
-                {isActive ? (
+                {isActive || isAutoRestarting ? (
                   <button
                     type="button"
                     className="btn instance-card__action-btn instance-card__action-btn--stop"
-                    title={t('stop_btn')}
-                    aria-label={t('stop_btn')}
+                    title={
+                      isAutoRestarting
+                        ? t('watchdog_cancel_btn')
+                        : t('stop_btn')
+                    }
+                    aria-label={
+                      isAutoRestarting
+                        ? t('watchdog_cancel_btn')
+                        : t('stop_btn')
+                    }
                     onClick={() => onStop(it)}
                   >
                     <AppIcon name="stop" size={18} />
