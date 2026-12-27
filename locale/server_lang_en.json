@@ -1878,7 +1878,7 @@
   "panel_startup_config": "Settings: {}",
   "panel_startup_docker_port_notice": "Container port (Docker): {}",
   "panel_startup_initial_setup_notice": "NOTICE: Initial web panel setup required. Open the URL above to create your administrator account.",
-  "panel_startup_lan_blocked": "Listen address is 127.0.0.1 - the panel is only reachable on this PC. Set listen_host=0.0.0.0 in fcc-settings.ini for LAN access.",
+  "panel_startup_lan_blocked": "Listen address is 127.0.0.1 - the panel is only reachable on this PC. Set HOST=0.0.0.0 in .env for LAN access.",
   "panel_startup_lan_url": "On LAN: {}",
   "panel_startup_press_ctrl_c": "Press Ctrl+C to stop.",
   "panel_startup_public_url": "Public address: {}",

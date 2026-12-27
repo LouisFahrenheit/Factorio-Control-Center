@@ -1878,7 +1878,7 @@
   "panel_startup_config": "Настройки: {}",
   "panel_startup_docker_port_notice": "Порт контейнера (Docker): {}",
   "panel_startup_initial_setup_notice": "ВНИМАНИЕ: требуется первоначальная настройка панели. Откройте адрес выше для создания учётной записи администратора.",
-  "panel_startup_lan_blocked": "Адрес привязки 127.0.0.1 - панель доступна только на этом ПК. Для доступа из LAN укажите listen_host=0.0.0.0 в fcc-settings.ini.",
+  "panel_startup_lan_blocked": "Адрес привязки 127.0.0.1 - панель доступна только на этом ПК. Для доступа из LAN укажите HOST=0.0.0.0 в .env.",
   "panel_startup_lan_url": "В локальной сети: {}",
   "panel_startup_press_ctrl_c": "Для остановки нажмите Ctrl+C.",
   "panel_startup_public_url": "Публичный адрес: {}",
