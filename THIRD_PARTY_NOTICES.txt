@@ -21,6 +21,11 @@ NSSM (Non-Sucking Service Manager) by Iain Patterson
   https://nssm.cc/
   Bundled in Windows releases only.
 
+Node.js
+  License: MIT
+  https://nodejs.org/
+  Bundled in Windows releases only.
+
 Factorio game assets (icons and sprites)
   Images Copyright Wube Software
   Used with permission.

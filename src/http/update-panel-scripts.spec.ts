@@ -71,7 +71,7 @@ describe('update-panel scripts', () => {
     }
   });
 
-  it('update-panel.bat uses CRLF endings, checks archive deps in %SRC%, and implements .old rollback', () => {
+  it('update-panel.bat uses CRLF endings, checks archive deps in %SRC%, migrates NSSM to bundled runtime, and implements .old rollback', () => {
     const content = readFileSync(BAT_SCRIPT, 'utf8');
     expect(content).toContain('\r\n');
     expect(content).toContain('.fcc-update-backup.old');
@@ -80,6 +80,9 @@ describe('update-panel scripts', () => {
     );
     expect(content).not.toContain(
       'if exist "%FCC_DIR%\\node_modules\\better-sqlite3\\package.json"',
+    );
+    expect(content).toContain(
+      'set "FactorioControlCenter" Application "%FCC_DIR%\\runtime\\node.exe"',
     );
   });
 
@@ -328,6 +331,48 @@ describe('update-panel scripts', () => {
         'new-main',
       );
       expect(readFileSync(join(appDir, '.env'), 'utf8')).toBe('KEEP_ENV=1\n');
+    });
+
+    it('replaces bundled runtime\\ directory on update and restores it on rollback', () => {
+      writeFileEnsureDir(join(appDir, 'runtime', 'marker.txt'), 'old-runtime');
+      writeFileEnsureDir(
+        join(bundleRoot, 'runtime', 'marker.txt'),
+        'new-runtime',
+      );
+      writeFileEnsureDir(
+        join(bundleRoot, 'node_modules', 'better-sqlite3', 'package.json'),
+        JSON.stringify({ name: 'better-sqlite3', version: '13.9.9' }),
+      );
+      const customZipPath = join(tempRoot, 'runtime-release.zip');
+      createZipArchive(bundleRoot, customZipPath);
+      writeSha256Sidecar(customZipPath);
+
+      const res = spawnSync(
+        'cmd.exe',
+        [
+          '/c',
+          join(appDir, 'scripts', 'update-panel.bat'),
+          '--yes',
+          '--quiet',
+          '--no-start',
+          '--archive',
+          customZipPath,
+        ],
+        {
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf8',
+          env: {
+            ...process.env,
+            PATH: `${stubBinDir};${process.env.PATH || ''}`,
+          },
+          windowsHide: true,
+        },
+      );
+
+      expect(res.status).toBe(0);
+      expect(readFileSync(join(appDir, 'runtime', 'marker.txt'), 'utf8')).toBe(
+        'new-runtime',
+      );
     });
 
     it('supports --help and rejects unknown flags or missing --archive path', () => {

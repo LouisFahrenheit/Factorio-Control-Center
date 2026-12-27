@@ -24,7 +24,11 @@ function readLicenseCsv(cwd) {
     const m = /^"([^"]*)","([^"]*)","([^"]*)"$/.exec(line);
     if (!m) continue;
     const [, name, license, repository] = m;
-    if (name.startsWith('factorio-control-center@') || name.startsWith('client@')) continue;
+    if (
+      name.startsWith('factorio-control-center@') ||
+      name.startsWith('client@')
+    )
+      continue;
     rows.push({ name, license, repository });
   }
   rows.sort((a, b) => a.name.localeCompare(b.name, 'en'));
@@ -72,6 +76,11 @@ const body = [
   '  https://nssm.cc/',
   '  Bundled in Windows releases only.',
   '',
+  'Node.js',
+  '  License: MIT',
+  '  https://nodejs.org/',
+  '  Bundled in Windows releases only.',
+  '',
   'Factorio game assets (icons and sprites)',
   '  Images Copyright Wube Software',
   '  Used with permission.',
@@ -81,4 +90,6 @@ const body = [
 ];
 
 writeFileSync(outPath, `${body.join('\n')}\n`, 'utf8');
-console.log(`Wrote ${outPath} (${serverRows.length} server + ${clientRows.length} client packages)`);
+console.log(
+  `Wrote ${outPath} (${serverRows.length} server + ${clientRows.length} client packages)`,
+);

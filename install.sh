@@ -13,12 +13,16 @@ if [ "$EUID" -ne 0 ]; then
 fi
 
 NODE_NEED_INSTALL=0
+NODE_MAJOR=""
 if ! command -v node >/dev/null 2>&1; then
   NODE_NEED_INSTALL=1
 else
-  NODE_VERSION=$(node -v 2>/dev/null | sed 's/v//' | cut -d. -f1)
-  if [ -z "$NODE_VERSION" ] || [ "$NODE_VERSION" -lt 24 ]; then
+  NODE_MAJOR=$(node -v 2>/dev/null | sed 's/^v//' | cut -d. -f1)
+  if [ -z "$NODE_MAJOR" ] || ! [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || [ "$NODE_MAJOR" -lt 24 ]; then
     NODE_NEED_INSTALL=1
+  elif [ "$NODE_MAJOR" -ne 24 ]; then
+    echo "WARNING: Detected Node.js v${NODE_MAJOR}. Prebuilt native modules (better-sqlite3) target Node.js 24.x ABI."
+    echo "         System Node.js will be kept; better-sqlite3 will be rebuilt automatically after extraction if needed."
   fi
 fi
 
@@ -165,6 +169,18 @@ echo "Checksum verified: $ACTUAL_SHA256"
 echo "3. Extracting to /opt..."
 tar -xzf "$TMP_ARCHIVE" -C /opt
 rm -f "$TMP_ARCHIVE"
+
+# Rebuild better-sqlite3 if the installed Node.js ABI does not match the prebuilt binary
+if [ -d /opt/factorio-control-center/node_modules/better-sqlite3 ]; then
+  if ! (cd /opt/factorio-control-center && node -e "const D = require('better-sqlite3'); new D(':memory:').close();" >/dev/null 2>&1); then
+    echo "Detected native module (better-sqlite3) ABI mismatch with Node.js $(node -v 2>/dev/null || echo 'unknown'). Rebuilding..."
+    if ! (cd /opt/factorio-control-center && npm rebuild better-sqlite3); then
+      echo "ERROR: Failed to rebuild better-sqlite3 for Node.js $(node -v 2>/dev/null || echo 'unknown')."
+      echo "Install Node.js 24 or ensure build tools (make, g++, python3) are installed."
+      exit 1
+    fi
+  fi
+fi
 
 # Set up .env file
 if [ ! -f /opt/factorio-control-center/.env ]; then

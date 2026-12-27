@@ -7,9 +7,12 @@ set "FCC_DIR=%SCRIPT_DIR%\.."
 if "%FCC_DIR:~-1%"=="\" set "FCC_DIR=%FCC_DIR:~0,-1%"
 
 set "SERVICE_NAME=FactorioControlCenter"
+if not defined NODE_EXE if defined FCC_NODE_EXE set "NODE_EXE=%FCC_NODE_EXE%"
+if not defined NODE_EXE if exist "%FCC_DIR%\runtime\node.exe" set "NODE_EXE=%FCC_DIR%\runtime\node.exe"
+if not defined NODE_EXE set "NODE_EXE=node"
 set "NEST_PORT=80"
 if exist "%FCC_DIR%\package.json" (
-    for /f "usebackq delims=" %%P in (`node "%SCRIPT_DIR%\read-bind-port.mjs" 2^>nul`) do set "NEST_PORT=%%P"
+    for /f "usebackq delims=" %%P in (`"%NODE_EXE%" "%SCRIPT_DIR%\read-bind-port.mjs" 2^>nul`) do set "NEST_PORT=%%P"
 )
 
 set "PANEL_STATE=Not running"
@@ -38,7 +41,7 @@ if not errorlevel 1 (
 )
 
 set "APP_VERSION=?"
-for /f "usebackq delims=" %%V in (`node "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "APP_VERSION=%%V"
+for /f "usebackq delims=" %%V in (`"%NODE_EXE%" "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "APP_VERSION=%%V"
 
 echo.
 echo Factorio Control Center - status

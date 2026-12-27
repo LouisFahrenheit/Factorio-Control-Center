@@ -12,6 +12,7 @@ client/dist-ssr/
 
 # Release archives (npm run pack:release)
 release/
+runtime/
 
 # Runtime data & logs (created on first run)
 data/

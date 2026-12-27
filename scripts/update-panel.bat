@@ -98,6 +98,8 @@ set "NODE_EXE=node"
 if exist "%SCRIPT_DIR%\check-node.bat" (
     call "%SCRIPT_DIR%\check-node.bat"
     if errorlevel 1 exit /b 1
+) else if exist "%FCC_DIR%\runtime\node.exe" (
+    set "NODE_EXE=%FCC_DIR%\runtime\node.exe"
 )
 
 set "CURRENT_VER=?"
@@ -368,8 +370,10 @@ if not "!UPDATE_FAILED!"=="0" (
     rmdir /s /q "%BACKUP_DIR%" 2>nul
     rmdir /s /q "%STAGING%" 2>nul
 
+    if exist "%FCC_DIR%\runtime\node.exe" set "NODE_EXE=%FCC_DIR%\runtime\node.exe"
+
     set "NEW_VER=?"
-    for /f "usebackq delims=" %%V in (`"%NODE_EXE%" "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "NEW_VER=%%V"
+    for /f "usebackq delims=" %%V in (`"!NODE_EXE!" "%SCRIPT_DIR%\read-app-version.mjs" 2^>nul`) do set "NEW_VER=%%V"
 
     if "%OPT_QUIET%"=="0" (
         echo.
@@ -383,11 +387,14 @@ if not "!UPDATE_FAILED!"=="0" (
         if errorlevel 1 (
             if "%OPT_RESTART_STANDALONE%"=="1" (
                 if "%OPT_QUIET%"=="0" echo Starting standalone panel process...
-                start "Factorio Control Center" /D "%FCC_DIR%" "%NODE_EXE%" "%FCC_DIR%\dist\main.js"
+                start "Factorio Control Center" /D "%FCC_DIR%" "!NODE_EXE!" "%FCC_DIR%\dist\main.js"
             ) else (
                 if "%OPT_QUIET%"=="0" echo You can start the panel with Start.bat -^> 1. Start panel.
             )
         ) else (
+            if exist "%FCC_DIR%\runtime\node.exe" if exist "%SCRIPT_DIR%\nssm\nssm.exe" (
+                "%SCRIPT_DIR%\nssm\nssm.exe" set "FactorioControlCenter" Application "%FCC_DIR%\runtime\node.exe" >nul 2>&1
+            )
             if "%OPT_QUIET%"=="0" echo Starting Windows service...
             if "%OPT_QUIET%"=="1" (
                 call "%SCRIPT_DIR%\install-service.bat" start --quiet

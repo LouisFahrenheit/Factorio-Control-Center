@@ -33,8 +33,7 @@ Windows does not have an official lightweight headless package, so FCC defaults 
 
 ### 1. Standalone Setup (Windows and Linux)
 - **Requirements:**
-  - Windows 10/11 or Linux with `systemd`
-  - [Node.js 24](https://nodejs.org/)
+  - Windows 10/11 (portable Node.js is bundled in the Windows release archive) or Linux with `systemd` and [Node.js 24](https://nodejs.org/)
 - **Service Integration:** Installs directly as a Windows Service or a Linux systemd unit.
 
 ### 2. Docker Setup

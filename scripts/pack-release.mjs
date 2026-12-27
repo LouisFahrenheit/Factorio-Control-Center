@@ -13,6 +13,7 @@ import {
   mkdirSync,
   readFileSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from 'fs';
 import { createHash } from 'crypto';
@@ -227,6 +228,31 @@ function copyNssmForWindows(destNest) {
   cpSync(src, dest);
 }
 
+function copyPortableNodeForWindows(destNest) {
+  const overridePath = (process.env.FCC_BUNDLE_NODE_EXE || '').trim();
+  const src =
+    overridePath || (process.platform === 'win32' ? process.execPath : '');
+  if (!src) {
+    console.warn(
+      'Skipping portable runtime/node.exe on non-Windows host (set FCC_BUNDLE_NODE_EXE to include it).',
+    );
+    return;
+  }
+  if (!existsSync(src)) {
+    throw new Error(
+      `Portable Node.js binary not found at "${src}" (required for Windows release)`,
+    );
+  }
+  const runtimeDir = join(destNest, 'runtime');
+  const dest = join(runtimeDir, 'node.exe');
+  mkdirSync(runtimeDir, { recursive: true });
+  cpSync(src, dest);
+  const sizeMb = (statSync(dest).size / (1024 * 1024)).toFixed(1);
+  console.log(
+    `  Bundled portable Node.js ${process.version} -> runtime/node.exe (${sizeMb} MB)`,
+  );
+}
+
 function stageAppTree(destNest) {
   mkdirSync(destNest, { recursive: true });
   for (const dir of ['dist', 'public', 'locale']) {
@@ -350,6 +376,7 @@ const buildLinux = !isWin || process.env.FCC_BUILD_ALL === '1';
 if (buildWin) {
   copyBundle(winBundleDir, 'Start.bat', { omitNodeModules: false });
   copyNssmForWindows(winBundleDir);
+  copyPortableNodeForWindows(winBundleDir);
 }
 
 if (buildLinux) {
@@ -393,7 +420,7 @@ if (buildLinux) {
 rmSync(stagingRoot, { recursive: true, force: true });
 
 console.log(
-  '\nEach archive: factorio-control-center/ with Start.bat / Start.sh, dist, client/dist, public, locale',
+  '\nEach archive: factorio-control-center/ with Start.bat / Start.sh, dist, client/dist, public, locale (+ runtime/node.exe on Windows)',
 );
 console.log(
   'Not included: data/, .env, src/, dev node_modules — created on first run.\n',

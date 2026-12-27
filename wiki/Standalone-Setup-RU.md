@@ -24,7 +24,8 @@
   - Windows 10, 11 или Windows Server 2016+
   - Linux с поддержкой `systemd` (Ubuntu 20.04+, Debian 11+, CentOS/RHEL 8+)
 - **Среда выполнения:**
-  - [Node.js 24](https://nodejs.org/)
+  - **Windows:** Включена в архив `factorio-control-center-win.zip` (`runtime\node.exe`) — отдельно устанавливать Node.js не требуется.
+  - **Linux:** [Node.js 24](https://nodejs.org/)
 
 ---
 

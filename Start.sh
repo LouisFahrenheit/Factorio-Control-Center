@@ -137,6 +137,15 @@ cd "$FCC_DIR"
 detect_release
 ensure_deps
 
+if [[ "$FCC_RELEASE" -eq 1 && -d "$FCC_DIR/node_modules/better-sqlite3" ]]; then
+  if ! node -e "const D = require('better-sqlite3'); new D(':memory:').close();" >/dev/null 2>&1; then
+    echo "ERROR: Native module (better-sqlite3) failed to load under Node.js $(node -v 2>/dev/null || echo 'unknown')."
+    echo "This release archive bundles binaries built for Node.js 24.x ABI."
+    echo "Fix: run 'npm rebuild better-sqlite3' inside $FCC_DIR, or install Node.js 24."
+    exit 1
+  fi
+fi
+
 if [[ "${1:-}" == "backup" ]]; then
   shift
   export FCC_ROOT_DIR="$FCC_ROOT_DIR"

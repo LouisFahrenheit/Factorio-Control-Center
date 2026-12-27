@@ -73,11 +73,23 @@ function Assert-Admin {
   return $true
 }
 
+function Resolve-NodeExe {
+  if ($env:FCC_NODE_EXE -and (Test-Path $env:FCC_NODE_EXE)) {
+    return $env:FCC_NODE_EXE
+  }
+  $bundled = Join-Path $FccDir 'runtime\node.exe'
+  if (Test-Path $bundled) {
+    return $bundled
+  }
+  return 'node'
+}
+
 function Read-FccPort {
   $env:FCC_ROOT_DIR = $FccDir
   $port = '8080'
   try {
-    $out = & node (Join-Path $ScriptDir 'read-bind-port.mjs') 2>$null
+    $nodeExe = Resolve-NodeExe
+    $out = & $nodeExe (Join-Path $ScriptDir 'read-bind-port.mjs') 2>$null
     if ($out -match '^\d+$') {
       $n = [int]$out
       if ($n -ge 1 -and $n -le 65535) { $port = [string]$n }

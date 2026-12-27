@@ -23,9 +23,13 @@ if not exist "%FCC_DIR%\package.json" (
 cd /d "%FCC_DIR%"
 
 if exist "%FCC_DIR%\scripts\check-node.bat" goto run_check_node
+if exist "%FCC_DIR%\runtime\node.exe" (
+    set "NODE_EXE=%FCC_DIR%\runtime\node.exe"
+    goto after_check_node
+)
 where node >nul 2>&1
 if errorlevel 1 (
-    echo ERROR: Node.js 24 LTS not found. Install via: winget install OpenJS.NodeJS.LTS
+    echo ERROR: Node.js 24 not found. Install via: winget install OpenJS.NodeJS.24
     if "%CLI_MODE%"=="0" pause
     exit /b 1
 )

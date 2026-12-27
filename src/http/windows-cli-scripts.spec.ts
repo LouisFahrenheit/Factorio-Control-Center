@@ -16,12 +16,18 @@ const START_BAT = join(REPO_ROOT, 'Start.bat');
 const CHECK_NODE_BAT = join(REPO_ROOT, 'scripts', 'check-node.bat');
 const INSTALL_SERVICE_BAT = join(REPO_ROOT, 'scripts', 'install-service.bat');
 const INSTALL_SERVICE_SH = join(REPO_ROOT, 'scripts', 'install-service.sh');
+const LOAD_BIND_PORT_BAT = join(REPO_ROOT, 'scripts', 'load-bind-port.bat');
+const PANEL_STATUS_BAT = join(REPO_ROOT, 'scripts', 'panel-status.bat');
 const RUN_PROD_BAT = join(REPO_ROOT, 'scripts', 'run-prod-service.bat');
 const RUN_PROD_SH = join(REPO_ROOT, 'scripts', 'run-prod-service.sh');
+const SHOW_LOGS_BAT = join(REPO_ROOT, 'scripts', 'show-logs.bat');
+const STOP_PANEL_BAT = join(REPO_ROOT, 'scripts', 'stop-panel.bat');
 const UPDATE_BAT = join(REPO_ROOT, 'scripts', 'update-panel.bat');
+const PACK_RELEASE_MJS = join(REPO_ROOT, 'scripts', 'pack-release.mjs');
 const MANAGE_CADDY_PS1 = join(REPO_ROOT, 'scripts', 'manage-caddy.ps1');
 const MANAGE_CADDY_SH = join(REPO_ROOT, 'scripts', 'manage-caddy.sh');
 const SET_ENV_MJS = join(REPO_ROOT, 'scripts', 'set-env.mjs');
+const NOTICES_TXT = join(REPO_ROOT, 'THIRD_PARTY_NOTICES.txt');
 
 function writeFileEnsureDir(filePath: string, content: string): void {
   mkdirSync(dirname(filePath), { recursive: true });
@@ -34,12 +40,37 @@ describe('Windows CLI scripts & Node.js version check', () => {
       START_BAT,
       CHECK_NODE_BAT,
       INSTALL_SERVICE_BAT,
+      LOAD_BIND_PORT_BAT,
+      PANEL_STATUS_BAT,
       RUN_PROD_BAT,
+      SHOW_LOGS_BAT,
+      STOP_PANEL_BAT,
       UPDATE_BAT,
     ]) {
       const raw = readFileSync(batPath, 'utf8');
       expect(raw).toContain('\r\n');
       expect(raw.replace(/\r\n/g, '')).not.toContain('\n');
+    }
+  });
+
+  it('bundles portable runtime/node.exe on Windows and pins winget fallback to OpenJS.NodeJS.24', () => {
+    const packScript = readFileSync(PACK_RELEASE_MJS, 'utf8');
+    expect(packScript).toContain('copyPortableNodeForWindows');
+    expect(packScript).toContain("join(destNest, 'runtime')");
+    expect(packScript).toContain("join(runtimeDir, 'node.exe')");
+
+    const notices = readFileSync(NOTICES_TXT, 'utf8');
+    expect(notices).toContain('Node.js');
+    expect(notices).toContain('Bundled in Windows releases only.');
+
+    const caddyPs1 = readFileSync(MANAGE_CADDY_PS1, 'utf8');
+    expect(caddyPs1).toContain('Resolve-NodeExe');
+    expect(caddyPs1).toContain('runtime\\node.exe');
+
+    for (const scriptPath of [START_BAT, CHECK_NODE_BAT, INSTALL_SERVICE_BAT]) {
+      const content = readFileSync(scriptPath, 'utf8');
+      expect(content).not.toContain('OpenJS.NodeJS.LTS');
+      expect(content).toContain('runtime\\node.exe');
     }
   });
 
@@ -173,7 +204,7 @@ describe('Windows CLI scripts & Node.js version check', () => {
       });
       expect(res22.status).toBe(1);
       expect(res22.stdout).toContain('Unsupported Node.js version v22.14.0');
-      expect(res22.stdout).toContain('winget install OpenJS.NodeJS.LTS');
+      expect(res22.stdout).toContain('winget install OpenJS.NodeJS.24');
 
       const res24 = spawnSync('cmd.exe', ['/c', CHECK_NODE_BAT, '--release'], {
         encoding: 'utf8',
@@ -229,6 +260,51 @@ describe('Windows CLI scripts & Node.js version check', () => {
       );
       expect(res.status).toBe(1);
       expect(res.stdout).toContain('Incompatible Node.js version');
+    });
+
+    it('check-node.bat prefers bundled runtime\\node.exe even with --prefer-system and without system PATH node', () => {
+      const bundledApp = join(tempDir, 'bundled-app');
+      mkdirSync(join(bundledApp, 'scripts'), { recursive: true });
+      mkdirSync(join(bundledApp, 'runtime'), { recursive: true });
+      copyFileSync(
+        CHECK_NODE_BAT,
+        join(bundledApp, 'scripts', 'check-node.bat'),
+      );
+      copyFileSync(process.execPath, join(bundledApp, 'runtime', 'node.exe'));
+      writeFileEnsureDir(
+        join(bundledApp, 'client', 'dist', 'index.html'),
+        '<html></html>',
+      );
+
+      const probeBat = join(tempDir, 'probe-bundled.bat');
+      writeFileEnsureDir(
+        probeBat,
+        [
+          '@echo off',
+          `call "${join(bundledApp, 'scripts', 'check-node.bat')}" --prefer-system`,
+          'if errorlevel 1 exit /b 1',
+          'echo RESOLVED_NODE=%NODE_EXE%',
+          'echo BUNDLED_FLAG=%FCC_BUNDLED_NODE%',
+          'exit /b 0',
+          '',
+        ].join('\r\n'),
+      );
+
+      const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
+      delete cleanEnv.FCC_NODE_EXE;
+      cleanEnv.PATH = `${process.env.SystemRoot || 'C:\\Windows'}\\System32`;
+
+      const res = spawnSync('cmd.exe', ['/c', probeBat], {
+        encoding: 'utf8',
+        env: cleanEnv,
+        windowsHide: true,
+      });
+
+      expect(res.status).toBe(0);
+      expect(res.stdout).toContain(
+        `RESOLVED_NODE=${join(bundledApp, 'runtime', 'node.exe')}`,
+      );
+      expect(res.stdout).toContain('BUNDLED_FLAG=1');
     });
 
     it('Start.bat supports --help, subcommand help, rejects unknown commands, and never blocks on pause in CLI mode', () => {

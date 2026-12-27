@@ -9,6 +9,9 @@ set "WEB_LOG=%FCC_DIR%\logs\web_panel.log"
 set "SVC_OUT=%FCC_DIR%\logs\service.stdout.log"
 set "SVC_ERR=%FCC_DIR%\logs\service.stderr.log"
 set "FOUND=0"
+if not defined NODE_EXE if defined FCC_NODE_EXE set "NODE_EXE=%FCC_NODE_EXE%"
+if not defined NODE_EXE if exist "%FCC_DIR%\runtime\node.exe" set "NODE_EXE=%FCC_DIR%\runtime\node.exe"
+if not defined NODE_EXE set "NODE_EXE=node"
 
 chcp 65001 >nul
 
@@ -17,7 +20,7 @@ if exist "%SVC_OUT%" (
     echo.
     echo === service.stdout.log ===
     echo.
-    node "%SCRIPT_DIR%\read-panel-log.mjs" "%SVC_OUT%"
+    "%NODE_EXE%" "%SCRIPT_DIR%\read-panel-log.mjs" "%SVC_OUT%"
 )
 
 if exist "%SVC_ERR%" (
@@ -26,7 +29,7 @@ if exist "%SVC_ERR%" (
         echo.
         echo === service.stderr.log ===
         echo.
-        node "%SCRIPT_DIR%\read-panel-log.mjs" "%SVC_ERR%"
+        "%NODE_EXE%" "%SCRIPT_DIR%\read-panel-log.mjs" "%SVC_ERR%"
     )
 )
 
@@ -35,7 +38,7 @@ if exist "%WEB_LOG%" (
     echo.
     echo === web_panel.log ===
     echo.
-    node "%SCRIPT_DIR%\read-panel-log.mjs" "%WEB_LOG%"
+    "%NODE_EXE%" "%SCRIPT_DIR%\read-panel-log.mjs" "%WEB_LOG%"
 )
 
 if "%FOUND%"=="0" (

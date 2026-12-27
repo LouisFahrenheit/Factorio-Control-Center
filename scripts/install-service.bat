@@ -177,14 +177,15 @@ if exist "%SCRIPT_DIR%\check-node.bat" (
     if errorlevel 1 exit /b 1
 ) else (
     set "NODE_EXE="
-    if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
+    if exist "%FCC_DIR%\runtime\node.exe" set "NODE_EXE=%FCC_DIR%\runtime\node.exe"
+    if not defined NODE_EXE if exist "%ProgramFiles%\nodejs\node.exe" set "NODE_EXE=%ProgramFiles%\nodejs\node.exe"
     if not defined NODE_EXE (
         for /f "delims=" %%N in ('where node 2^>nul') do (
             if not defined NODE_EXE set "NODE_EXE=%%N"
         )
     )
     if not defined NODE_EXE (
-        echo ERROR: Node.js 24 LTS not found. Install via: winget install OpenJS.NodeJS.LTS
+        echo ERROR: Node.js 24 not found. Install via: winget install OpenJS.NodeJS.24
         exit /b 1
     )
 )

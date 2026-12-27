@@ -24,7 +24,8 @@ Installation and setup for Factorio Control Center (FCC) directly on Windows and
   - Windows 10, 11, or Windows Server 2016+
   - Linux with `systemd` (Ubuntu 20.04+, Debian 11+, CentOS/RHEL 8+)
 - **Runtime:**
-  - [Node.js 24](https://nodejs.org/)
+  - **Windows:** Bundled inside `factorio-control-center-win.zip` (`runtime\node.exe`) — no separate Node.js installation required.
+  - **Linux:** [Node.js 24](https://nodejs.org/)
 
 ---
 

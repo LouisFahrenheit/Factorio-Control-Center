@@ -9,9 +9,13 @@ if "%FCC_DIR:~-1%"=="\" set "FCC_DIR=%FCC_DIR:~0,-1%"
 set "NSSM_EXE=%SCRIPT_DIR%\nssm\nssm.exe"
 set "SERVICE_NAME=FactorioControlCenter"
 
+if not defined NODE_EXE if defined FCC_NODE_EXE set "NODE_EXE=%FCC_NODE_EXE%"
+if not defined NODE_EXE if exist "%FCC_DIR%\runtime\node.exe" set "NODE_EXE=%FCC_DIR%\runtime\node.exe"
+if not defined NODE_EXE set "NODE_EXE=node"
+
 set "NEST_PORT=8080"
 if exist "%FCC_DIR%\package.json" (
-    for /f "usebackq delims=" %%P in (`node "%SCRIPT_DIR%\read-bind-port.mjs" 2^>nul`) do set "NEST_PORT=%%P"
+    for /f "usebackq delims=" %%P in (`"%NODE_EXE%" "%SCRIPT_DIR%\read-bind-port.mjs" 2^>nul`) do set "NEST_PORT=%%P"
 )
 
 set "STOPPED=0"

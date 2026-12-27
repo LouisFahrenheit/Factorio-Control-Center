@@ -33,8 +33,7 @@
 
 ### 1. Обычная установка (Standalone для Windows и Linux)
 - **Требования:**
-  - Windows 10/11 или Linux с поддержкой `systemd`
-  - [Node.js 24](https://nodejs.org/)
+  - Windows 10/11 (портативный Node.js уже включён в Windows-архив) или Linux с поддержкой `systemd` и [Node.js 24](https://nodejs.org/)
 - **Автозапуск:** регистрация в качестве службы Windows или юнита Linux systemd.
 
 ### 2. Установка в Docker
