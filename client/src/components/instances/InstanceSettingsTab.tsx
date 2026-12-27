@@ -40,6 +40,7 @@ import { IntegrationsTab } from './IntegrationsTab';
 import { GlobalChatTab } from './GlobalChatTab';
 import { AnnouncementsTab } from './AnnouncementsTab';
 import { ProxyDiagnosticsCard } from './ProxyDiagnosticsCard';
+import { UdpPortCheckCard } from './UdpPortCheckCard';
 import type { InstanceItem } from '../../types/instance';
 import { SlidingTabIndicator } from '../SlidingTabHighlight';
 import {
@@ -1095,6 +1096,9 @@ export function InstanceSettingsTab({
 
                 {/* Card 3: Proxy Diagnostics */}
                 <ProxyDiagnosticsCard t={t} />
+
+                {/* Card 4: Game UDP Port Reachability Check */}
+                <UdpPortCheckCard instances={instances} t={t} />
               </div>
             </div>
           ))}

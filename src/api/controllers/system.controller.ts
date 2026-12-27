@@ -68,6 +68,8 @@ import {
   modPackagePathsForInternalName,
 } from '../../ops/mod-display-titles.util';
 import { listHostIPv4 } from '../../http/lan-address.util';
+import { UdpPortCheckService } from '../../ops/firewall/udp-port-check.service';
+import { PanelUpdateService } from '../../ops/panel-update/panel-update.service';
 import { ServerBackupSchedulerService } from '../../server-backup/server-backup-scheduler.service';
 import { ApiBridgeService } from '../api-bridge.service';
 
@@ -91,6 +93,8 @@ export class SystemController {
     @Optional()
     private readonly serverBackupScheduler?: ServerBackupSchedulerService,
     @Optional() private readonly globalChat?: GlobalChatService,
+    @Optional() private readonly panelUpdate?: PanelUpdateService,
+    @Optional() private readonly udpPortCheck?: UdpPortCheckService,
   ) {}
 
   private user(req: Request): SessionUser {
@@ -407,6 +411,72 @@ export class SystemController {
       },
       warnings,
     };
+  }
+
+  @UseGuards(AuthGuard, AdminGuard)
+  @Get('system/panel-update')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Check for Factorio Control Center panel updates (admin)',
+  })
+  @ApiQuery({
+    name: 'force',
+    required: false,
+    description: 'Bypass cache (1/true)',
+  })
+  @ApiResponse({ status: 200, description: 'Panel update status' })
+  async panelUpdateStatus(@Query('force') force?: string) {
+    if (!this.panelUpdate) {
+      throw new NotFoundException('panel_update_service_unavailable');
+    }
+    const forceCheck = ['1', 'true', 'yes'].includes(
+      String(force || '')
+        .trim()
+        .toLowerCase(),
+    );
+    return this.panelUpdate.getStatus(forceCheck);
+  }
+
+  @UseGuards(AuthGuard, AdminGuard)
+  @Post('system/panel-update/apply')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary: 'Download, verify SHA-256, and apply latest panel update (admin)',
+  })
+  @ApiResponse({ status: 200, description: 'Self-update started' })
+  panelUpdateApply(@Req() req: Request) {
+    if (!this.panelUpdate) {
+      throw new NotFoundException('panel_update_service_unavailable');
+    }
+    const actor = this.user(req)?.username || 'admin';
+    const result = this.panelUpdate.startSelfUpdate(actor);
+    if (!result.ok) {
+      throw new BadRequestException(result.error || 'panel_update_failed');
+    }
+    return result;
+  }
+
+  @UseGuards(AuthGuard, AdminGuard)
+  @Get('system/udp-port-check')
+  @ApiBearerAuth('bearer')
+  @ApiOperation({
+    summary:
+      'Inspect Factorio UDP game port binding, firewall rule, NAT topology, and Wube pingpong reachability (admin)',
+  })
+  @ApiQuery({ name: 'instanceId', required: false })
+  @ApiResponse({
+    status: 200,
+    description: 'UDP port reachability diagnostics',
+  })
+  async udpPortDiagnostics(@Query('instanceId') instanceId?: string) {
+    if (!this.udpPortCheck) {
+      throw new NotFoundException('udp_port_check_unavailable');
+    }
+    const res = await this.udpPortCheck.checkInstance(instanceId);
+    if (!res.ok) {
+      throw new BadRequestException(res.error);
+    }
+    return res;
   }
 
   @UseGuards(AuthGuard)

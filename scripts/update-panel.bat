@@ -11,6 +11,8 @@ if "%FCC_DIR:~-1%"=="\" set "FCC_DIR=%FCC_DIR:~0,-1%"
 set "OPT_YES=0"
 set "OPT_QUIET=0"
 set "OPT_NO_START=0"
+set "OPT_DELETE_ARCHIVE=0"
+set "OPT_RESTART_STANDALONE=0"
 set "OPT_ARCHIVE="
 
 :parse_args
@@ -47,6 +49,16 @@ if /I "%~1"=="-q" (
 )
 if /I "%~1"=="--no-start" (
     set "OPT_NO_START=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="--delete-archive" (
+    set "OPT_DELETE_ARCHIVE=1"
+    shift
+    goto parse_args
+)
+if /I "%~1"=="--restart-standalone" (
+    set "OPT_RESTART_STANDALONE=1"
     shift
     goto parse_args
 )
@@ -205,6 +217,7 @@ if "%OPT_QUIET%"=="0" echo Extracting...
 tar -xf "!ARCHIVE!" -C "%STAGING%"
 set "TAR_ERR=!ERRORLEVEL!"
 if /I "!ARCHIVE_SOURCE!"=="download" if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
+if "%OPT_DELETE_ARCHIVE%"=="1" if exist "!ARCHIVE!" del /f /q "!ARCHIVE!" >nul 2>&1
 if not "!TAR_ERR!"=="0" (
     echo ERROR: Could not extract archive.
     rmdir /s /q "%STAGING%" 2>nul
@@ -368,7 +381,12 @@ if not "!UPDATE_FAILED!"=="0" (
     ) else (
         sc query "FactorioControlCenter" >nul 2>&1
         if errorlevel 1 (
-            if "%OPT_QUIET%"=="0" echo You can start the panel with Start.bat -^> 1. Start panel.
+            if "%OPT_RESTART_STANDALONE%"=="1" (
+                if "%OPT_QUIET%"=="0" echo Starting standalone panel process...
+                start "Factorio Control Center" /D "%FCC_DIR%" "%NODE_EXE%" "%FCC_DIR%\dist\main.js"
+            ) else (
+                if "%OPT_QUIET%"=="0" echo You can start the panel with Start.bat -^> 1. Start panel.
+            )
         ) else (
             if "%OPT_QUIET%"=="0" echo Starting Windows service...
             if "%OPT_QUIET%"=="1" (

@@ -76,6 +76,8 @@ import { WebPanelEventLogService } from './logging/web-panel-event-log.service';
 import { PanelStartupLogService } from './logging/panel-startup-log.service';
 import { WebPanelListenerService } from './http/web-panel-listener.service';
 import { FirewallService } from './ops/firewall/firewall.service';
+import { UdpPortCheckService } from './ops/firewall/udp-port-check.service';
+import { PanelUpdateService } from './ops/panel-update/panel-update.service';
 import { EventsGateway } from './ws/events.gateway';
 import { BackupModule } from './backup/backup.module';
 import { BackupController } from './backup/backup.controller';
@@ -244,6 +246,8 @@ const configureSqlitePragmas = (db: unknown): void => {
     SaveInspectService,
     ModPortalService,
     FirewallService,
+    UdpPortCheckService,
+    PanelUpdateService,
     ServerOpsService,
     MapGenOpsService,
     SavesOpsService,

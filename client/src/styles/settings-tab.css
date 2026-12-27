@@ -1817,7 +1817,7 @@ textarea.input.global-chat-bc-textarea--tall {
   gap: 4px;
   padding: 8px 10px;
   border-radius: 7px;
-  background: color-mix(in srgb, var(--bg-panel) 72%, transparent);
+  background: color-mix(in srgb, var(--bg-main) 72%, transparent);
   border: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
   min-width: 0;
 }
@@ -1902,4 +1902,23 @@ textarea.input.global-chat-bc-textarea--tall {
   color: #bbf7d0;
   background: rgba(34, 197, 94, 0.1);
   border: 1px solid rgba(34, 197, 94, 0.3);
+}
+
+.settings-proxy-diag__alert--info {
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.1);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+}
+
+.settings-udp-check__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.settings-udp-check__select {
+  height: 28px;
+  padding: 2px 8px;
+  font-size: 12px;
+  max-width: 220px;
 }

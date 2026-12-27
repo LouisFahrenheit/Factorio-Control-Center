@@ -1,6 +1,6 @@
 import { execFile, execFileSync } from 'child_process';
 import { promisify } from 'util';
-import { resolve } from 'path';
+import { win32 } from 'path';
 
 const execFileAsync = promisify(execFile);
 
@@ -79,8 +79,10 @@ export function windowsRuleOutputMatches(
   profile: WindowsFirewallProfile,
 ): boolean {
   const low = verboseOutput.toLowerCase();
-  const prog = resolve(String(programExe || '').trim()).toLowerCase();
-  if (!prog || !low.includes(prog)) return false;
+  const trimmed = String(programExe || '').trim();
+  if (!trimmed) return false;
+  const prog = win32.resolve(trimmed).toLowerCase();
+  if (!low.includes(prog)) return false;
 
   const marker = `fcc-profile:${profile}`;
   if (low.includes(marker)) return true;
@@ -132,7 +134,7 @@ export async function windowsAddFactorioUdpRule(
   port: number,
   profile: WindowsFirewallProfile = 'any',
 ): Promise<{ ok: boolean; detail: string; created: boolean }> {
-  const prog = resolve(String(programExe || '').trim());
+  const prog = win32.resolve(String(programExe || '').trim());
   if (port < 1 || port > 65535) {
     return { ok: false, detail: 'invalid port', created: false };
   }

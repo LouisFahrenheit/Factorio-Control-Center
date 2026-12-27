@@ -12,15 +12,66 @@ SERVICE_NAME="factorio-control-center"
 USER_UNIT="$HOME/.config/systemd/user/${SERVICE_NAME}.service"
 SYSTEM_UNIT="/etc/systemd/system/${SERVICE_NAME}.service"
 
+OPT_YES=0
+OPT_QUIET=0
+OPT_NO_START=0
+OPT_DELETE_ARCHIVE=0
+OPT_RESTART_STANDALONE=0
+OPT_ARCHIVE=""
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --yes|-y|--force)
+      OPT_YES=1
+      shift
+      ;;
+    --quiet|-q)
+      OPT_QUIET=1
+      OPT_YES=1
+      shift
+      ;;
+    --no-start)
+      OPT_NO_START=1
+      shift
+      ;;
+    --delete-archive)
+      OPT_DELETE_ARCHIVE=1
+      shift
+      ;;
+    --restart-standalone)
+      OPT_RESTART_STANDALONE=1
+      shift
+      ;;
+    --archive)
+      if [[ -z "${2:-}" ]]; then
+        echo "ERROR: Missing value for --archive." >&2
+        exit 1
+      fi
+      OPT_ARCHIVE="$2"
+      shift 2
+      ;;
+    --help|-h)
+      echo "Usage: $0 [--yes] [--quiet] [--archive <path>] [--no-start]"
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown option: $1" >&2
+      exit 1
+      ;;
+  esac
+done
+
 CURRENT_VER="$(node "$SCRIPT_DIR/read-app-version.mjs" 2>/dev/null || echo '?')"
 
-echo
-echo "Factorio Control Center - update"
-echo "Current version: $CURRENT_VER"
-echo
-echo "WARNING: The panel will be stopped. data/ and .env are kept."
-echo "         Back up data/ and .env before continuing."
-echo
+if ((OPT_QUIET == 0)); then
+  echo
+  echo "Factorio Control Center - update"
+  echo "Current version: $CURRENT_VER"
+  echo
+  echo "WARNING: The panel will be stopped. data/ and .env are kept."
+  echo "         Back up data/ and .env before continuing."
+  echo
+fi
 
 ARCHIVE=""
 ARCHIVE_SOURCE=""
@@ -49,7 +100,15 @@ find_local_archive() {
   return 1
 }
 
-if find_local_archive; then
+if [[ -n "$OPT_ARCHIVE" ]]; then
+  if [[ ! -f "$OPT_ARCHIVE" ]]; then
+    echo "ERROR: Archive not found: $OPT_ARCHIVE" >&2
+    exit 1
+  fi
+  ARCHIVE="$OPT_ARCHIVE"
+  ARCHIVE_SOURCE="local"
+  UPDATE_PLAN="Specified archive"
+elif find_local_archive; then
   :
 else
   UPDATE_PLAN="GitHub download"
@@ -57,15 +116,19 @@ else
   ARCHIVE="$RELEASE_URL"
 fi
 
-echo "Update source: $UPDATE_PLAN"
-echo "  $ARCHIVE"
-echo
-read -r -p "Start update? [y/N]: " CONFIRM
-if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
-  echo "Update cancelled."
-  exit 0
+if ((OPT_QUIET == 0)); then
+  echo "Update source: $UPDATE_PLAN"
+  echo "  $ARCHIVE"
+  echo
 fi
-echo
+if ((OPT_YES == 0)); then
+  read -r -p "Start update? [y/N]: " CONFIRM
+  if [[ ! "$CONFIRM" =~ ^[Yy]$ ]]; then
+    echo "Update cancelled."
+    exit 0
+  fi
+  echo
+fi
 
 DOWNLOADED=0
 STAGING="$(mktemp -d)"
@@ -99,7 +162,7 @@ cleanup() {
     rollback_update
   fi
   rm -rf "$STAGING"
-  if [[ "$DOWNLOADED" == "1" && -n "${ARCHIVE:-}" ]]; then
+  if [[ ( "$DOWNLOADED" == "1" || "$OPT_DELETE_ARCHIVE" == "1" ) && -n "${ARCHIVE:-}" ]]; then
     rm -f "$ARCHIVE"
   fi
 }
@@ -209,7 +272,11 @@ NEW_VER="$(node "$SCRIPT_DIR/read-app-version.mjs" 2>/dev/null || echo '?')"
 echo
 echo "Update complete: $CURRENT_VER -> $NEW_VER"
 
-if [[ -f "$USER_UNIT" ]] && ! is_root; then
+if ((OPT_NO_START == 1)); then
+  if ((OPT_QUIET == 0)); then
+    echo "Skipping service start (--no-start)."
+  fi
+elif [[ -f "$USER_UNIT" ]] && ! is_root; then
   echo "Starting user service..."
   systemctl_user start "$SERVICE_NAME" || {
     echo "Service start failed. Try 'fcc' (or ./Start.sh) -> 5. Start service or 1. Start panel."
@@ -221,6 +288,14 @@ elif [[ -f "$SYSTEM_UNIT" ]]; then
     echo "Service start failed. Try 'fcc' (or ./Start.sh) -> 5. Start service or 1. Start panel."
     exit 0
   }
+elif ((OPT_RESTART_STANDALONE == 1)); then
+  echo "Starting standalone panel process..."
+  (
+    cd "$FCC_DIR"
+    export FCC_ROOT_DIR="$FCC_DIR"
+    export NODE_ENV="${NODE_ENV:-production}"
+    nohup node dist/main.js >/dev/null 2>&1 &
+  )
 else
   echo "You can start the panel with 'fcc' (or ./Start.sh) -> 1. Start panel."
 fi
