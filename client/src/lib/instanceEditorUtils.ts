@@ -169,6 +169,7 @@ export interface InstanceEditorForm {
   collectGameMetrics: boolean;
   crashWatchdogEnabled: boolean;
   crashWatchdogLatestSave: boolean;
+  modRollbacksEnabled: boolean;
   downloadServerPackage: boolean;
   packageBuild: string;
   packageVersion: string;
@@ -194,6 +195,7 @@ export function emptyEditorForm(rows: InstanceItem[]): InstanceEditorForm {
     collectGameMetrics: false,
     crashWatchdogEnabled: true,
     crashWatchdogLatestSave: true,
+    modRollbacksEnabled: true,
     downloadServerPackage: false,
     packageBuild: 'hybrid_headless',
     packageVersion: 'latest',
@@ -219,6 +221,7 @@ export function editorFormFromItem(item: InstanceItem): InstanceEditorForm {
     collectGameMetrics: !!item.collectGameMetrics,
     crashWatchdogEnabled: item.crashWatchdogEnabled !== false,
     crashWatchdogLatestSave: item.crashWatchdogLatestSave !== false,
+    modRollbacksEnabled: item.modRollbacksEnabled !== false,
     downloadServerPackage: false,
     packageBuild: 'hybrid_headless',
     packageVersion: 'latest',

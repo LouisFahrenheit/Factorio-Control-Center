@@ -771,6 +771,24 @@
   color: var(--text-muted);
 }
 
+.instance-editor-option__sub--action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.instance-editor-option__sub-meta {
+  font-size: 0.79em;
+  color: var(--text-muted);
+}
+
+.instance-editor-option__sub-btn.btn {
+  min-height: 24px;
+  padding: 2px 8px;
+  font-size: 0.76rem;
+}
+
 .instance-editor-option:hover {
   border-color: color-mix(in srgb, var(--accent) 20%, var(--border-dark) 80%);
   background: var(--fcc-interactive-hover-bg);

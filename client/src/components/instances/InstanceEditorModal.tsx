@@ -773,6 +773,47 @@ export function InstanceEditorModal({ editor, t }: InstanceEditorModalProps) {
 
                     <div className="instance-editor-option instance-editor-option--compact">
                       <FccSwitch
+                        id="instanceEditorModRollbacks"
+                        className="instance-editor-option__switch"
+                        checked={form.modRollbacksEnabled}
+                        onChange={(checked) =>
+                          setForm((f) => ({
+                            ...f,
+                            modRollbacksEnabled: checked,
+                          }))
+                        }
+                        label={t('instances_mod_rollbacks_cb')}
+                      />
+                      <span className="instance-editor-option__hint">
+                        {t('instances_mod_rollbacks_help')}
+                      </span>
+                      {!isAdd ? (
+                        <div className="instance-editor-option__sub instance-editor-option__sub--action">
+                          <span className="instance-editor-option__sub-meta">
+                            {t(
+                              'instances_mod_rollbacks_stored',
+                              editor.editRollbackCount,
+                            )}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn--sm btn--with-icon instance-editor-option__sub-btn"
+                            id="btnInstanceClearModRollbacks"
+                            disabled={
+                              editor.editRollbackCount <= 0 ||
+                              editor.clearingRollbacks
+                            }
+                            onClick={() => void editor.clearRollbacks()}
+                          >
+                            <AppIcon name="delete" size={14} />
+                            <span>{t('mod_rollback_clear_btn')}</span>
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+
+                    <div className="instance-editor-option instance-editor-option--compact">
+                      <FccSwitch
                         id="instanceEditorBlockUpdates"
                         className="instance-editor-option__switch"
                         checked={form.blockUpdates}

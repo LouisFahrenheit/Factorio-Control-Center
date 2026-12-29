@@ -22,6 +22,7 @@ export interface InstanceItem {
   collectGameMetrics?: boolean;
   crashWatchdogEnabled?: boolean;
   crashWatchdogLatestSave?: boolean;
+  modRollbacksEnabled?: boolean;
   notifOverride?: string | null;
 }
 

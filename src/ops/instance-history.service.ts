@@ -71,6 +71,8 @@ const MODS_OPS = new Set([
   'mods_set_enabled',
   'mods_set_all_enabled',
   'mods_set_version',
+  'mods_rollback_restore',
+  'mods_rollbacks_clear',
   'modpack_activate',
   'modpack_save_current',
   'modpack_delete',
@@ -87,6 +89,35 @@ const COMMANDS_OPS = new Set(['rcon_exec', 'write_commands_catalog']);
 
 function historyActor(kwargs: Record<string, unknown>): string {
   return safeTrim(kwargs.actor || kwargs.web_actor) || 'system';
+}
+
+const RAW_HISTORY_TIMESTAMP_RE = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/;
+
+function extractHistoryModName(raw: string): string {
+  const s = safeTrim(raw);
+  if (!s) return '';
+  const parenIdx = s.indexOf(' (');
+  const colonIdx = s.indexOf(':');
+  let cut = s.length;
+  if (parenIdx > 0 && parenIdx < cut) cut = parenIdx;
+  if (colonIdx > 0 && colonIdx < cut) cut = colonIdx;
+  return s.slice(0, cut).trim();
+}
+
+function summarizeHistoryTargets(names: string[]): string | undefined {
+  const unique: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of names) {
+    const clean = safeTrim(raw);
+    if (!clean) continue;
+    const key = clean.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(clean);
+  }
+  if (unique.length === 0) return undefined;
+  if (unique.length <= 2) return unique.join(', ');
+  return `${unique[0]}, ${unique[1]} (+${unique.length - 2})`;
 }
 
 @Injectable()
@@ -193,10 +224,36 @@ export class InstanceHistoryService {
 
     const actor = historyActor(params);
     const success = phase === 'done' && !summary.error;
-    const isUpdate = mode === 'update_one' || mode === 'update_all';
+    const isUpdate =
+      mode === 'update_one' ||
+      mode === 'update_all' ||
+      (mode !== 'import_modpack' &&
+        summary.updated.length > 0 &&
+        summary.installed.length === 0);
     let action = 'install';
     if (mode === 'import_modpack') action = 'modpack_import';
     else if (isUpdate) action = 'update';
+
+    const modpackTarget = safeTrim(params.modpack_name);
+    const saveTarget = safeTrim(params.save_name);
+    const summaryTargets = [
+      ...summary.updated,
+      ...summary.installed,
+      ...summary.failed,
+    ]
+      .map(extractHistoryModName)
+      .filter(Boolean);
+    const fallbackParamMod = safeTrim(params.name || params.mod).split('@')[0];
+    const resolvedTarget =
+      modpackTarget ||
+      saveTarget ||
+      summarizeHistoryTargets(
+        summaryTargets.length > 0
+          ? summaryTargets
+          : fallbackParamMod
+            ? [fallbackParamMod]
+            : [],
+      );
 
     this.append(inst.serverPath, 'mods_history', {
       action,
@@ -204,7 +261,7 @@ export class InstanceHistoryService {
       actor,
       success,
       error: success ? undefined : String(summary.error || phase),
-      target: params.modpack_name ? safeStr(params.modpack_name) : undefined,
+      target: resolvedTarget || undefined,
       detail: {
         mode,
         installed: summary.installed,
@@ -432,6 +489,45 @@ export class InstanceHistoryService {
           target: safeStr(kwargs.name),
           changes: [{ key: 'version', from: '—', to: safeStr(kwargs.version) }],
         };
+      case 'mods_rollback_restore': {
+        const applied = Array.isArray(result.applied_changes)
+          ? (result.applied_changes as Record<string, unknown>[])
+          : [];
+        const changedNames = applied
+          .map((c) => safeTrim(c?.name))
+          .filter(Boolean);
+        const rawTriggerDetail = safeTrim(result.restored_trigger_detail);
+        const cleanTriggerDetail =
+          rawTriggerDetail && !RAW_HISTORY_TIMESTAMP_RE.test(rawTriggerDetail)
+            ? rawTriggerDetail
+            : '';
+        const target =
+          summarizeHistoryTargets(changedNames) ||
+          cleanTriggerDetail ||
+          safeTrim(result.restored_modpack) ||
+          undefined;
+        return {
+          ...base,
+          action: 'mod_rollback',
+          target,
+          detail: {
+            trigger: safeTrim(result.restored_trigger) || undefined,
+            trigger_detail: cleanTriggerDetail || undefined,
+            snapshot_date: safeTrim(result.restored_label) || undefined,
+            active_modpack: safeTrim(result.restored_modpack) || undefined,
+            changes: applied,
+          },
+        };
+      }
+      case 'mods_rollbacks_clear': {
+        const deleted = Number(result.deleted_count || 0);
+        if (base.success !== false && deleted <= 0) return null;
+        return {
+          ...base,
+          action: 'mod_rollback_clear',
+          detail: { deleted },
+        };
+      }
       case 'modpack_activate':
         return {
           ...base,

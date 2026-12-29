@@ -11,6 +11,7 @@ import { InstanceItem } from '../common/types';
 import { PathsService } from '../config/paths.service';
 import { RuntimeService } from '../ops/runtime.service';
 import { ModsJobService } from '../ops/mods/mods-job.service';
+import { ModsRollbackService } from '../ops/mods/mods-rollback.service';
 import {
   detectServerListModBadges,
   type ServerListModBadgeId,
@@ -73,6 +74,8 @@ export interface InstanceSummaryRow {
   collectGameMetrics: boolean;
   crashWatchdogEnabled: boolean;
   crashWatchdogLatestSave: boolean;
+  modRollbacksEnabled: boolean;
+  modRollbackCount: number;
   watchdogAttempt?: number;
   watchdogMaxAttempts?: number;
   watchdogNextAt?: number | null;
@@ -124,6 +127,8 @@ export class InstanceSummaryService implements OnModuleDestroy {
     private readonly paths: PathsService,
     @Optional()
     private readonly serverBackups?: ServerBackupService,
+    @Optional()
+    private readonly modRollbacks?: ModsRollbackService,
   ) {
     this.cpuTicker = setInterval(() => {
       this.getRecentCpuPercent();
@@ -453,6 +458,10 @@ export class InstanceSummaryService implements OnModuleDestroy {
       collectGameMetrics: !!item.collectGameMetrics,
       crashWatchdogEnabled: item.crashWatchdogEnabled !== false,
       crashWatchdogLatestSave: item.crashWatchdogLatestSave !== false,
+      modRollbacksEnabled: item.modRollbacksEnabled !== false,
+      modRollbackCount: this.modRollbacks
+        ? this.modRollbacks.countForInstance(iid)
+        : 0,
       ...(wd
         ? {
             watchdogAttempt: wd.attempt,

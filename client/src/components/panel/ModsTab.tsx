@@ -29,6 +29,7 @@ import { ModPortalVersionsModal } from './ModPortalVersionsModal';
 import { ModsDownloadAllModal } from './ModsDownloadAllModal';
 import { ModsFromSaveModal } from './ModsFromSaveModal';
 import { ModsInstallModal } from './ModsInstallModal';
+import { ModsRollbackModal } from './ModsRollbackModal';
 import { ModsRowMenu } from './ModsRowMenu';
 import { useColumnPrefs } from '../../hooks/useColumnPrefs';
 import {
@@ -484,6 +485,26 @@ export function ModsTab({ mods, t }: ModsTabProps) {
                   <AppIcon name="update" size={16} />
                   {t('mod_list_check_portal_btn')}
                 </button>
+                <button
+                  type="button"
+                  className="btn btn--with-icon"
+                  id="btnModRollback"
+                  disabled={mods.rollbackCount <= 0 || mods.serverBusy}
+                  title={
+                    mods.serverProcessBusy
+                      ? t('server_running_mutate_blocked')
+                      : mods.rollbackCount <= 0
+                        ? mods.rollbacksEnabled
+                          ? t('mod_rollback_empty_hint')
+                          : t('mod_rollback_disabled_hint')
+                        : undefined
+                  }
+                  onClick={mods.openRollbackModal}
+                >
+                  <AppIcon name="restore" size={16} />
+                  {t('mod_rollback_btn')}
+                  {mods.rollbackCount > 0 ? ` (${mods.rollbackCount})` : ''}
+                </button>
               </div>
               <span className="mods-toolbar__sep" aria-hidden="true" />
               <div className="mods-toolbar__btn-group">
@@ -791,6 +812,19 @@ export function ModsTab({ mods, t }: ModsTabProps) {
         onIncludeSettingsChange={mods.setDownloadAllIncludeSettings}
         onClose={mods.closeDownloadAllDialog}
         onConfirm={() => void mods.downloadAll().catch(mods.handleError)}
+        t={t}
+      />
+
+      <ModsRollbackModal
+        open={mods.rollbackModalOpen}
+        points={mods.rollbackPoints}
+        loading={mods.rollbackLoading}
+        restoring={mods.rollbackRestoring}
+        clearing={mods.rollbackClearing}
+        serverBusy={mods.serverBusy}
+        onClose={mods.closeRollbackModal}
+        onRestore={(id) => void mods.restoreRollbackPoint(id)}
+        onClear={() => void mods.clearRollbackPoints()}
         t={t}
       />
     </div>

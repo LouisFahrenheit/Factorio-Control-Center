@@ -7,6 +7,7 @@ import {
   type Dispatch,
   type SetStateAction,
 } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 import {
   collectReleaseVersions,
@@ -100,6 +101,9 @@ export interface InstanceEditorApi {
   openEdit: (item: InstanceItem) => void;
   close: () => void;
   save: () => Promise<void>;
+  editRollbackCount: number;
+  clearingRollbacks: boolean;
+  clearRollbacks: () => Promise<void>;
   openPathBrowser: () => void;
   openHybridClientPathBrowser: () => void;
   closePathBrowser: () => void;
@@ -129,9 +133,12 @@ export function useInstanceEditor({
   setInstanceMsg,
   setInstanceMsgTimed,
 }: UseInstanceEditorOpts): InstanceEditorApi {
+  const qc = useQueryClient();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<InstanceEditorMode>('add');
   const [editId, setEditId] = useState('');
+  const [editRollbackCount, setEditRollbackCount] = useState(0);
+  const [clearingRollbacks, setClearingRollbacks] = useState(false);
   const [form, setForm] = useState<InstanceEditorForm>(() =>
     emptyEditorForm(rows),
   );
@@ -309,6 +316,7 @@ export function useInstanceEditor({
     autoDownloadCheckedPathRef.current = '';
     setMode('add');
     setEditId('');
+    setEditRollbackCount(0);
     setForm(emptyEditorForm(rows));
     setHybridExeFile(null);
     setOpen(true);
@@ -319,6 +327,9 @@ export function useInstanceEditor({
     (item: InstanceItem) => {
       setMode('edit');
       setEditId(String(item.id || ''));
+      setEditRollbackCount(
+        Math.max(0, Number(item.modRollbackCount || 0) || 0),
+      );
       setForm(editorFormFromItem(item));
       setHybridExeFile(null);
       setOpen(true);
@@ -326,6 +337,39 @@ export function useInstanceEditor({
     },
     [loadEditorBootstrap],
   );
+
+  const clearRollbacks = useCallback(async () => {
+    if (!editId || clearingRollbacks || editRollbackCount <= 0) return;
+    setClearingRollbacks(true);
+    try {
+      const res = await api<InstanceApiErrorPayload>(
+        `/api/mods/rollbacks/clear?instance_id=${encodeURIComponent(editId)}`,
+        { method: 'POST', body: JSON.stringify({}) },
+      );
+      if (!res || res.ok === false) {
+        setInstanceMsg(instanceApiErrorMessage(res, 'update_failed', t), true);
+        return;
+      }
+      setEditRollbackCount(0);
+      void qc.invalidateQueries({ queryKey: ['mods'] });
+      await reload();
+      setInstanceMsgTimed(t('mod_rollback_cleared_ok'), false, 3500);
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err);
+      setInstanceMsg(localizeApiError(message, t), true);
+    } finally {
+      setClearingRollbacks(false);
+    }
+  }, [
+    clearingRollbacks,
+    editId,
+    editRollbackCount,
+    qc,
+    reload,
+    setInstanceMsg,
+    setInstanceMsgTimed,
+    t,
+  ]);
 
   const close = useCallback(() => {
     setHybridExeFile(null);
@@ -595,6 +639,7 @@ export function useInstanceEditor({
           collectGameMetrics: form.collectGameMetrics,
           crashWatchdogEnabled: form.crashWatchdogEnabled,
           crashWatchdogLatestSave: form.crashWatchdogLatestSave,
+          modRollbacksEnabled: form.modRollbacksEnabled,
           packageBuild,
           packageVersion,
           showExperimental: form.showExperimental,
@@ -660,6 +705,7 @@ export function useInstanceEditor({
               collectGameMetrics: form.collectGameMetrics,
               crashWatchdogEnabled: form.crashWatchdogEnabled,
               crashWatchdogLatestSave: form.crashWatchdogLatestSave,
+              modRollbacksEnabled: form.modRollbacksEnabled,
               rconPort: rconPortNum,
               rconPassword,
             }),
@@ -703,6 +749,7 @@ export function useInstanceEditor({
             collectGameMetrics: form.collectGameMetrics,
             crashWatchdogEnabled: form.crashWatchdogEnabled,
             crashWatchdogLatestSave: form.crashWatchdogLatestSave,
+            modRollbacksEnabled: form.modRollbacksEnabled,
             downloadServerPackage: false,
             packageBuild,
             packageVersion,
@@ -1055,6 +1102,9 @@ export function useInstanceEditor({
     openEdit,
     close,
     save,
+    editRollbackCount,
+    clearingRollbacks,
+    clearRollbacks,
     openPathBrowser,
     openHybridClientPathBrowser,
     closePathBrowser,

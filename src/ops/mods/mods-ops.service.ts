@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { InstancesService } from '../../instances/instances.service';
 import { ModPortalService } from '../mod-portal/mod-portal.service';
@@ -20,6 +20,7 @@ import {
 import { safeTrim } from '../../common/trim.util';
 import { ModsLocalFilesOps } from './mods-local-files.service';
 import { ModsPortalBrowseOps } from './mods-portal-browse.service';
+import { ModsRollbackService } from './mods-rollback.service';
 
 @Injectable()
 export class ModsOpsService {
@@ -33,6 +34,8 @@ export class ModsOpsService {
     private readonly config: FccConfigService,
     private readonly jobs: ModsJobService,
     private readonly modPlan: ModPlanService,
+    @Optional()
+    private readonly modRollbacks?: ModsRollbackService,
   ) {
     this.portalBrowseOps = new ModsPortalBrowseOps({
       instances: this.instances,
@@ -51,8 +54,19 @@ export class ModsOpsService {
     });
   }
 
-  list(uiLangRaw?: string): Promise<OpResult> {
-    return this.localFilesOps.list(uiLangRaw);
+  async list(uiLangRaw?: string): Promise<OpResult> {
+    const res = await this.localFilesOps.list(uiLangRaw);
+    if (res.ok) {
+      const inst = this.instances.getSelected();
+      return {
+        ...res,
+        rollbacks_enabled: inst ? inst.modRollbacksEnabled !== false : true,
+        ...(this.modRollbacks
+          ? { rollback_count: this.modRollbacks.countForSelected() }
+          : {}),
+      };
+    }
+    return res;
   }
 
   setPrefs(removeOldZips: unknown): OpResult {
@@ -318,5 +332,26 @@ export class ModsOpsService {
 
   jobStop(): OpResult {
     return this.jobs.stop();
+  }
+
+  rollbacksList(): OpResult {
+    if (!this.modRollbacks) return { ok: true, items: [] };
+    return this.modRollbacks.list();
+  }
+
+  rollbackRestore(snapshotId: string, actor = 'Web'): OpResult {
+    if (!this.modRollbacks) return { ok: false, error: 'not_found' };
+    return this.modRollbacks.restore(snapshotId, actor, (iid) =>
+      this.jobs.isRunningForInstance(iid),
+    );
+  }
+
+  rollbacksClear(): OpResult {
+    if (!this.modRollbacks) {
+      return { ok: true, deleted_count: 0, rollback_count: 0 };
+    }
+    return this.modRollbacks.clear((iid) =>
+      this.jobs.isRunningForInstance(iid),
+    );
   }
 }

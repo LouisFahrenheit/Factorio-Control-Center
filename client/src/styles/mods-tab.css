@@ -2897,3 +2897,156 @@
   border-color: color-mix(in srgb, var(--border-subtle) 80%, transparent);
   color: var(--text-muted);
 }
+
+/* ── Mod Rollback Modal ── */
+
+.fu-modal.mods-rollback-modal {
+  width: min(620px, 95vw);
+  max-width: 620px;
+}
+
+.mods-rollback-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: min(68vh, 560px);
+  overflow-y: auto;
+}
+
+.mods-rollback-modal__lead {
+  margin: 0;
+  font-size: 0.87rem;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.mods-rollback-modal__empty {
+  padding: 20px 12px;
+  text-align: center;
+  font-size: 0.88rem;
+}
+
+.mods-rollback-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mods-rollback-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  border: 1px solid color-mix(in srgb, var(--border-dark) 85%, transparent);
+  background: color-mix(in srgb, var(--bg-main) 52%, var(--bg-widget) 48%);
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background-color 0.16s ease;
+}
+
+.mods-rollback-card:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-dark) 68%);
+}
+
+.mods-rollback-card--selected {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--border-dark) 38%);
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-widget) 90%);
+}
+
+.mods-rollback-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.mods-rollback-card__title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.mods-rollback-card__radio {
+  flex: 0 0 14px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid var(--text-muted);
+  box-sizing: border-box;
+  position: relative;
+}
+
+.mods-rollback-card--selected .mods-rollback-card__radio {
+  border-color: var(--accent);
+}
+
+.mods-rollback-card--selected .mods-rollback-card__radio::after {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.mods-rollback-card__trigger {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.mods-rollback-card__detail {
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-family: var(--font-mono, monospace);
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  background: color-mix(in srgb, var(--bg-main) 75%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 75%, transparent);
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mods-rollback-card__meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  font-family: var(--font-mono, monospace);
+}
+
+.mods-rollback-card__diffs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding-left: 22px;
+}
+
+.mods-rollback-diff-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--bg-main) 68%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 72%, transparent);
+  font-size: 0.8rem;
+}
+
+.mods-rollback-diff-item__name {
+  font-family: var(--font-mono, monospace);
+  color: var(--text);
+}
+
+.mods-rollback-card__config-only,
+.mods-rollback-card__more {
+  font-size: 0.8rem;
+}
+
+.mods-rollback-modal__clear-btn {
+  margin-right: auto;
+}

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import AdmZip from 'adm-zip';
 import {
   copyFileSync,
@@ -45,6 +45,7 @@ import {
 } from '../mod-deps';
 import { ModPortalService } from '../mod-portal/mod-portal.service';
 import { ModsJobService } from '../mods/mods-job.service';
+import { ModsRollbackService } from '../mods/mods-rollback.service';
 import { RuntimeService } from '../runtime.service';
 import { ProgramOpsService } from '../program/program-ops.service';
 import { trackModInstallMeta } from '../instance-server-data';
@@ -79,6 +80,8 @@ export class ModpacksOpsService {
     private readonly program: ProgramOpsService,
     private readonly config: FccConfigService,
     private readonly locale: LocaleService,
+    @Optional()
+    private readonly modRollbacks?: ModsRollbackService,
   ) {}
 
   list(): OpResult {
@@ -283,24 +286,19 @@ export class ModpacksOpsService {
       backup = `backup_${Date.now()}`;
       this.saveCurrent(backup, 'auto-backup before activate', true, true);
     }
-    mkdirSync(sel.pm.modsDir, { recursive: true });
-    let deleted = 0;
-    for (const f of readdirSync(sel.pm.modsDir)) {
-      const lower = f.toLowerCase();
-      if (
-        !lower.endsWith('.zip') &&
-        f !== 'mod-list.json' &&
-        f !== 'mod-settings.dat'
-      )
-        continue;
-      rmSync(join(sel.pm.modsDir, f), { force: true, recursive: true });
-      deleted += 1;
-    }
-    const src = join(this.dir(nm), 'mods');
-    const useCopy = !this.program.modpackActivateUseSymlinks();
-    let copied = 0;
-    if (existsSync(src)) {
-      for (const f of readdirSync(src)) {
+    const rollbackHandle = this.modRollbacks?.beginCapture(
+      sel.item.id,
+      sel.item.serverPath,
+      {
+        trigger: 'modpack_activate',
+        triggerDetail: nm,
+        actor: safeTrim(actor) || 'Web',
+      },
+    );
+    try {
+      mkdirSync(sel.pm.modsDir, { recursive: true });
+      let deleted = 0;
+      for (const f of readdirSync(sel.pm.modsDir)) {
         const lower = f.toLowerCase();
         if (
           !lower.endsWith('.zip') &&
@@ -308,43 +306,63 @@ export class ModpacksOpsService {
           f !== 'mod-settings.dat'
         )
           continue;
-        const from = join(src, f);
-        const to = join(sel.pm.modsDir, f);
-        if (lower.endsWith('.zip') && !useCopy) {
-          try {
-            symlinkSync(from, to, 'file');
-            copied += 1;
-            continue;
-          } catch {
-            /* fall back to copy */
-          }
-        }
-        copyFileSync(from, to);
-        copied += 1;
+        rmSync(join(sel.pm.modsDir, f), { force: true, recursive: true });
+        deleted += 1;
       }
+      const src = join(this.dir(nm), 'mods');
+      const useCopy = !this.program.modpackActivateUseSymlinks();
+      let copied = 0;
+      if (existsSync(src)) {
+        for (const f of readdirSync(src)) {
+          const lower = f.toLowerCase();
+          if (
+            !lower.endsWith('.zip') &&
+            f !== 'mod-list.json' &&
+            f !== 'mod-settings.dat'
+          )
+            continue;
+          const from = join(src, f);
+          const to = join(sel.pm.modsDir, f);
+          if (lower.endsWith('.zip') && !useCopy) {
+            try {
+              symlinkSync(from, to, 'file');
+              copied += 1;
+              continue;
+            } catch {
+              /* fall back to copy */
+            }
+          }
+          copyFileSync(from, to);
+          copied += 1;
+        }
+      }
+      if (existsSync(join(src, 'mod-list.json'))) {
+        copyFileSync(join(src, 'mod-list.json'), sel.pm.modList);
+      } else if (existsSync(sel.pm.modList)) {
+        ensureSaOfficialExpansionRows(
+          sel.pm.modList,
+          hasSpaceAgeInstalled(sel.item.serverPath),
+          gameVersion(sel.item.serverPath),
+        );
+      }
+      const modNames = readModList(sel.pm)
+        .mods.map((r) => safeTrim(r.name))
+        .filter((n) => n && !BUILTIN_MODS.includes(n.toLowerCase()));
+      trackModInstallMeta(sel.item.serverPath, modNames, actor, true);
+      this.activeSet(nm);
+      this.modRollbacks?.commitCapture(rollbackHandle ?? null);
+      return {
+        ok: true,
+        name: nm,
+        deleted,
+        copied,
+        backup,
+        used_symlinks: !useCopy,
+      };
+    } catch (e: unknown) {
+      this.modRollbacks?.abortCapture(rollbackHandle ?? null);
+      throw e;
     }
-    if (existsSync(join(src, 'mod-list.json'))) {
-      copyFileSync(join(src, 'mod-list.json'), sel.pm.modList);
-    } else if (existsSync(sel.pm.modList)) {
-      ensureSaOfficialExpansionRows(
-        sel.pm.modList,
-        hasSpaceAgeInstalled(sel.item.serverPath),
-        gameVersion(sel.item.serverPath),
-      );
-    }
-    const modNames = readModList(sel.pm)
-      .mods.map((r) => safeTrim(r.name))
-      .filter((n) => n && !BUILTIN_MODS.includes(n.toLowerCase()));
-    trackModInstallMeta(sel.item.serverPath, modNames, actor, true);
-    this.activeSet(nm);
-    return {
-      ok: true,
-      name: nm,
-      deleted,
-      copied,
-      backup,
-      used_symlinks: !useCopy,
-    };
   }
 
   rename(oldName: string, newName: string): OpResult {

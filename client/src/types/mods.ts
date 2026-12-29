@@ -31,3 +31,32 @@ export type ModSortColumn =
   | 'portal'
   | 'installed'
   | 'installed_by';
+
+export type ModRollbackTrigger =
+  | 'update_all'
+  | 'update_all_scheduled'
+  | 'update_one'
+  | 'sync_save'
+  | 'modpack_activate'
+  | 'rollback';
+
+export interface ModRollbackDiffEntry {
+  name: string;
+  change: 'updated' | 'added' | 'removed' | 'toggled';
+  beforeVersion?: string;
+  afterVersion?: string;
+  beforeEnabled?: boolean;
+  afterEnabled?: boolean;
+}
+
+export interface ModRollbackPoint {
+  id: string;
+  created_at: string;
+  created_at_ms: number;
+  trigger: ModRollbackTrigger;
+  trigger_detail: string;
+  actor: string;
+  active_modpack: string;
+  changes: ModRollbackDiffEntry[];
+  total_changes: number;
+}

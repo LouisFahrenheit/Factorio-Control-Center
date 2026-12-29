@@ -65,6 +65,9 @@ export class GameInstance {
   @Column({ default: true })
   crashWatchdogLatestSave: boolean;
 
+  @Column({ default: true })
+  modRollbacksEnabled: boolean;
+
   /**
    * Per-instance notification override (JSON-serialized InstanceNotifOverride).
    * Null = use global notification settings from SystemPreference.

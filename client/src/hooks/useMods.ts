@@ -38,7 +38,7 @@ import {
   modAffectsSpaceAgeMode,
 } from '../lib/spaceAgeQuery';
 import { resolveStatusKind, type PanelStatus } from '../types/panel';
-import type { ModRow, ModSortColumn } from '../types/mods';
+import type { ModRollbackPoint, ModRow, ModSortColumn } from '../types/mods';
 import type { ModInstallConflictInfo } from '../types/modConflict';
 
 export type ModCardTab = 'description' | 'dependencies' | 'changelog' | 'faq';
@@ -67,6 +67,8 @@ interface ModsResponse {
   active_modpack?: string;
   portal_username?: string;
   portal_username_source?: string;
+  rollback_count?: number;
+  rollbacks_enabled?: boolean;
 }
 
 export type SaveSyncMode = 'add' | 'match';
@@ -194,7 +196,10 @@ export function useMods(
 
   const kind = resolveStatusKind(status);
   const serverProcessBusy =
-    kind === 'running' || kind === 'starting' || kind === 'stopping';
+    kind === 'running' ||
+    kind === 'starting' ||
+    kind === 'stopping' ||
+    kind === 'auto_restarting';
   const serverBusy = serverProcessBusy || kind === 'maintenance';
   const { startUploadBatch, startDownload } = useUploadProgress();
   const [downloadAllConfirmOpen, setDownloadAllConfirmOpen] = useState(false);
@@ -202,6 +207,11 @@ export function useMods(
     useState(true);
   const [downloadAllIncludeSettings, setDownloadAllIncludeSettings] =
     useState(true);
+  const [rollbackModalOpen, setRollbackModalOpen] = useState(false);
+  const [rollbackPoints, setRollbackPoints] = useState<ModRollbackPoint[]>([]);
+  const [rollbackLoading, setRollbackLoading] = useState(false);
+  const [rollbackRestoring, setRollbackRestoring] = useState(false);
+  const [rollbackClearing, setRollbackClearing] = useState(false);
 
   const query = useQuery({
     queryKey: ['mods', 'list', instanceId],
@@ -252,6 +262,11 @@ export function useMods(
   const portalUsernameSource = String(
     query.data?.portal_username_source || '',
   ).trim();
+  const rollbackCount = Math.max(
+    0,
+    Number(query.data?.rollback_count || 0) || 0,
+  );
+  const rollbacksEnabled = query.data?.rollbacks_enabled !== false;
 
   useEffect(() => {
     if (typeof query.data?.remove_old_zips === 'boolean') {
@@ -1441,6 +1456,101 @@ export function useMods(
     setUpdatesModeRequest(null);
   }, []);
 
+  const loadRollbackPoints = useCallback(async () => {
+    setRollbackLoading(true);
+    try {
+      const res = await api<{
+        ok?: boolean;
+        error?: string;
+        items?: ModRollbackPoint[];
+      }>('/api/mods/rollbacks');
+      if (res?.ok === false) {
+        throw new Error(
+          localizeModError(String(res.error || 'load_failed'), undefined, t),
+        );
+      }
+      setRollbackPoints(Array.isArray(res?.items) ? res.items : []);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setModsMsg(localizeModError(msg, undefined, t), true);
+    } finally {
+      setRollbackLoading(false);
+    }
+  }, [setModsMsg, t]);
+
+  const openRollbackModal = useCallback(() => {
+    if (serverBusy) return;
+    setRollbackModalOpen(true);
+    void loadRollbackPoints();
+  }, [loadRollbackPoints, serverBusy]);
+
+  const closeRollbackModal = useCallback(() => {
+    if (rollbackRestoring || rollbackClearing) return;
+    setRollbackModalOpen(false);
+  }, [rollbackClearing, rollbackRestoring]);
+
+  const clearRollbackPoints = useCallback(async () => {
+    if (rollbackRestoring || rollbackClearing) return;
+    setRollbackClearing(true);
+    try {
+      const res = await api<{
+        ok?: boolean;
+        error?: string;
+      }>('/api/mods/rollbacks/clear', {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      if (res?.ok === false) {
+        throw new Error(String(res.error || 'rollback_clear_failed'));
+      }
+      setRollbackPoints([]);
+      setRollbackModalOpen(false);
+      setModsMsg(t('mod_rollback_cleared_ok'), false);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['mods'] }),
+        qc.invalidateQueries({ queryKey: ['instances'] }),
+      ]);
+    } catch (err: unknown) {
+      const raw = err instanceof Error ? err.message : String(err);
+      setModsMsg(localizeModError(raw, undefined, t), true);
+    } finally {
+      setRollbackClearing(false);
+    }
+  }, [qc, rollbackClearing, rollbackRestoring, setModsMsg, t]);
+
+  const restoreRollbackPoint = useCallback(
+    async (id: string) => {
+      if (!id || serverBusy || rollbackRestoring) return;
+      setRollbackRestoring(true);
+      try {
+        const res = await api<{
+          ok?: boolean;
+          error?: string;
+        }>('/api/mods/rollbacks/restore', {
+          method: 'POST',
+          body: JSON.stringify({ id }),
+        });
+        if (res?.ok === false) {
+          throw new Error(String(res.error || 'rollback_failed'));
+        }
+        setRollbackModalOpen(false);
+        setModsMsg(t('mod_rollback_restored_ok'), false);
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: ['mods'] }),
+          qc.invalidateQueries({ queryKey: ['modpacks'] }),
+          qc.invalidateQueries({ queryKey: ['mod-settings'] }),
+        ]);
+        invalidateSpaceAgeDependentQueries(qc);
+      } catch (err: unknown) {
+        const raw = err instanceof Error ? err.message : String(err);
+        setModsMsg(localizeModError(raw, undefined, t), true);
+      } finally {
+        setRollbackRestoring(false);
+      }
+    },
+    [qc, rollbackRestoring, serverBusy, setModsMsg, t],
+  );
+
   const handleError = useCallback(
     (e: unknown) => {
       const text = e instanceof Error ? e.message : String(e);
@@ -1520,6 +1630,17 @@ export function useMods(
     portalVersionsModalMod,
     openVersionPicker,
     closeVersionPicker,
+    rollbackCount,
+    rollbacksEnabled,
+    rollbackModalOpen,
+    rollbackPoints,
+    rollbackLoading,
+    rollbackRestoring,
+    rollbackClearing,
+    openRollbackModal,
+    closeRollbackModal,
+    restoreRollbackPoint,
+    clearRollbackPoints,
   };
 }
 

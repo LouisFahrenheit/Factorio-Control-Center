@@ -30,6 +30,8 @@ export function localizeModError(
     return t('mod_list_upload_invalid_settings');
   if (k === 'missing_credentials')
     return t('mod_list_portal_credentials_missing');
+  if (k === 'mod_rollback_source_missing')
+    return t('mod_rollback_source_missing');
   if (k === 'server_running') return t('server_running_mutate_blocked');
   if (k === 'builtin') return t('mod_list_cannot_remove_builtin');
   if (k === 'requires_space_age' && modHint)

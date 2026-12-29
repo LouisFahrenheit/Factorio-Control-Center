@@ -27,6 +27,8 @@ const MODS_ACTION_KEYS: Record<string, string> = {
   install: 'history_action_install',
   remove: 'history_action_remove',
   update: 'history_action_mod_update',
+  mod_rollback: 'history_action_mod_rollback',
+  mod_rollback_clear: 'history_action_mod_rollback_clear',
   enable: 'history_action_enable',
   disable: 'history_action_disable',
   enable_all: 'history_action_enable_all',
@@ -114,6 +116,10 @@ function formatModsBulkDetail(
   detail: Record<string, unknown> | undefined,
   t: (k: string, ...args: (string | number)[]) => string,
 ): string {
+  if (action === 'mod_rollback_clear') {
+    const deleted = Number(detail?.deleted || 0);
+    return deleted > 0 ? t('mod_rollback_points_count_detail', deleted) : '';
+  }
   if (action !== 'enable_all' && action !== 'disable_all') return '';
   const changed = Number(detail?.changed || 0);
   if (changed > 0) return t('history_detail_mods_count', changed);
@@ -142,6 +148,70 @@ function formatJobDetail(
   if (failed.length)
     parts.push(`${t('history_detail_failed')}: ${failed.join(', ')}`);
   return parts.join('; ');
+}
+
+const RAW_PANEL_TS_RE = /^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/;
+
+function formatModRollbackDetail(
+  detail: Record<string, unknown> | undefined,
+  t: (k: string, ...args: (string | number)[]) => string,
+): string {
+  if (!detail) return '';
+  const rawChanges = Array.isArray(detail.changes) ? detail.changes : [];
+  const reverted: string[] = [];
+  const restored: string[] = [];
+  const removed: string[] = [];
+  const toggled: string[] = [];
+
+  for (const raw of rawChanges) {
+    if (!raw || typeof raw !== 'object') continue;
+    const row = raw as Record<string, unknown>;
+    const name = String(row.name || '').trim();
+    if (!name) continue;
+    const kind = String(row.change || '').trim();
+    const beforeVer = String(row.beforeVersion || '').trim();
+    const afterVer = String(row.afterVersion || '').trim();
+
+    if (kind === 'updated') {
+      reverted.push(
+        beforeVer && afterVer
+          ? `${name} (${beforeVer} → ${afterVer})`
+          : afterVer
+            ? `${name} (${afterVer})`
+            : name,
+      );
+    } else if (kind === 'added') {
+      restored.push(afterVer ? `${name} (${afterVer})` : name);
+    } else if (kind === 'removed') {
+      removed.push(beforeVer ? `${name} (${beforeVer})` : name);
+    } else if (kind === 'toggled') {
+      const stateLabel =
+        row.afterEnabled !== false
+          ? t('mod_rollback_change_toggled_on')
+          : t('mod_rollback_change_toggled_off');
+      toggled.push(`${name} (${stateLabel})`);
+    }
+  }
+
+  const parts: string[] = [];
+  if (reverted.length)
+    parts.push(`${t('history_detail_reverted')}: ${reverted.join(', ')}`);
+  if (restored.length)
+    parts.push(`${t('history_detail_restored_mods')}: ${restored.join(', ')}`);
+  if (removed.length)
+    parts.push(`${t('history_detail_removed_mods')}: ${removed.join(', ')}`);
+  if (toggled.length)
+    parts.push(`${t('history_detail_toggled_mods')}: ${toggled.join(', ')}`);
+
+  if (parts.length > 0) return parts.join('; ');
+
+  if (
+    rawChanges.length === 0 &&
+    ('snapshot_date' in detail || 'trigger' in detail)
+  ) {
+    return t('mod_rollback_config_only_diff');
+  }
+  return '';
 }
 
 function formatStartupDetail(
@@ -363,6 +433,7 @@ export function opsHistoryActionVariant(
       'kill',
       'startup_error',
       'remove',
+      'mod_rollback_clear',
       'disable',
       'disable_all',
       'modpack_delete',
@@ -416,14 +487,24 @@ export function formatModsHistoryRow(
     String(ev.date || '').replace(/^\[(.+)\]$/, '$1'),
     '',
   );
+  let targetVal = String(ev.target || '').trim();
   let detailVal = formatChanges(ev.changes, t);
+  if (!detailVal && action === 'mod_rollback')
+    detailVal = formatModRollbackDetail(ev.detail, t);
+  if (action === 'mod_rollback' && RAW_PANEL_TS_RE.test(targetVal)) {
+    if (!detailVal) {
+      const localSnapDate = formatPanelDateTime(targetVal, targetVal);
+      detailVal = `${t('history_detail_rollback_point')}: ${localSnapDate}`;
+    }
+    targetVal = '';
+  }
   if (!detailVal) detailVal = formatModsBulkDetail(action, ev.detail, t);
   if (!detailVal) detailVal = formatJobDetail(ev.detail, t);
   if (!detailVal && ev.error) detailVal = String(ev.error);
   return {
     actionLabel,
     actionVariant: opsHistoryActionVariant(action),
-    targetVal: String(ev.target || ''),
+    targetVal,
     actorVal: formatPanelActorName(ev.actor, t),
     detailVal,
     actionDate,
@@ -502,6 +583,8 @@ export const MODS_HISTORY_FILTER_ACTIONS = [
   'install',
   'remove',
   'update',
+  'mod_rollback',
+  'mod_rollback_clear',
   'enable',
   'disable',
   'enable_all',

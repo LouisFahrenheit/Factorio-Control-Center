@@ -43,6 +43,8 @@ const AUDIT_OP_KIND: Record<string, string> = {
   mods_set_enabled: 'mod_toggle',
   mods_set_all_enabled: 'mod_toggle',
   mods_disable_conflicts: 'mod_toggle',
+  mods_rollback_restore: 'mod_rollback',
+  mods_rollbacks_clear: 'mod_rollback_clear',
   modpack_activate: 'modpack_activate',
   modpack_save_current: 'modpack_save',
   modpack_import_upload: 'modpack_import',
@@ -486,6 +488,15 @@ export class DispatchService {
         return this.mods.jobStatus();
       case 'mods_job_stop':
         return this.mods.jobStop();
+      case 'mods_rollbacks_list':
+        return this.mods.rollbacksList();
+      case 'mods_rollback_restore':
+        return this.mods.rollbackRestore(
+          s(kwargs.id, ''),
+          s(kwargs.actor ?? kwargs.web_actor, 'Web'),
+        );
+      case 'mods_rollbacks_clear':
+        return this.mods.rollbacksClear();
       case 'factorio_update_check':
         return this.factorioUpdate.check({
           notify: kwargs.notify !== false,
@@ -674,6 +685,15 @@ export class DispatchService {
         return {
           enabled: parseModEnabledFlag(kwargs.enabled),
           changed: Number(result.changed || 0),
+        };
+      case 'mods_rollback_restore':
+        return {
+          id: s(kwargs.id, ''),
+          changes: Number(result.changes_count || 0),
+        };
+      case 'mods_rollbacks_clear':
+        return {
+          deleted: Number(result.deleted_count || 0),
         };
       case 'modpack_activate':
       case 'modpack_save_current':

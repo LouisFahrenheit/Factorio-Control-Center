@@ -279,6 +279,7 @@ describe('InstanceBootstrapService', () => {
         collectGameMetrics: false,
         crashWatchdogEnabled: true,
         crashWatchdogLatestSave: true,
+        modRollbacksEnabled: true,
         autoFixPortsOnConflict: true,
       });
 

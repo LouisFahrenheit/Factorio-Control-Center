@@ -251,6 +251,10 @@ export class InstancesService implements OnModuleInit {
         body.crashWatchdogLatestSave === undefined
           ? true
           : !!body.crashWatchdogLatestSave,
+      modRollbacksEnabled:
+        body.modRollbacksEnabled === undefined
+          ? true
+          : !!body.modRollbacksEnabled,
     });
 
     if (this.config.webPanel.require_unique_instance_game_ports) {
@@ -425,6 +429,11 @@ export class InstancesService implements OnModuleInit {
     const logDir = dirname(this.paths.instanceLogPath(iid));
     if (existsSync(logDir)) rmSync(logDir, { recursive: true, force: true });
 
+    if (this.paths.modRollbacksDir) {
+      const rbDir = join(this.paths.modRollbacksDir, iid);
+      if (existsSync(rbDir)) rmSync(rbDir, { recursive: true, force: true });
+    }
+
     const pending = readJsonFile<Record<string, unknown>>(
       this.paths.maintenancePendingPath,
       {},
@@ -535,6 +544,7 @@ export class InstancesService implements OnModuleInit {
       collectGameMetrics: !!src.collectGameMetrics,
       crashWatchdogEnabled: src.crashWatchdogEnabled !== false,
       crashWatchdogLatestSave: src.crashWatchdogLatestSave !== false,
+      modRollbacksEnabled: src.modRollbacksEnabled !== false,
     });
   }
 

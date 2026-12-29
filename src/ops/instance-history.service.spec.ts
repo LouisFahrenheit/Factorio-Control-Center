@@ -423,6 +423,54 @@ describe('InstanceHistoryService', () => {
       // upload_mod_settings_dat
       service.recordFromDispatch('upload_mod_settings_dat', {}, { ok: true });
 
+      // mods_rollback_restore records target mod names and applied_changes detail
+      service.recordFromDispatch(
+        'mods_rollback_restore',
+        { id: '123_abc', actor: 'admin' },
+        {
+          ok: true,
+          restored_label: '2026-12-28 17:36:17',
+          restored_trigger: 'update_one',
+          restored_trigger_detail: 'fcc-metrics',
+          applied_changes: [
+            {
+              name: 'fcc-metrics',
+              change: 'updated',
+              beforeVersion: '1.0.1',
+              afterVersion: '1.0.0',
+            },
+          ],
+        },
+      );
+
+      const rollbackCall = mockJsonStore.writeJsonFile.mock.calls.slice(-1)[0];
+      const rollbackDoc = rollbackCall[1] as {
+        mods_history: {
+          action: string;
+          target?: string;
+          detail?: Record<string, unknown>;
+        }[];
+      };
+      const rollbackEvent = rollbackDoc.mods_history.find(
+        (x) => x.action === 'mod_rollback',
+      );
+      expect(rollbackEvent).toBeDefined();
+      expect(rollbackEvent?.target).toBe('fcc-metrics');
+      expect(rollbackEvent?.detail).toEqual({
+        trigger: 'update_one',
+        trigger_detail: 'fcc-metrics',
+        snapshot_date: '2026-12-28 17:36:17',
+        active_modpack: undefined,
+        changes: [
+          {
+            name: 'fcc-metrics',
+            change: 'updated',
+            beforeVersion: '1.0.1',
+            afterVersion: '1.0.0',
+          },
+        ],
+      });
+
       expect(mockJsonStore.writeJsonFile).toHaveBeenCalled();
     });
   });

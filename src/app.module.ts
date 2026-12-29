@@ -60,6 +60,7 @@ import { PlayersOpsService } from './ops/players/players-ops.service';
 import { ModsOpsService } from './ops/mods/mods-ops.service';
 import { ModsJobService } from './ops/mods/mods-job.service';
 import { ModPlanService } from './ops/mods/mod-plan.service';
+import { ModsRollbackService } from './ops/mods/mods-rollback.service';
 import { ModpacksOpsService } from './ops/modpacks/modpacks-ops.service';
 import { MapPresetsOpsService } from './ops/map-presets/map-presets-ops.service';
 import { FactorioUpdateService } from './ops/factorio-update/factorio-update.service';
@@ -257,6 +258,7 @@ const configureSqlitePragmas = (db: unknown): void => {
     ModsOpsService,
     ModPlanService,
     ModsJobService,
+    ModsRollbackService,
     ModpacksOpsService,
     MapPresetsOpsService,
     FactorioUpdateService,

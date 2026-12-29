@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   existsSync,
   mkdirSync,
@@ -8,7 +8,7 @@ import {
   statSync,
   writeFileSync,
 } from 'fs';
-import { join } from 'path';
+import { join, resolve } from 'path';
 import { FccConfigService } from '../../config/fcc-config.service';
 import { InstancesService } from '../../instances/instances.service';
 import { AuditLogService } from '../../maintenance/audit-log.service';
@@ -26,6 +26,11 @@ import {
 import { panelTimestamp } from '../../common/datetime.util';
 import { firstPlanItemRequiringNewerGame } from './mod-game-req';
 import { ModPlanItem, ModPlanService } from './mod-plan.service';
+import {
+  type ModRollbackCaptureHandle,
+  type ModRollbackTrigger,
+  ModsRollbackService,
+} from './mods-rollback.service';
 import { trackModInstallMeta } from '../instance-server-data';
 import { PathManager } from '../path-manager';
 import { safeStr, safeTrim } from '../../common/trim.util';
@@ -110,6 +115,8 @@ export class ModsJobService {
     private readonly config: FccConfigService,
     private readonly auditLog: AuditLogService,
     private readonly instanceHistory: InstanceHistoryService,
+    @Optional()
+    private readonly modRollbacks?: ModsRollbackService,
   ) {}
 
   isRunningForInstance(instanceId: string): boolean {
@@ -245,10 +252,43 @@ export class ModsJobService {
     return m;
   }
 
+  private resolveRollbackTrigger(
+    mode: string,
+    params: Record<string, unknown>,
+    plan: ModPlanItem[],
+  ): { trigger: ModRollbackTrigger; detail?: string } | null {
+    if (mode === 'update_all') {
+      const isScheduled =
+        Boolean(params.maintenance_auto) ||
+        safeTrim(params._audit_trigger) === 'scheduled';
+      return {
+        trigger: isScheduled ? 'update_all_scheduled' : 'update_all',
+      };
+    }
+    if (mode === 'update_one') {
+      const modName =
+        plan[0]?.name ||
+        this.portal.modIdFromInput(safeStr(params.name || params.mod));
+      return { trigger: 'update_one', detail: modName || undefined };
+    }
+    if (mode === 'install_many') {
+      return {
+        trigger: 'sync_save',
+        detail: safeTrim(params.save_name) || undefined,
+      };
+    }
+    if (mode === 'install' && plan.some((it) => Boolean(it.local_version))) {
+      const updated = plan.find((it) => Boolean(it.local_version));
+      return { trigger: 'update_one', detail: updated?.name };
+    }
+    return null;
+  }
+
   private async worker(
     mode: string,
     params: Record<string, unknown>,
   ): Promise<void> {
+    let rollbackHandle: ModRollbackCaptureHandle | null = null;
     try {
       const sel = selectedInstance(this.instances);
       if (isErrorResult(sel))
@@ -391,6 +431,28 @@ export class ModsJobService {
       }
 
       this.cancelCheck();
+      const isServerModsTarget =
+        !isImportModpack && resolve(modsDir) === resolve(sel.pm.modsDir);
+      const rbTrigger = isServerModsTarget
+        ? this.resolveRollbackTrigger(mode, params, plan)
+        : null;
+      if (rbTrigger && this.modRollbacks) {
+        const candidateNames = plan.map((p) => p.name);
+        const candidateFiles = plan
+          .map((p) => safeStr(p.release?.file_name))
+          .filter(Boolean);
+        rollbackHandle = this.modRollbacks.beginCapture(
+          sel.item.id,
+          serverPath,
+          {
+            trigger: rbTrigger.trigger,
+            triggerDetail: rbTrigger.detail,
+            actor: safeTrim(params.actor) || 'Web',
+            candidateModNames: candidateNames,
+            candidateZipFiles: candidateFiles,
+          },
+        );
+      }
       await this.applyInstallConflicts(sel.pm, mode, params);
       this.state.total_steps = plan.length;
       this.state.current_step = 0;
@@ -466,6 +528,10 @@ export class ModsJobService {
         this.failJobError(e);
       }
     } finally {
+      if (rollbackHandle && this.modRollbacks) {
+        this.modRollbacks.commitCapture(rollbackHandle);
+        rollbackHandle = null;
+      }
       this.state.running = false;
       this.state.finished_at = Date.now() / 1000;
       this.state.download_cur = 0;
@@ -488,7 +554,10 @@ export class ModsJobService {
     const updated = this.state.summary.updated.length;
     const skipped = this.state.summary.skipped.length;
     const failed = this.state.summary.failed.length;
-    const isUpdate = mode === 'update_one' || mode === 'update_all';
+    const isUpdate =
+      mode === 'update_one' ||
+      mode === 'update_all' ||
+      (mode !== 'import_modpack' && updated > 0 && installed === 0);
     const eventKind =
       mode === 'import_modpack'
         ? 'modpack_import'
@@ -840,9 +909,9 @@ export class ModsJobService {
       const added = this.ensureModListEntryInDir(modsDir, item.name, true);
       if (added) this.appendLog('info', 'mod_job_log_added', [item.name]);
 
-      const isInstallMode =
-        mode === 'install' || mode === 'install_many' || isImportModpack;
-      if (isInstallMode) {
+      const hadLocalVersion =
+        !isImportModpack && Boolean(safeTrim(item.local_version));
+      if (!hadLocalVersion) {
         this.state.summary.installed.push({
           name: item.name,
           version: item.version,

@@ -357,6 +357,53 @@ describe('ModsJobService', () => {
       expect(mockInstanceHistory.recordModsJob).toHaveBeenCalled();
     });
 
+    it('classifies install mode on an already-installed mod as an update with from_version', async () => {
+      mockConfig.webPanel.mod_download_concurrency = 1;
+      mockPortal.downloadRelease.mockResolvedValue('fcc-metrics_1.0.1.zip');
+      const planItem: ModPlanItem = {
+        name: 'fcc-metrics',
+        version: '1.0.1',
+        release: { version: '1.0.1', file_name: 'fcc-metrics_1.0.1.zip' },
+        local_version: '1.0.0',
+      };
+
+      mockPlan.planInstall.mockResolvedValue([planItem]);
+      mockFirstPlanItem.mockReturnValue(null);
+
+      service.start('install', { mod: 'fcc-metrics', actor: 'admin' });
+      await new Promise((resolve) => setTimeout(resolve, 30));
+
+      const status = service.status();
+      expect(status['phase']).toBe('done');
+      const summary = status['summary'] as {
+        installed: unknown[];
+        updated: unknown[];
+      };
+      expect(summary.installed).toHaveLength(0);
+      expect(summary.updated).toEqual([
+        expect.objectContaining({
+          name: 'fcc-metrics',
+          version: '1.0.1',
+          from_version: '1.0.0',
+        }),
+      ]);
+      expect(mockAuditLog.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          event_kind: 'mod_update',
+          actor: 'admin',
+          success: true,
+        }),
+      );
+      expect(mockInstanceHistory.recordModsJob).toHaveBeenCalledWith(
+        'install',
+        expect.objectContaining({ mod: 'fcc-metrics' }),
+        expect.objectContaining({
+          installed: [],
+          updated: ['fcc-metrics (1.0.0 → 1.0.1)'],
+        }),
+      );
+    });
+
     it('handles empty plan (nothing to install)', async () => {
       mockPlan.planInstall.mockResolvedValue([]);
       mockFirstPlanItem.mockReturnValue(null);

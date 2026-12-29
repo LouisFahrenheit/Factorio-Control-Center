@@ -36,6 +36,8 @@ export interface InstanceItem {
   collectGameMetrics?: boolean;
   crashWatchdogEnabled?: boolean;
   crashWatchdogLatestSave?: boolean;
+  modRollbacksEnabled?: boolean;
+  modRollbackCount?: number;
   watchdogAttempt?: number;
   watchdogMaxAttempts?: number;
   watchdogNextAt?: number | null;

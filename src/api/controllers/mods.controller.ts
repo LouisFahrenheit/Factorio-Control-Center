@@ -759,6 +759,57 @@ export class ModsController {
     return this.bridge.submit('mods_job_stop', {}, iid);
   }
 
+  @Get('mods/rollbacks')
+  @ApiOperation({
+    summary: 'List up to 3 mod rollback snapshots for the instance',
+  })
+  @ApiQuery({ name: 'instance_id', required: false })
+  @ApiResponse({ status: 200, description: 'Mod rollback snapshots list' })
+  modsRollbacks(@Query('instance_id') instanceId?: string) {
+    const iid = this.explicitInstanceId(instanceId);
+    return this.bridge.submit('mods_rollbacks_list', {}, iid);
+  }
+
+  @Post('mods/rollbacks/restore')
+  @ApiOperation({ summary: 'Restore a mod rollback snapshot' })
+  @ApiQuery({ name: 'instance_id', required: false })
+  @ApiResponse({ status: 200, description: 'Rollback snapshot restored' })
+  modsRollbackRestore(
+    @Body() body: { id?: string },
+    @Req() req: Request,
+    @Query('instance_id') instanceId?: string,
+  ) {
+    const iid = this.explicitInstanceId(instanceId);
+    return this.bridge.submit(
+      'mods_rollback_restore',
+      {
+        id: safeStr(body?.id),
+        actor: this.bridge.webActor(this.me(req)),
+      },
+      iid,
+    );
+  }
+
+  @Post('mods/rollbacks/clear')
+  @ApiOperation({
+    summary: 'Clear all mod rollback snapshots for the instance',
+  })
+  @ApiQuery({ name: 'instance_id', required: false })
+  @ApiResponse({ status: 200, description: 'Rollback snapshots cleared' })
+  modsRollbacksClear(
+    @Req() req: Request,
+    @Query('instance_id') instanceId?: string,
+  ) {
+    const iid = this.explicitInstanceId(instanceId);
+    return this.bridge.submit(
+      'mods_rollbacks_clear',
+      {
+        actor: this.bridge.webActor(this.me(req)),
+      },
+      iid,
+    );
+  }
+
   @Get('mod-settings/json')
   @ApiOperation({ summary: 'Read mod-settings.json' })
   @ApiQuery({ name: 'instance_id', required: false })

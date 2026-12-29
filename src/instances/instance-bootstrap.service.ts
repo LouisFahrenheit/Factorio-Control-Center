@@ -78,6 +78,7 @@ interface BootstrapAddPayload {
   collectGameMetrics?: boolean;
   crashWatchdogEnabled?: boolean;
   crashWatchdogLatestSave?: boolean;
+  modRollbacksEnabled?: boolean;
 }
 
 @Injectable()
@@ -132,6 +133,10 @@ export class InstanceBootstrapService {
         kwargs.crashWatchdogLatestSave === undefined
           ? true
           : !!kwargs.crashWatchdogLatestSave,
+      modRollbacksEnabled:
+        kwargs.modRollbacksEnabled === undefined
+          ? true
+          : !!kwargs.modRollbacksEnabled,
     };
     this.state = {
       ...this.idleState(),
@@ -1022,6 +1027,7 @@ export class InstanceBootstrapService {
       collectGameMetrics: addPayload.collectGameMetrics,
       crashWatchdogEnabled: addPayload.crashWatchdogEnabled,
       crashWatchdogLatestSave: addPayload.crashWatchdogLatestSave,
+      modRollbacksEnabled: addPayload.modRollbacksEnabled,
       autoFixPortsOnConflict: true,
     });
     if (add.ok && add.item?.id) {
