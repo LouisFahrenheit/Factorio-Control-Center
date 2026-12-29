@@ -209,24 +209,32 @@ describe('ModsRollbackService', () => {
       { name: 'm', enabled: true },
     ]);
 
+    const nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1_798_582_207_462);
     const createdIds: string[] = [];
-    for (let v = 2; v <= 5; v += 1) {
-      const h = service.beginCapture(inst.id, serverDir, {
-        trigger: 'update_one',
-        triggerDetail: 'm',
-        candidateModNames: ['m'],
-      });
-      fs.unlinkSync(path.join(modsDir, `m_${v - 1}.0.0.zip`));
-      fs.writeFileSync(path.join(modsDir, `m_${v}.0.0.zip`), `v${v}`);
-      const m = service.commitCapture(h);
-      expect(m).not.toBeNull();
-      createdIds.push(m!.id);
+    try {
+      for (let v = 2; v <= 5; v += 1) {
+        const h = service.beginCapture(inst.id, serverDir, {
+          trigger: 'update_one',
+          triggerDetail: 'm',
+          candidateModNames: ['m'],
+        });
+        fs.unlinkSync(path.join(modsDir, `m_${v - 1}.0.0.zip`));
+        fs.writeFileSync(path.join(modsDir, `m_${v}.0.0.zip`), `v${v}`);
+        const m = service.commitCapture(h);
+        expect(m).not.toBeNull();
+        createdIds.push(m!.id);
+      }
+    } finally {
+      nowSpy.mockRestore();
     }
 
     expect(service.countForInstance(inst.id)).toBe(MAX_MOD_ROLLBACK_POINTS);
     const items = service.list().items as ModRollbackSummaryDto[];
-    expect(items.map((x) => x.id)).not.toContain(createdIds[0]);
-    expect(items).toHaveLength(3);
+    expect(items.map((x) => x.id)).toEqual([
+      createdIds[3],
+      createdIds[2],
+      createdIds[1],
+    ]);
 
     // Guard: server running
     mockRuntime.isRunning.mockReturnValueOnce(true);

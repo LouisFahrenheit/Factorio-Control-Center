@@ -307,6 +307,8 @@ function summarizeRollbackTarget(manifest: ModRollbackManifest): string {
 
 @Injectable()
 export class ModsRollbackService {
+  private lastTimestampMs = 0;
+
   constructor(
     private readonly paths: PathsService,
     private readonly instances: InstancesService,
@@ -314,6 +316,13 @@ export class ModsRollbackService {
     @Optional()
     private readonly modSettingsSchema?: ModSettingsSchemaService,
   ) {}
+
+  private nextMonotonicMs(): number {
+    const now = Date.now();
+    this.lastTimestampMs =
+      now > this.lastTimestampMs ? now : this.lastTimestampMs + 1;
+    return this.lastTimestampMs;
+  }
 
   private instanceVaultDir(instanceId: string): string {
     return join(this.paths.modRollbacksDir, instanceId);
@@ -399,7 +408,7 @@ export class ModsRollbackService {
       const vaultDir = this.instanceVaultDir(iid);
       mkdirSync(vaultDir, { recursive: true });
 
-      const nowMs = Date.now();
+      const nowMs = this.nextMonotonicMs();
       const id = `${nowMs}_${randomBytes(4).toString('hex')}`;
       const stagingDir = join(vaultDir, `.staging_${id}`);
       const stagingFilesDir = join(stagingDir, 'files');
@@ -591,7 +600,7 @@ export class ModsRollbackService {
         id: handle.id,
         instanceId: handle.instanceId,
         createdAt: panelTimestamp(),
-        createdAtMs: Date.now(),
+        createdAtMs: this.nextMonotonicMs(),
         trigger: handle.trigger,
         ...(handle.triggerDetail
           ? { triggerDetail: handle.triggerDetail }
@@ -821,7 +830,9 @@ export class ModsRollbackService {
         /* ignore corrupt manifest */
       }
     }
-    return out.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return out.sort(
+      (a, b) => b.createdAtMs - a.createdAtMs || b.id.localeCompare(a.id),
+    );
   }
 
   private pruneOldSnapshots(instanceId: string, excludeId?: string): void {
