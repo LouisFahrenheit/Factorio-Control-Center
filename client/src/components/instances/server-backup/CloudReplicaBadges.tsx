@@ -107,11 +107,13 @@ export function CloudStorageSelector({
   options,
   selectedIds,
   onChange,
+  inline = false,
   t,
 }: {
   options: PublicStorageTargetOption[];
   selectedIds: string[];
   onChange: (next: string[]) => void;
+  inline?: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
 }) {
   const enabledOptions = options.filter((o) => o.enabled);
@@ -126,7 +128,9 @@ export function CloudStorageSelector({
   };
 
   return (
-    <div className="srv-bkp-card cloud-bkp-selector-card">
+    <div
+      className={`srv-bkp-card cloud-bkp-selector-card ${inline ? 'cloud-bkp-selector-card--inline' : ''}`}
+    >
       <div className="srv-bkp-card__head">
         <span className="srv-bkp-card__title">
           {t('cloud_storage_targets_select_title')}

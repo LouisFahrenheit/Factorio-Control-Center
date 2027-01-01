@@ -93,7 +93,7 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 }
 
 .fcc-modal.srv-bkp-policy-modal {
-  --modal-size: min(1060px, calc(94vw / var(--ui-scale, 1))) !important;
+  --modal-size: min(960px, calc(94vw / var(--ui-scale, 1))) !important;
   flex: 0 1 var(--modal-size) !important;
   width: var(--modal-size) !important;
   max-width: var(--modal-size) !important;
@@ -103,7 +103,14 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 .srv-bkp-modal-shell {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+
+.srv-bkp-modal-shell .fcc-switch .program-settings-field__label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--text) 92%, var(--text-muted) 8%);
 }
 
 .srv-bkp-modal-shell .input {
@@ -118,7 +125,7 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 .srv-bkp-modal-scroll {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   max-height: calc(100dvh / var(--ui-scale, 1) - 150px);
   overflow-y: auto;
   padding-right: 2px;
@@ -169,11 +176,15 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 .srv-bkp-targets-card {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 9px 14px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--border-dark) 85%, transparent);
-  background: rgba(255, 255, 255, 0.018);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 92%, transparent);
+  background: color-mix(in srgb, var(--bg-main) 52%, var(--bg-widget) 48%);
+}
+
+.srv-bkp-targets-card--compact {
+  padding: 7px 14px;
 }
 
 .srv-bkp-targets-card__head {
@@ -184,9 +195,48 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
   flex-wrap: wrap;
 }
 
+.srv-bkp-targets-card__head--clickable {
+  cursor: pointer;
+  user-select: none;
+  min-height: 28px;
+}
+
+.srv-bkp-targets-card__controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.srv-bkp-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--border-dark) 85%, transparent);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    color 0.16s ease,
+    border-color 0.16s ease;
+}
+
+.srv-bkp-collapse-btn:hover {
+  color: var(--text);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.srv-bkp-collapse-btn--open svg {
+  transform: rotate(180deg);
+}
+
 .srv-bkp-targets-card__titles {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: 10px;
   flex-wrap: wrap;
 }
@@ -198,9 +248,9 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 
 .srv-bkp-server-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 8px;
-  max-height: 136px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px;
+  max-height: 104px;
   overflow-y: auto;
   padding-right: 2px;
 }
@@ -220,14 +270,14 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 .srv-bkp-server-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 34px;
-  padding: 0 11px;
-  border-radius: 8px;
+  gap: 7px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
   border: 1px solid color-mix(in srgb, var(--border-dark) 85%, transparent);
   background: rgba(255, 255, 255, 0.025);
   color: var(--text-primary, inherit);
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 500;
   cursor: pointer;
   text-align: left;
@@ -284,8 +334,8 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 .srv-bkp-grid-2col {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 14px;
-  align-items: start;
+  gap: 12px;
+  align-items: stretch;
 }
 
 .srv-bkp-grid-2col--stretch {
@@ -295,18 +345,22 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 .srv-bkp-col {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   min-width: 0;
+}
+
+.srv-bkp-col > .srv-bkp-card:last-child {
+  flex: 1 1 auto;
 }
 
 .srv-bkp-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 9px;
+  padding: 11px 14px;
   border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--border-dark) 85%, transparent);
-  background: rgba(255, 255, 255, 0.018);
+  border: 1px solid color-mix(in srgb, var(--border-dark) 92%, transparent);
+  background: color-mix(in srgb, var(--bg-main) 52%, var(--bg-widget) 48%);
 }
 
 .srv-bkp-card--fill {
@@ -319,7 +373,7 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  min-height: 24px;
+  min-height: 22px;
 }
 
 .srv-bkp-card__title {
@@ -327,7 +381,14 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.045em;
-  color: var(--text-muted);
+  color: color-mix(in srgb, var(--text) 70%, var(--text-muted) 30%);
+}
+
+.srv-bkp-switches-grid-2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 10px 12px;
+  align-items: center;
 }
 
 .srv-bkp-subgrid-2 {
@@ -423,7 +484,38 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
   width: 110px;
 }
 
-/* ── Retention Limits Rows ───────────────────────────────────────────────── */
+/* ── Retention Limits Rows & Compact 3-Column Grid ──────────────────────── */
+.srv-bkp-retention-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.srv-bkp-retention-col {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.srv-bkp-retention-col__label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--text) 82%, var(--text-muted) 18%);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.srv-bkp-retention-footnote {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
 .srv-bkp-retention-list {
   display: flex;
   flex-direction: column;
@@ -494,9 +586,9 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 68px;
-  padding: 0 10px;
-  font-size: 0.77rem;
+  min-width: 48px;
+  padding: 0 8px;
+  font-size: 0.75rem;
   color: var(--text-muted);
   background: rgba(255, 255, 255, 0.03);
   border-left: 1px solid color-mix(in srgb, var(--border-dark) 80%, transparent);
@@ -603,6 +695,8 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
   .srv-bkp-upload-top,
   .srv-bkp-grid-2col,
   .srv-bkp-subgrid-2,
+  .srv-bkp-switches-grid-2,
+  .srv-bkp-retention-grid-3,
   .srv-bkp-daily-row,
   .srv-bkp-restore-split,
   .srv-bkp-restore-top,
@@ -931,7 +1025,20 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
 }
 
 .cloud-bkp-selector-card {
-  margin-top: 8px;
+  margin-top: 0;
+}
+
+.cloud-bkp-selector-card--inline {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 9px 14px;
+}
+
+.cloud-bkp-selector-card--inline .srv-bkp-card__head {
+  min-height: 0;
 }
 
 .cloud-bkp-selector-grid {
@@ -1095,6 +1202,7 @@ table.backup-tab__table thead th.backup-sort-th--asc::after {
   flex: 0 0 auto;
 }
 
+.fcc-modal .btn.cloud-bkp-card-btn,
 .workspace__main--panel .btn.cloud-bkp-card-btn,
 .cloud-bkp-card-btn {
   display: inline-flex;

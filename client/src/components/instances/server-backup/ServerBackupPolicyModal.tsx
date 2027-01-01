@@ -8,6 +8,7 @@ import {
   IconCalendar,
   IconDatabase,
   IconCheck,
+  IconChevronDown,
   IconX,
 } from '@tabler/icons-react';
 import { FccSwitch } from '../../FccSwitch';
@@ -94,6 +95,7 @@ export function ServerBackupPolicyModal({
   const [maxAgeDays, setMaxAgeDays] = useState('');
   const [maxSizeMb, setMaxSizeMb] = useState('');
   const [storageTargetIds, setStorageTargetIds] = useState<string[]>([]);
+  const [showExclusions, setShowExclusions] = useState(false);
 
   useEffect(() => {
     if (!opened) return;
@@ -103,6 +105,7 @@ export function ServerBackupPolicyModal({
       setTargetMode(isAdminUser ? editing.targetMode : 'selected');
       setInstanceIds(editing.instanceIds.filter((id) => id !== '*'));
       setExcludeInstanceIds(editing.excludeInstanceIds || []);
+      setShowExclusions((editing.excludeInstanceIds?.length ?? 0) > 0);
       setIncludeSave(editing.includeSave);
       setIncludeModConfig(editing.includeModConfig);
       setModBackupMode(
@@ -143,6 +146,7 @@ export function ServerBackupPolicyModal({
           : [],
       );
       setExcludeInstanceIds([]);
+      setShowExclusions(false);
       setIncludeSave(true);
       setIncludeModConfig(true);
       setModBackupMode('config_only');
@@ -367,59 +371,88 @@ export function ServerBackupPolicyModal({
 
           {/* Блок выбора или исключения серверов */}
           {targetMode === 'all' && instances.length > 0 && (
-            <div className="srv-bkp-targets-card">
-              <div className="srv-bkp-targets-card__head">
+            <div className="srv-bkp-targets-card srv-bkp-targets-card--compact">
+              <div
+                className="srv-bkp-targets-card__head srv-bkp-targets-card__head--clickable"
+                role="button"
+                tabIndex={0}
+                aria-expanded={showExclusions}
+                onClick={() => setShowExclusions((prev) => !prev)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    setShowExclusions((prev) => !prev);
+                  }
+                }}
+              >
                 <div className="srv-bkp-targets-card__titles">
                   <span className="srv-bkp-card__title">
                     {t('srv_backup_exclude_servers_title')}
-                    {excludeInstanceIds.length > 0
-                      ? ` (${excludeInstanceIds.length})`
-                      : ''}
                   </span>
+                  {excludeInstanceIds.length > 0 && (
+                    <span className="cloud-bkp-pill cloud-bkp-pill--failed">
+                      {excludeInstanceIds.length}
+                    </span>
+                  )}
                   <span className="srv-bkp-targets-card__hint">
                     {t('srv_backup_exclude_servers_hint')}
                   </span>
                 </div>
-                {excludeInstanceIds.length > 0 && (
+                <div
+                  className="srv-bkp-targets-card__controls"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  {excludeInstanceIds.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn cloud-bkp-card-btn"
+                      onClick={() => setExcludeInstanceIds([])}
+                    >
+                      {t('srv_backup_deselect_all')}
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="btn btn--compact btn--secondary"
-                    onClick={() => setExcludeInstanceIds([])}
+                    className={`srv-bkp-collapse-btn ${showExclusions ? 'srv-bkp-collapse-btn--open' : ''}`}
+                    aria-label={t('srv_backup_exclude_servers_title')}
+                    onClick={() => setShowExclusions((prev) => !prev)}
                   >
-                    {t('srv_backup_deselect_all')}
+                    <IconChevronDown size={16} />
                   </button>
-                )}
+                </div>
               </div>
-              <div className="srv-bkp-server-grid">
-                {instances.map((inst) => {
-                  const iid = String(inst.id || '');
-                  const excluded = excludeInstanceIds.includes(iid);
-                  return (
-                    <button
-                      key={iid}
-                      type="button"
-                      className={`srv-bkp-server-item ${excluded ? 'srv-bkp-server-item--excluded' : ''}`}
-                      onClick={() =>
-                        toggleIdInList(
-                          excludeInstanceIds,
-                          setExcludeInstanceIds,
-                          iid,
-                        )
-                      }
-                    >
-                      {excluded && (
-                        <IconX
-                          size={15}
-                          className="srv-bkp-server-item__icon"
-                        />
-                      )}
-                      <span className="srv-bkp-server-item__name">
-                        {inst.name || iid}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
+              {showExclusions && (
+                <div className="srv-bkp-server-grid">
+                  {instances.map((inst) => {
+                    const iid = String(inst.id || '');
+                    const excluded = excludeInstanceIds.includes(iid);
+                    return (
+                      <button
+                        key={iid}
+                        type="button"
+                        className={`srv-bkp-server-item ${excluded ? 'srv-bkp-server-item--excluded' : ''}`}
+                        onClick={() =>
+                          toggleIdInList(
+                            excludeInstanceIds,
+                            setExcludeInstanceIds,
+                            iid,
+                          )
+                        }
+                      >
+                        {excluded && (
+                          <IconX
+                            size={14}
+                            className="srv-bkp-server-item__icon"
+                          />
+                        )}
+                        <span className="srv-bkp-server-item__name">
+                          {inst.name || iid}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -502,17 +535,9 @@ export function ServerBackupPolicyModal({
                         t('backup_included_tls'),
                         t('backup_included_presets'),
                       ].map((label) => (
-                        <span
-                          key={label}
-                          className="backup-tab__size-badge"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                          }}
-                        >
+                        <span key={label} className="cloud-bkp-pill">
                           <IconCheck size={12} />
-                          {label}
+                          <span>{label}</span>
                         </span>
                       ))}
                     </div>
@@ -532,12 +557,18 @@ export function ServerBackupPolicyModal({
                     </div>
                   </div>
                 ) : (
-                  <div className="srv-bkp-switches-list">
+                  <div className="srv-bkp-switches-grid-2">
                     <FccSwitch
                       id="polSecSave"
                       checked={includeSave}
                       onChange={setIncludeSave}
                       label={t('srv_backup_sec_save')}
+                    />
+                    <FccSwitch
+                      id="polSecSrv"
+                      checked={includeServerConfig}
+                      onChange={setIncludeServerConfig}
+                      label={t('srv_backup_sec_server')}
                     />
                     <FccSwitch
                       id="polSecMods"
@@ -568,12 +599,6 @@ export function ServerBackupPolicyModal({
                         }
                       }}
                       label={t('srv_backup_sec_mods_full')}
-                    />
-                    <FccSwitch
-                      id="polSecSrv"
-                      checked={includeServerConfig}
-                      onChange={setIncludeServerConfig}
-                      label={t('srv_backup_sec_server')}
                     />
                   </div>
                 )}
@@ -761,11 +786,11 @@ export function ServerBackupPolicyModal({
                   </span>
                 </div>
 
-                <div className="srv-bkp-retention-list">
-                  <div className="srv-bkp-retention-row">
-                    <div className="srv-bkp-retention-row__label">
+                <div className="srv-bkp-retention-grid-3">
+                  <div className="srv-bkp-retention-col">
+                    <div className="srv-bkp-retention-col__label">
                       <IconArchive
-                        size={16}
+                        size={14}
                         className="srv-bkp-retention-row__icon"
                       />
                       <span>{t('srv_backup_ret_max_count')}</span>
@@ -785,10 +810,10 @@ export function ServerBackupPolicyModal({
                     </div>
                   </div>
 
-                  <div className="srv-bkp-retention-row">
-                    <div className="srv-bkp-retention-row__label">
+                  <div className="srv-bkp-retention-col">
+                    <div className="srv-bkp-retention-col__label">
                       <IconCalendar
-                        size={16}
+                        size={14}
                         className="srv-bkp-retention-row__icon"
                       />
                       <span>{t('srv_backup_ret_max_days')}</span>
@@ -809,10 +834,10 @@ export function ServerBackupPolicyModal({
                     </div>
                   </div>
 
-                  <div className="srv-bkp-retention-row">
-                    <div className="srv-bkp-retention-row__label">
+                  <div className="srv-bkp-retention-col">
+                    <div className="srv-bkp-retention-col__label">
                       <IconDatabase
-                        size={16}
+                        size={14}
                         className="srv-bkp-retention-row__icon"
                       />
                       <span>{t('srv_backup_ret_max_size_mb')}</span>
@@ -833,20 +858,32 @@ export function ServerBackupPolicyModal({
                 </div>
 
                 {!isPanel && (
-                  <div style={{ fontSize: '0.77rem', opacity: 0.72 }}>
+                  <div className="srv-bkp-retention-footnote">
                     {t('srv_backup_retention_hint')}
                   </div>
                 )}
               </div>
 
-              <CloudStorageSelector
-                options={storageOptions}
-                selectedIds={storageTargetIds}
-                onChange={setStorageTargetIds}
-                t={t}
-              />
+              {isPanel && (
+                <CloudStorageSelector
+                  options={storageOptions}
+                  selectedIds={storageTargetIds}
+                  onChange={setStorageTargetIds}
+                  t={t}
+                />
+              )}
             </div>
           </div>
+
+          {!isPanel && (
+            <CloudStorageSelector
+              options={storageOptions}
+              selectedIds={storageTargetIds}
+              onChange={setStorageTargetIds}
+              inline
+              t={t}
+            />
+          )}
         </div>
 
         {/* Закреплённый подвал с кнопками */}
