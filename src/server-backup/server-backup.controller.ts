@@ -29,6 +29,7 @@ import { existsSync, unlinkSync } from 'fs';
 import { tmpdir } from 'os';
 import type { Request, Response } from 'express';
 import { AuthGuard, AUTH_USER_KEY } from '../auth/auth.guard';
+import type { BackupDeleteScope } from '../cloud-backup/cloud-backup.types';
 import type { SessionUser } from '../common/types';
 import { safeTrim } from '../common/trim.util';
 import { UPLOAD_LIMITS } from '../common/upload.config';
@@ -167,6 +168,12 @@ export class ServerBackupController {
       this.assertCanAccessInstance(c, iid);
     }
 
+    const storageTargetIds = Array.isArray(body.storageTargetIds)
+      ? (body.storageTargetIds as unknown[])
+          .map((x) => safeTrim(x))
+          .filter(Boolean)
+      : undefined;
+
     const results = [];
     for (const iid of rawIds) {
       const res = await this.backups.runInstanceBackup({
@@ -184,6 +191,7 @@ export class ServerBackupController {
         force: body.skipIfUnchanged !== true,
         customLabel: safeTrim(body.customLabel) || undefined,
         actor: c.actor,
+        ...(storageTargetIds?.length ? { storageTargetIds } : {}),
       });
       results.push(res);
     }
@@ -403,6 +411,9 @@ export class ServerBackupController {
     const c = this.caller(req);
     const rec = await this.backups.getRecordByIdOrThrow(id);
     this.assertCanAccessInstance(c, rec.sourceInstanceId);
+    if (typeof this.backups.ensureRecordLocalFiles === 'function') {
+      await this.backups.ensureRecordLocalFiles(rec);
+    }
 
     const { filePath, downloadName } = this.backups.getSaveDownloadFile(rec);
     return res.download(filePath, downloadName);
@@ -419,10 +430,16 @@ export class ServerBackupController {
     const c = this.caller(req);
     const rec = await this.backups.getRecordByIdOrThrow(id);
     this.assertCanAccessInstance(c, rec.sourceInstanceId);
+    if (typeof this.backups.ensureRecordLocalFiles === 'function') {
+      await this.backups.ensureRecordLocalFiles(rec);
+    }
 
     const payload = this.backups.getConfigsDownloadPayload(rec, c.isAdmin);
     if (payload.filePath) {
-      return res.download(payload.filePath, payload.downloadName);
+      return res.download(
+        payload.filePath,
+        downloadNameOrDefault(payload.downloadName),
+      );
     }
     res.setHeader('Content-Type', 'application/zip');
     res.setHeader(
@@ -443,6 +460,9 @@ export class ServerBackupController {
     const c = this.caller(req);
     const rec = await this.backups.getRecordByIdOrThrow(id);
     this.assertCanAccessInstance(c, rec.sourceInstanceId);
+    if (typeof this.backups.ensureRecordLocalFiles === 'function') {
+      await this.backups.ensureRecordLocalFiles(rec);
+    }
 
     const { filePath, downloadName } = this.backups.getModsDownloadFile(rec);
     return res.download(filePath, downloadName);
@@ -451,20 +471,30 @@ export class ServerBackupController {
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a server backup' })
   @ApiQuery({ name: 'confirm_pinned', required: false })
+  @ApiQuery({ name: 'scope', required: false })
   async remove(
     @Req() req: Request,
     @Param('id') id: string,
     @Query('confirm_pinned') confirmPinned?: string,
+    @Query('scope') scopeRaw?: string,
   ) {
     const c = this.caller(req);
     const rec = await this.backups.getRecordByIdOrThrow(id);
     this.assertCanAccessInstance(c, rec.sourceInstanceId);
 
+    const scope: BackupDeleteScope =
+      safeTrim(scopeRaw) === 'local_only' ? 'local_only' : 'everywhere';
+
     await this.backups.deleteBackup(
       id,
       confirmPinned === '1' || confirmPinned === 'true',
       c.actor,
+      scope,
     );
     return { ok: true };
   }
+}
+
+function downloadNameOrDefault(name: string): string {
+  return name || 'configs.zip';
 }

@@ -14,6 +14,8 @@ import { GameInstance } from './instances/game-instance.entity';
 import { MaintenanceSchedule } from './maintenance/maintenance-schedule.entity';
 import { ServerBackupPolicy } from './server-backup/server-backup-policy.entity';
 import { ServerBackupRecord } from './server-backup/server-backup-record.entity';
+import { BackupStorageTarget } from './cloud-backup/backup-storage-target.entity';
+import { BackupCloudReplica } from './cloud-backup/backup-cloud-replica.entity';
 
 import { trimPath } from './common/trim.util';
 import { FileSystemController } from './api/controllers/filesystem.controller';
@@ -85,6 +87,8 @@ import { BackupController } from './backup/backup.controller';
 import { ServerBackupService } from './server-backup/server-backup.service';
 import { ServerBackupSchedulerService } from './server-backup/server-backup-scheduler.service';
 import { ServerBackupController } from './server-backup/server-backup.controller';
+import { CloudBackupService } from './cloud-backup/cloud-backup.service';
+import { CloudBackupController } from './cloud-backup/cloud-backup.controller';
 import { NotificationsService } from './notifications/notifications.service';
 import { TelegramService } from './notifications/telegram.service';
 import { WebhookService } from './notifications/webhook.service';
@@ -145,6 +149,8 @@ const configureSqlitePragmas = (db: unknown): void => {
         MaintenanceSchedule,
         ServerBackupPolicy,
         ServerBackupRecord,
+        BackupStorageTarget,
+        BackupCloudReplica,
       ],
       synchronize: true, // Auto-create tables (good for this use-case, but use migrations in prod ideally)
       enableWAL: true,
@@ -169,6 +175,8 @@ const configureSqlitePragmas = (db: unknown): void => {
       MaintenanceSchedule,
       ServerBackupPolicy,
       ServerBackupRecord,
+      BackupStorageTarget,
+      BackupCloudReplica,
     ]),
     TypeOrmModule.forFeature(
       [InstanceRawMetric, InstanceHourlyMetric],
@@ -224,6 +232,7 @@ const configureSqlitePragmas = (db: unknown): void => {
     MetricsController,
     BackupController,
     ServerBackupController,
+    CloudBackupController,
     GlobalChatController,
   ],
   providers: [
@@ -281,6 +290,7 @@ const configureSqlitePragmas = (db: unknown): void => {
     NotificationsService,
     ServerBackupService,
     ServerBackupSchedulerService,
+    CloudBackupService,
     {
       provide: APP_INTERCEPTOR,
       useClass: InstanceContextInterceptor,

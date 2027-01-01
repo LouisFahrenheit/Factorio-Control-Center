@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from 'fs';
 import { join } from 'path';
+import type { CloudBackupService } from '../cloud-backup/cloud-backup.service';
 import type { PathsService } from '../config/paths.service';
 import type { InstancesService } from '../instances/instances.service';
 import type { AuditLogService } from '../maintenance/audit-log.service';
@@ -96,6 +97,7 @@ export interface ServerBackupVaultOpsDeps {
   portal: ModPortalService;
   auditLog: AuditLogService;
   restoringRecordIds: ReadonlySet<string>;
+  cloudBackups?: CloudBackupService;
 }
 
 export class ServerBackupVaultOps {
@@ -465,10 +467,12 @@ export class ServerBackupVaultOps {
 
     const limits = resolveSoftestRetentionLimits(activePool);
 
-    const records = await this.deps.recordRepo.find({
-      where: { sourceInstanceId: instanceId },
-      order: { createdAt: 'DESC' },
-    });
+    const records = (
+      await this.deps.recordRepo.find({
+        where: { sourceInstanceId: instanceId },
+        order: { createdAt: 'DESC' },
+      })
+    ).filter((r) => r.hasLocalFiles !== false);
 
     const idsToDelete = computeRecordIdsToPrune(
       records.map((r) => ({
@@ -486,12 +490,26 @@ export class ServerBackupVaultOps {
 
     if (idsToDelete.length === 0) return 0;
 
+    const cloudBidirIds = this.deps.cloudBackups
+      ? await this.deps.cloudBackups.getSyncedBidirectionalBackupIdSet('server')
+      : new Set<string>();
+
     const byId = new Map(records.map((r) => [r.id, r]));
+    const dbDeleteIds: string[] = [];
     for (const id of idsToDelete) {
       const rec = byId.get(id);
-      if (rec) this.deleteRecordFilesFromDisk(rec);
+      if (!rec) continue;
+      this.deleteRecordFilesFromDisk(rec);
+      if (cloudBidirIds.has(id)) {
+        rec.hasLocalFiles = false;
+        await this.deps.recordRepo.save(rec);
+      } else {
+        dbDeleteIds.push(id);
+      }
     }
-    await this.deps.recordRepo.delete(idsToDelete);
+    if (dbDeleteIds.length > 0) {
+      await this.deps.recordRepo.delete(dbDeleteIds);
+    }
     return idsToDelete.length;
   }
 
@@ -630,6 +648,9 @@ export class ServerBackupVaultOps {
     }
 
     // 2. Remove orphan DB rows whose files were manually deleted from disk
+    const cloudBidirIds = this.deps.cloudBackups
+      ? await this.deps.cloudBackups.getSyncedBidirectionalBackupIdSet('server')
+      : new Set<string>();
     const orphanIds: string[] = [];
     for (const rec of existingRecords) {
       const instDir = join(root, rec.sourceInstanceId);
@@ -646,7 +667,17 @@ export class ServerBackupVaultOps {
         if (rec.metaFileName) {
           this.safeUnlink(join(instDir, rec.metaFileName));
         }
-        orphanIds.push(rec.id);
+        if (cloudBidirIds.has(rec.id)) {
+          if (rec.hasLocalFiles !== false) {
+            rec.hasLocalFiles = false;
+            await this.deps.recordRepo.save(rec);
+          }
+        } else {
+          orphanIds.push(rec.id);
+        }
+      } else if (rec.hasLocalFiles === false) {
+        rec.hasLocalFiles = true;
+        await this.deps.recordRepo.save(rec);
       }
     }
 

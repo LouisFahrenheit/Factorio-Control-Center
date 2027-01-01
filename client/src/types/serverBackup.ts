@@ -1,3 +1,5 @@
+import type { BackupCloudReplicaSummaryDto } from './cloudBackup';
+
 export type ServerBackupSection =
   | 'save'
   | 'mod_config'
@@ -68,6 +70,8 @@ export interface ServerBackupRecord {
   factorioVersion: string | null;
   baseMod: string | null;
   modsCount: number;
+  hasLocalFiles?: boolean;
+  cloudReplicas?: BackupCloudReplicaSummaryDto[];
   createdAt: string;
 }
 
@@ -101,6 +105,7 @@ export interface ServerBackupPolicy {
   maxCountPerServer: number;
   maxAgeDays: number | null;
   maxTotalSizeMbPerServer: number | null;
+  storageTargetIds?: string[];
   lastRunAt: string | null;
   nextRunAt: string | null;
   lastSummary: PolicyLastRunSummary | null;
@@ -134,6 +139,7 @@ export interface ServerBackupPolicyPayload {
   maxCountPerServer: number;
   maxAgeDays: number | null;
   maxTotalSizeMbPerServer: number | null;
+  storageTargetIds?: string[];
 }
 
 export interface ServerBackupManualRunPayload {
@@ -144,6 +150,7 @@ export interface ServerBackupManualRunPayload {
   includeServerConfig: boolean;
   skipIfUnchanged: boolean;
   customLabel?: string;
+  storageTargetIds?: string[];
 }
 
 export interface ServerBackupUploadPayload {

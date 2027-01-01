@@ -99,6 +99,9 @@ export class ServerBackupPolicy {
   @Column({ type: 'integer', nullable: true, default: null })
   maxTotalSizeMbPerServer: number | null;
 
+  @Column({ type: 'simple-json', nullable: true, default: null })
+  storageTargetIds: string[] | null;
+
   @Column({ type: 'text', nullable: true, default: null })
   lastRunAt: string | null;
 

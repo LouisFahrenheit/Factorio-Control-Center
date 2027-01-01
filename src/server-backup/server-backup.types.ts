@@ -1,3 +1,5 @@
+import type { BackupCloudReplicaSummaryDto } from '../cloud-backup/cloud-backup.types';
+
 export type ServerBackupSection =
   | 'save'
   | 'mod_config'
@@ -116,6 +118,7 @@ export interface RunInstanceBackupOptions {
   customLabel?: string;
   actor?: string;
   suppressSuccessNotification?: boolean;
+  storageTargetIds?: string[];
 }
 
 export interface RunInstanceBackupResult {
@@ -152,6 +155,8 @@ export interface ServerBackupRecordDto {
   factorioVersion: string | null;
   baseMod: string | null;
   modsCount: number;
+  hasLocalFiles?: boolean;
+  cloudReplicas?: BackupCloudReplicaSummaryDto[];
   createdAt: string;
 }
 
@@ -185,6 +190,7 @@ export interface ServerBackupPolicyDto {
   maxCountPerServer: number;
   maxAgeDays: number | null;
   maxTotalSizeMbPerServer: number | null;
+  storageTargetIds?: string[];
   lastRunAt: string | null;
   nextRunAt: string | null;
   lastSummary: PolicyLastRunSummary | null;

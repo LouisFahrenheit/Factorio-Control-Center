@@ -5,6 +5,10 @@ import { notifyOk } from '../lib/notify';
 import { notifyApiError } from '../lib/networkErrors';
 import { useUploadProgress } from '../context/UploadProgressContext';
 import { uploadWithProgress } from '../api/uploadWithProgress';
+import type {
+  BackupCloudReplicaSummaryDto,
+  BackupDeleteScope,
+} from '../types/cloudBackup';
 
 export interface BackupEntry {
   id: string;
@@ -16,12 +20,15 @@ export interface BackupEntry {
   type?: 'manual' | 'auto' | 'uploaded';
   pinned?: boolean;
   pinNote?: string;
+  hasLocalFiles?: boolean;
+  cloudReplicas?: BackupCloudReplicaSummaryDto[];
 }
 
 export interface BackupCreateOptions {
   includeMetrics: boolean;
   includeLogs: boolean;
   type?: 'manual' | 'auto' | 'uploaded';
+  storageTargetIds?: string[];
 }
 
 export interface AutoBackupSettings {
@@ -56,6 +63,15 @@ export function useBackup(
       api<{ ok: boolean; items: BackupEntry[] }>('/api/backup/list'),
     enabled,
     staleTime: 10_000,
+    refetchInterval: (query) => {
+      const items = query.state.data?.items ?? [];
+      const anyPending = items.some((it) =>
+        it.cloudReplicas?.some(
+          (r) => r.status === 'pending' || r.status === 'uploading',
+        ),
+      );
+      return anyPending ? 3500 : false;
+    },
   });
 
   const settingsQuery = useQuery({
@@ -70,6 +86,7 @@ export function useBackup(
 
   const reload = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['backup'] });
+    void qc.invalidateQueries({ queryKey: ['backup-storages'] });
   }, [qc]);
 
   const createBackup = useCallback(
@@ -124,9 +141,10 @@ export function useBackup(
   );
 
   const deleteBackup = useCallback(
-    async (entry: BackupEntry) => {
+    async (entry: BackupEntry, scope: BackupDeleteScope = 'everywhere') => {
       try {
-        await api(`/api/backup/${encodeURIComponent(entry.id)}`, {
+        const qs = scope === 'local_only' ? '?scope=local_only' : '';
+        await api(`/api/backup/${encodeURIComponent(entry.id)}${qs}`, {
           method: 'DELETE',
         });
         notifyOk(t('backup_deleted_ok'), entry.filename);

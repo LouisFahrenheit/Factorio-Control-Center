@@ -155,20 +155,20 @@ export function BackupBar({
         <button
           type="button"
           id="btnBackupCreateOpen"
-          className="btn access-users-bar__create-btn"
+          className="btn btn--toolbar-icon backup-tab__icon-action-btn"
           disabled={creating}
+          title={
+            creating ? t('backup_creating_label') : t('backup_create_title')
+          }
+          aria-label={
+            creating ? t('backup_creating_label') : t('backup_create_title')
+          }
           onClick={onOpenCreate}
         >
           {creating ? (
-            <>
-              <div className="spinner spinner--sm" />
-              <span>{t('backup_creating_label')}</span>
-            </>
+            <div className="spinner spinner--sm" />
           ) : (
-            <>
-              <IconPlus size={17} />
-              <span>{t('backup_create_title')}</span>
-            </>
+            <IconPlus size={18} />
           )}
         </button>
 

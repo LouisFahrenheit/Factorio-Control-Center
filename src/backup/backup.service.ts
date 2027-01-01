@@ -28,6 +28,7 @@ import { safeJoin } from '../ops/ops-utils';
 import { APP_VERSION } from '../constants/fcc.constants';
 import StreamZip from 'node-stream-zip';
 
+import type { BackupCloudReplicaSummaryDto } from '../cloud-backup/cloud-backup.types';
 import { createZipArchive } from '../common/zip-archiver.util';
 
 export interface BackupOptions {
@@ -35,6 +36,7 @@ export interface BackupOptions {
   includeLogs?: boolean;
   type?: 'manual' | 'auto' | 'uploaded';
   skipPruneHook?: boolean;
+  storageTargetIds?: string[];
 }
 
 export interface BackupEntry {
@@ -47,6 +49,8 @@ export interface BackupEntry {
   type: 'manual' | 'auto' | 'uploaded';
   pinned?: boolean;
   pinNote?: string;
+  hasLocalFiles?: boolean;
+  cloudReplicas?: BackupCloudReplicaSummaryDto[];
 }
 
 interface PinnedPanelEntry {
@@ -554,6 +558,11 @@ export class BackupService {
       await this.pruneHook().catch(() => undefined);
     }
     return entry;
+  }
+
+  hasLocalBackup(id: string): boolean {
+    this.validateId(id);
+    return existsSync(join(this.paths.backupsDir, id));
   }
 
   getBackupPath(id: string): string {

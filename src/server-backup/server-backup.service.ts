@@ -9,6 +9,8 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { existsSync, rmSync } from 'fs';
+import { CloudBackupService } from '../cloud-backup/cloud-backup.service';
+import type { BackupDeleteScope } from '../cloud-backup/cloud-backup.types';
 import { PathsService } from '../config/paths.service';
 import { FccConfigService } from '../config/fcc-config.service';
 import { InstancesService } from '../instances/instances.service';
@@ -69,6 +71,8 @@ export class ServerBackupService implements OnModuleInit {
     private readonly notifications: NotificationsService,
     @Optional()
     private readonly instanceHistory?: InstanceHistoryService,
+    @Optional()
+    private readonly cloudBackups?: CloudBackupService,
   ) {
     this.vaultOps = new ServerBackupVaultOps({
       log: this.log,
@@ -80,6 +84,7 @@ export class ServerBackupService implements OnModuleInit {
       portal: this.portal,
       auditLog: this.auditLog,
       restoringRecordIds: this.restoringRecordIds,
+      cloudBackups: this.cloudBackups,
     });
     this.createOps = new ServerBackupCreateOps({
       log: this.log,
@@ -92,6 +97,7 @@ export class ServerBackupService implements OnModuleInit {
       notifications: this.notifications,
       checkStates: this.checkStates,
       vaultOps: this.vaultOps,
+      cloudBackups: this.cloudBackups,
     });
     this.restoreOps = new ServerBackupRestoreOps({
       log: this.log,
@@ -105,6 +111,7 @@ export class ServerBackupService implements OnModuleInit {
       restoringInstances: this.restoringInstances,
       restoringRecordIds: this.restoringRecordIds,
       vaultOps: this.vaultOps,
+      cloudBackups: this.cloudBackups,
       getRecordByIdOrThrow: (id) => this.getRecordByIdOrThrow(id),
       withInstanceLock: (instanceId, fn) =>
         this.withInstanceLock(instanceId, fn),
@@ -185,11 +192,25 @@ export class ServerBackupService implements OnModuleInit {
     const all = await this.recordRepo.find({
       order: { createdAt: 'DESC' },
     });
-    return filterAndSummarizeBackupRecords(
+    const base = filterAndSummarizeBackupRecords(
       all,
       (id) => this.instances.getById(id),
       filters,
     );
+    if (!this.cloudBackups || base.items.length === 0) {
+      return base;
+    }
+    const replicaMap = await this.cloudBackups.getReplicasSummaryMap(
+      'server',
+      base.items.map((x) => x.id),
+    );
+    return {
+      ...base,
+      items: base.items.map((item) => ({
+        ...item,
+        cloudReplicas: replicaMap.get(item.id) ?? [],
+      })),
+    };
   }
 
   async countInstanceBackups(instanceId: string): Promise<{
@@ -316,6 +337,7 @@ export class ServerBackupService implements OnModuleInit {
     id: string,
     confirmPinned = false,
     actor?: string,
+    scope: BackupDeleteScope = 'everywhere',
   ): Promise<void> {
     const rec = await this.recordRepo.findOneBy({ id });
     if (!rec) throw new NotFoundException('backup_not_found');
@@ -325,7 +347,16 @@ export class ServerBackupService implements OnModuleInit {
 
     await this.withInstanceLock(rec.sourceInstanceId, async () => {
       this.vaultOps.deleteRecordFilesFromDisk(rec);
-      await this.recordRepo.delete(rec.id);
+      const cloudRes = this.cloudBackups
+        ? await this.cloudBackups.handleBackupDeletion('server', rec.id, scope)
+        : { keptBidirectionalReplicas: 0 };
+
+      if (scope === 'local_only' && cloudRes.keptBidirectionalReplicas > 0) {
+        rec.hasLocalFiles = false;
+        await this.recordRepo.save(rec);
+      } else {
+        await this.recordRepo.delete(rec.id);
+      }
     });
 
     this.auditLog.record({
@@ -336,10 +367,11 @@ export class ServerBackupService implements OnModuleInit {
       trigger: 'manual',
       success: true,
       detail: {
-        message: `Deleted backup "${rec.displayName}"`,
+        message: `Deleted backup "${rec.displayName}" (${scope})`,
         backup_id: rec.id,
         display_name: rec.displayName,
         was_pinned: rec.pinned,
+        scope,
       },
     });
   }
@@ -364,6 +396,12 @@ export class ServerBackupService implements OnModuleInit {
     const rec = await this.recordRepo.findOneBy({ id });
     if (!rec) throw new NotFoundException('backup_not_found');
     return rec;
+  }
+
+  async ensureRecordLocalFiles(rec: ServerBackupRecord): Promise<void> {
+    if (this.cloudBackups) {
+      await this.cloudBackups.ensureServerBackupLocalFiles(rec);
+    }
   }
 
   getSaveDownloadFile(rec: ServerBackupRecord): {

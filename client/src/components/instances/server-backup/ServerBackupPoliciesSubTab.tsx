@@ -40,6 +40,7 @@ import {
 import { webEffectsReduced } from '../../../theme/webEffects';
 import { openFccConfirmModal } from '../../../lib/fccConfirmModal';
 import type { InstanceItem } from '../../../types/instance';
+import type { PublicStorageTargetOption } from '../../../types/cloudBackup';
 import type { ServerBackupPolicy } from '../../../types/serverBackup';
 import type { ServerBackupsApi } from '../../../hooks/useServerBackups';
 import { ServerBackupPolicyModal } from './ServerBackupPolicyModal';
@@ -158,6 +159,7 @@ function PolicyRowMenu({
 interface ServerBackupPoliciesSubTabProps {
   api: ServerBackupsApi;
   instances: InstanceItem[];
+  storageOptions?: PublicStorageTargetOption[];
   isAdminUser: boolean;
   headerTabs?: ReactNode;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -166,6 +168,7 @@ interface ServerBackupPoliciesSubTabProps {
 export function ServerBackupPoliciesSubTab({
   api,
   instances,
+  storageOptions = [],
   isAdminUser,
   headerTabs,
   t,
@@ -446,6 +449,7 @@ export function ServerBackupPoliciesSubTab({
         editing={editing}
         isAdminUser={isAdminUser}
         instances={instances}
+        storageOptions={storageOptions}
         saving={api.policyBusy}
         onClose={() => {
           setModalOpen(false);
@@ -470,6 +474,7 @@ export function ServerBackupPoliciesSubTab({
       />
 
       <div className="maintenance-tab__header backup-tab__header">
+        {headerTabs}
         <div className="access-users-bar backup-bar" role="toolbar">
           <SearchField
             type="search"
@@ -577,7 +582,6 @@ export function ServerBackupPoliciesSubTab({
             />
           </div>
         </div>
-        {headerTabs}
       </div>
 
       <div className="table-wrap table-wrap--motion-list backup-tab__table-wrap">

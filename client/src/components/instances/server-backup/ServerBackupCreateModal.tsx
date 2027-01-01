@@ -12,15 +12,18 @@ import {
 } from '@tabler/icons-react';
 import { FccSwitch } from '../../FccSwitch';
 import type { InstanceItem } from '../../../types/instance';
+import type { PublicStorageTargetOption } from '../../../types/cloudBackup';
 import type {
   ModBackupMode,
   ServerBackupManualRunPayload,
 } from '../../../types/serverBackup';
+import { CloudStorageSelector } from './CloudReplicaBadges';
 
 interface ServerBackupCreateModalProps {
   opened: boolean;
   onClose: () => void;
   instances: InstanceItem[];
+  storageOptions?: PublicStorageTargetOption[];
   running: boolean;
   onSubmit: (payload: ServerBackupManualRunPayload) => Promise<boolean>;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -30,6 +33,7 @@ export function ServerBackupCreateModal({
   opened,
   onClose,
   instances,
+  storageOptions = [],
   running,
   onSubmit,
   t,
@@ -41,6 +45,7 @@ export function ServerBackupCreateModal({
   const [modBackupMode, setModBackupMode] =
     useState<ModBackupMode>('config_only');
   const [includeServerConfig, setIncludeServerConfig] = useState(true);
+  const [storageTargetIds, setStorageTargetIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!opened) return;
@@ -50,7 +55,10 @@ export function ServerBackupCreateModal({
     setIncludeModConfig(true);
     setModBackupMode('config_only');
     setIncludeServerConfig(true);
-  }, [opened, instances]);
+    setStorageTargetIds(
+      storageOptions.filter((o) => o.enabled).map((o) => o.id),
+    );
+  }, [opened, instances, storageOptions]);
 
   const toggleServer = (id: string) => {
     setSelectedIds((prev) =>
@@ -81,6 +89,7 @@ export function ServerBackupCreateModal({
       includeServerConfig,
       skipIfUnchanged: false,
       customLabel: customLabel.trim() || undefined,
+      ...(storageTargetIds.length > 0 ? { storageTargetIds } : {}),
     });
     if (ok) onClose();
   };
@@ -330,6 +339,13 @@ export function ServerBackupCreateModal({
                 </div>
               </div>
             </div>
+
+            <CloudStorageSelector
+              options={storageOptions}
+              selectedIds={storageTargetIds}
+              onChange={setStorageTargetIds}
+              t={t}
+            />
           </div>
         </div>
 

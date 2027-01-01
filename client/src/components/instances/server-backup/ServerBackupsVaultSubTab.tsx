@@ -44,8 +44,16 @@ import { webEffectsReduced } from '../../../theme/webEffects';
 import { formatRelativeAge } from '../../../lib/datetimeUtils';
 import { openFccConfirmModal } from '../../../lib/fccConfirmModal';
 import type { InstanceItem } from '../../../types/instance';
+import {
+  hasBidirectionalSyncedReplica,
+  type PublicStorageTargetOption,
+} from '../../../types/cloudBackup';
 import type { ServerBackupRecord } from '../../../types/serverBackup';
 import type { ServerBackupsApi } from '../../../hooks/useServerBackups';
+import {
+  CloudBackupDeleteModal,
+  CloudReplicaBadges,
+} from './CloudReplicaBadges';
 import { ServerBackupCreateModal } from './ServerBackupCreateModal';
 import {
   ServerBackupPinModal,
@@ -277,6 +285,9 @@ function ServerBackupRowMenu({
 interface ServerBackupsVaultSubTabProps {
   api: ServerBackupsApi;
   instances: InstanceItem[];
+  storageOptions?: PublicStorageTargetOption[];
+  retryingReplicaId?: string | null;
+  onRetryReplica?: (replicaId: string) => void;
   headerTabs?: ReactNode;
   t: (key: string, ...args: (string | number)[]) => string;
 }
@@ -284,6 +295,9 @@ interface ServerBackupsVaultSubTabProps {
 export function ServerBackupsVaultSubTab({
   api,
   instances,
+  storageOptions = [],
+  retryingReplicaId,
+  onRetryReplica,
   headerTabs,
   t,
 }: ServerBackupsVaultSubTabProps) {
@@ -504,7 +518,17 @@ export function ServerBackupsVaultSubTab({
     setMenuOpen(true);
   };
 
+  const [deleteChoiceTarget, setDeleteChoiceTarget] =
+    useState<ServerBackupRecord | null>(null);
+
   const confirmDelete = (rec: ServerBackupRecord) => {
+    if (
+      rec.hasLocalFiles !== false &&
+      hasBidirectionalSyncedReplica(rec.cloudReplicas)
+    ) {
+      setDeleteChoiceTarget(rec);
+      return;
+    }
     const msg = rec.pinned
       ? `${t('srv_backup_delete_pinned_warn')}\n\n${rec.displayName}`
       : `${t('backup_delete_confirm_msg')}\n\n${rec.displayName}`;
@@ -515,7 +539,7 @@ export function ServerBackupsVaultSubTab({
       cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: () => {
-        void api.deleteBackup(rec);
+        void api.deleteBackup(rec, 'everywhere');
       },
     });
   };
@@ -560,10 +584,24 @@ export function ServerBackupsVaultSubTab({
 
   return (
     <div className="access-layout backup-tab-layout">
+      <CloudBackupDeleteModal
+        opened={Boolean(deleteChoiceTarget)}
+        backupLabel={deleteChoiceTarget?.displayName || ''}
+        pinned={deleteChoiceTarget?.pinned}
+        onClose={() => setDeleteChoiceTarget(null)}
+        onConfirm={(scope) => {
+          const target = deleteChoiceTarget;
+          setDeleteChoiceTarget(null);
+          if (target) void api.deleteBackup(target, scope);
+        }}
+        t={t}
+      />
+
       <ServerBackupCreateModal
         opened={createOpen}
         onClose={() => setCreateOpen(false)}
         instances={instances}
+        storageOptions={storageOptions}
         running={api.runningManual}
         onSubmit={api.runManualBackup}
         t={t}
@@ -626,8 +664,9 @@ export function ServerBackupsVaultSubTab({
         t={t}
       />
 
-      {/* Тулбар слева + подвкладки справа */}
+      {/* Подвкладки слева + тулбар справа */}
       <div className="maintenance-tab__header backup-tab__header">
+        {headerTabs}
         <div className="access-users-bar backup-bar" role="toolbar">
           <SearchField
             type="search"
@@ -732,20 +771,24 @@ export function ServerBackupsVaultSubTab({
             <button
               type="button"
               id="btnSrvBackupCreate"
-              className="btn access-users-bar__create-btn"
+              className="btn btn--toolbar-icon backup-tab__icon-action-btn"
               disabled={api.runningManual || instances.length === 0}
+              title={
+                api.runningManual
+                  ? t('backup_creating_label')
+                  : t('srv_backup_create_btn')
+              }
+              aria-label={
+                api.runningManual
+                  ? t('backup_creating_label')
+                  : t('srv_backup_create_btn')
+              }
               onClick={() => setCreateOpen(true)}
             >
               {api.runningManual ? (
-                <>
-                  <div className="spinner spinner--sm" />
-                  <span>{t('backup_creating_label')}</span>
-                </>
+                <div className="spinner spinner--sm" />
               ) : (
-                <>
-                  <IconPlus size={17} />
-                  <span>{t('srv_backup_create_btn')}</span>
-                </>
+                <IconPlus size={18} />
               )}
             </button>
 
@@ -785,7 +828,6 @@ export function ServerBackupsVaultSubTab({
             />
           </div>
         </div>
-        {headerTabs}
       </div>
 
       {/* Таблица (с поддержкой Drag & Drop архивов .zip) */}
@@ -1074,6 +1116,13 @@ export function ServerBackupsVaultSubTab({
                               {rec.pinNote}
                             </span>
                           )}
+                          <CloudReplicaBadges
+                            hasLocalFiles={rec.hasLocalFiles}
+                            replicas={rec.cloudReplicas}
+                            retryingId={retryingReplicaId}
+                            onRetry={onRetryReplica}
+                            t={t}
+                          />
                         </div>
                       </td>
 

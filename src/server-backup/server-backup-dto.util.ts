@@ -3,6 +3,7 @@ import { join } from 'path';
 import { safeTrim } from '../common/trim.util';
 import type { ServerBackupPolicy } from './server-backup-policy.entity';
 import type { ServerBackupRecord } from './server-backup-record.entity';
+import type { BackupCloudReplicaSummaryDto } from '../cloud-backup/cloud-backup.types';
 import type {
   PolicyLastRunSummary,
   ServerBackupPolicyDto,
@@ -31,6 +32,7 @@ export function resolveInstanceVaultDir(
 export function mapBackupRecordToDto(
   rec: ServerBackupRecord,
   sourceInst?: { name?: string } | null,
+  cloudReplicas?: BackupCloudReplicaSummaryDto[],
 ): ServerBackupRecordDto {
   return {
     id: rec.id,
@@ -58,6 +60,8 @@ export function mapBackupRecordToDto(
     factorioVersion: rec.factorioVersion,
     baseMod: rec.baseMod,
     modsCount: Number(rec.modsCount || 0),
+    hasLocalFiles: rec.hasLocalFiles !== false,
+    ...(cloudReplicas ? { cloudReplicas } : {}),
     createdAt:
       rec.createdAt instanceof Date
         ? rec.createdAt.toISOString()
@@ -115,6 +119,9 @@ export function mapBackupPolicyToDto(
       pol.maxTotalSizeMbPerServer !== null
         ? Number(pol.maxTotalSizeMbPerServer)
         : null,
+    storageTargetIds: Array.isArray(pol.storageTargetIds)
+      ? pol.storageTargetIds
+      : [],
     lastRunAt: pol.lastRunAt,
     nextRunAt: pol.nextRunAt,
     lastSummary,
@@ -150,7 +157,9 @@ export function filterAndSummarizeBackupRecords(
   let totalVaultBytes = 0;
   let pinnedCount = 0;
   for (const r of scoped) {
-    totalVaultBytes += Number(r.totalSizeBytes || 0);
+    if (r.hasLocalFiles !== false) {
+      totalVaultBytes += Number(r.totalSizeBytes || 0);
+    }
     if (r.pinned) pinnedCount += 1;
   }
 

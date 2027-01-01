@@ -5,6 +5,7 @@ import { notifyOk } from '../lib/notify';
 import { notifyApiError } from '../lib/networkErrors';
 import { useUploadProgress } from '../context/UploadProgressContext';
 import { uploadWithProgress } from '../api/uploadWithProgress';
+import type { BackupDeleteScope } from '../types/cloudBackup';
 import type {
   InstanceBackupCheckState,
   ServerBackupInspectResponse,
@@ -48,6 +49,15 @@ export function useServerBackups(
     queryFn: () => api<ServerBackupsListResponse>('/api/server-backups'),
     enabled,
     staleTime: 10_000,
+    refetchInterval: (query) => {
+      const items = query.state.data?.items ?? [];
+      const anyPending = items.some((it) =>
+        it.cloudReplicas?.some(
+          (r) => r.status === 'pending' || r.status === 'uploading',
+        ),
+      );
+      return anyPending ? 3500 : false;
+    },
   });
 
   const policiesQuery = useQuery({
@@ -63,6 +73,7 @@ export function useServerBackups(
   const invalidateAll = useCallback(() => {
     void qc.invalidateQueries({ queryKey: ['server-backups'] });
     void qc.invalidateQueries({ queryKey: ['backup', 'list'] });
+    void qc.invalidateQueries({ queryKey: ['backup-storages'] });
   }, [qc]);
 
   const reload = useCallback(async () => {
@@ -214,9 +225,15 @@ export function useServerBackups(
   );
 
   const deleteBackup = useCallback(
-    async (record: ServerBackupRecord): Promise<boolean> => {
+    async (
+      record: ServerBackupRecord,
+      scope: BackupDeleteScope = 'everywhere',
+    ): Promise<boolean> => {
       try {
-        const qs = record.pinned ? '?confirm_pinned=1' : '';
+        const params = new URLSearchParams();
+        if (record.pinned) params.set('confirm_pinned', '1');
+        if (scope === 'local_only') params.set('scope', 'local_only');
+        const qs = params.toString() ? `?${params.toString()}` : '';
         await api(`/api/server-backups/${encodeURIComponent(record.id)}${qs}`, {
           method: 'DELETE',
         });

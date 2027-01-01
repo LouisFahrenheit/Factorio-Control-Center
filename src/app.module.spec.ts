@@ -10,6 +10,7 @@ import { InstanceContextInterceptor } from './api/instance-context.interceptor';
 import { PagesController } from './pages/pages.controller';
 import { FallbackController } from './pages/fallback.controller';
 import { BackupModule } from './backup/backup.module';
+import { CloudBackupController } from './cloud-backup/cloud-backup.controller';
 import { ServerBackupController } from './server-backup/server-backup.controller';
 import { GlobalChatController } from './api/controllers/global-chat.controller';
 
@@ -56,8 +57,9 @@ describe('AppModule', () => {
       expect(controllers).toContain(PagesController);
       expect(controllers).toContain(FallbackController);
       expect(controllers).toContain(ServerBackupController);
+      expect(controllers).toContain(CloudBackupController);
       expect(controllers).toContain(GlobalChatController);
-      expect(controllers.length).toBe(18);
+      expect(controllers.length).toBe(19);
     });
 
     it('should register global InstanceContextInterceptor provider', () => {

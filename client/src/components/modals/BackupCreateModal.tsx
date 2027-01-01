@@ -12,6 +12,8 @@ import {
   IconFileText,
 } from '@tabler/icons-react';
 import { FccSwitch } from '../FccSwitch';
+import type { PublicStorageTargetOption } from '../../types/cloudBackup';
+import { CloudStorageSelector } from '../instances/server-backup/CloudReplicaBadges';
 
 interface BackupCreateModalProps {
   opened: boolean;
@@ -20,6 +22,9 @@ interface BackupCreateModalProps {
   onIncludeMetricsChange: (val: boolean) => void;
   includeLogs: boolean;
   onIncludeLogsChange: (val: boolean) => void;
+  storageOptions?: PublicStorageTargetOption[];
+  storageTargetIds?: string[];
+  onStorageTargetIdsChange?: (ids: string[]) => void;
   onSubmit: () => void;
   creating: boolean;
   t: (key: string, ...args: (string | number)[]) => string;
@@ -32,6 +37,9 @@ export function BackupCreateModal({
   onIncludeMetricsChange,
   includeLogs,
   onIncludeLogsChange,
+  storageOptions = [],
+  storageTargetIds = [],
+  onStorageTargetIdsChange,
   onSubmit,
   creating,
   t,
@@ -182,6 +190,15 @@ export function BackupCreateModal({
             </div>
           </div>
         </div>
+
+        {onStorageTargetIdsChange && (
+          <CloudStorageSelector
+            options={storageOptions}
+            selectedIds={storageTargetIds}
+            onChange={onStorageTargetIdsChange}
+            t={t}
+          />
+        )}
 
         {/* ── Footer ────────────────────────────────────────────── */}
         <div className="backup-modal__footer">

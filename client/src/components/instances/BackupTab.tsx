@@ -16,6 +16,7 @@ import {
   IconServer,
   IconClock,
   IconDatabase,
+  IconCloud,
   IconPin,
 } from '@tabler/icons-react';
 import { motion } from 'motion/react';
@@ -37,14 +38,25 @@ import { BackupCreateModal } from '../modals/BackupCreateModal';
 import { BackupBar } from './BackupBar';
 import { BackupRowMenu } from './BackupRowMenu';
 import type { useBackup, BackupEntry } from '../../hooks/useBackup';
+import { useCloudStorages } from '../../hooks/useCloudStorages';
 import type { ServerBackupsApi } from '../../hooks/useServerBackups';
+import { hasBidirectionalSyncedReplica } from '../../types/cloudBackup';
 import type { InstanceItem } from '../../types/instance';
+import {
+  CloudBackupDeleteModal,
+  CloudReplicaBadges,
+} from './server-backup/CloudReplicaBadges';
+import { ExternalStoragesSubTab } from './server-backup/ExternalStoragesSubTab';
 import { ServerBackupsVaultSubTab } from './server-backup/ServerBackupsVaultSubTab';
 import { ServerBackupPoliciesSubTab } from './server-backup/ServerBackupPoliciesSubTab';
 import { ServerBackupPinModal } from './server-backup/ServerBackupRenamePinModal';
 
 type BackupApi = ReturnType<typeof useBackup>;
-type BackupInnerTab = 'server_backups' | 'policies' | 'panel_backups';
+type BackupInnerTab =
+  | 'server_backups'
+  | 'policies'
+  | 'panel_backups'
+  | 'external_storages';
 
 interface BackupTabProps {
   backup: BackupApi;
@@ -90,7 +102,11 @@ export function BackupTab({
 }: BackupTabProps) {
   const [innerTab, setInnerTab] = useState<BackupInnerTab>('server_backups');
   const effectiveInnerTab: BackupInnerTab =
-    !isAdminUser && innerTab === 'panel_backups' ? 'server_backups' : innerTab;
+    !isAdminUser &&
+    (innerTab === 'panel_backups' || innerTab === 'external_storages')
+      ? 'server_backups'
+      : innerTab;
+  const cloud = useCloudStorages(true, isAdminUser, t);
 
   const reduced = webEffectsReduced();
   const [isTableEntering, setIsTableEntering] = useState<boolean>(!reduced);
@@ -203,10 +219,24 @@ export function BackupTab({
   // Create options state
   const [includeMetrics, setIncludeMetrics] = useState(false);
   const [includeLogs, setIncludeLogs] = useState(false);
+  const [panelStorageIds, setPanelStorageIds] = useState<string[]>([]);
+  const [panelDeleteChoiceTarget, setPanelDeleteChoiceTarget] =
+    useState<BackupEntry | null>(null);
+
+  useEffect(() => {
+    if (!createModalOpen) return;
+    setPanelStorageIds(cloud.options.filter((o) => o.enabled).map((o) => o.id));
+  }, [createModalOpen, cloud.options]);
 
   const handleCreateSubmit = () => {
     setCreateModalOpen(false);
-    void backup.createBackup({ includeMetrics, includeLogs });
+    void backup.createBackup({
+      includeMetrics,
+      includeLogs,
+      ...(panelStorageIds.length > 0
+        ? { storageTargetIds: panelStorageIds }
+        : {}),
+    });
   };
 
   const handleFileInputChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -218,6 +248,13 @@ export function BackupTab({
   };
 
   const handleDelete = (entry: BackupEntry) => {
+    if (
+      entry.hasLocalFiles !== false &&
+      hasBidirectionalSyncedReplica(entry.cloudReplicas)
+    ) {
+      setPanelDeleteChoiceTarget(entry);
+      return;
+    }
     const lead = entry.pinned
       ? t('srv_backup_delete_pinned_warn')
       : t('backup_delete_confirm_msg');
@@ -228,7 +265,7 @@ export function BackupTab({
       cancelLabel: t('common_cancel'),
       variant: 'danger',
       onConfirm: () => {
-        void backup.deleteBackup(entry);
+        void backup.deleteBackup(entry, 'everywhere');
       },
     });
   };
@@ -242,10 +279,13 @@ export function BackupTab({
   const isLoading =
     effectiveInnerTab === 'panel_backups'
       ? tabInitialLoad(backup.loading, backup.items.length > 0)
-      : tabInitialLoad(
-          serverBackups.loading,
-          serverBackups.records.length > 0 || serverBackups.policies.length > 0,
-        );
+      : effectiveInnerTab === 'external_storages'
+        ? tabInitialLoad(cloud.loading, cloud.targets.length > 0)
+        : tabInitialLoad(
+            serverBackups.loading,
+            serverBackups.records.length > 0 ||
+              serverBackups.policies.length > 0,
+          );
 
   // Find newest backup across all items
   const latestBackupId = useMemo(() => {
@@ -358,71 +398,89 @@ export function BackupTab({
   const endIndex = Math.min(safePage * pageSize, sortedItems.length);
 
   const subTabsNode = (
-    <>
-      <div className="maintenance-tab__header-divider" aria-hidden="true" />
-      <div
-        className="sub-tabs maintenance-inner-tabs maintenance-tab__sub-tabs"
-        role="tablist"
-        aria-label={t('instances_tab_backup')}
+    <div
+      className="sub-tabs maintenance-inner-tabs maintenance-tab__sub-tabs"
+      role="tablist"
+      aria-label={t('instances_tab_backup')}
+    >
+      <button
+        type="button"
+        id="backupSubTabServersBtn"
+        role="tab"
+        aria-selected={effectiveInnerTab === 'server_backups'}
+        className={
+          'sub-tabs__tab btn--with-icon' +
+          (effectiveInnerTab === 'server_backups'
+            ? ' sub-tabs__tab--active'
+            : '')
+        }
+        onClick={() => setInnerTab('server_backups')}
       >
+        <span className="sub-tabs__tab-inner">
+          <IconServer size={16} />
+          <span>{t('srv_backup_subtab_vault')}</span>
+        </span>
+      </button>
+
+      {isAdminUser && (
         <button
           type="button"
-          id="backupSubTabServersBtn"
+          id="backupSubTabPanelBtn"
           role="tab"
-          aria-selected={effectiveInnerTab === 'server_backups'}
+          aria-selected={effectiveInnerTab === 'panel_backups'}
           className={
             'sub-tabs__tab btn--with-icon' +
-            (effectiveInnerTab === 'server_backups'
+            (effectiveInnerTab === 'panel_backups'
               ? ' sub-tabs__tab--active'
               : '')
           }
-          onClick={() => setInnerTab('server_backups')}
+          onClick={() => setInnerTab('panel_backups')}
         >
           <span className="sub-tabs__tab-inner">
-            <IconServer size={16} />
-            <span>{t('srv_backup_subtab_vault')}</span>
+            <IconDatabase size={16} />
+            <span>{t('srv_backup_subtab_panel')}</span>
           </span>
         </button>
+      )}
 
-        {isAdminUser && (
-          <button
-            type="button"
-            id="backupSubTabPanelBtn"
-            role="tab"
-            aria-selected={effectiveInnerTab === 'panel_backups'}
-            className={
-              'sub-tabs__tab btn--with-icon' +
-              (effectiveInnerTab === 'panel_backups'
-                ? ' sub-tabs__tab--active'
-                : '')
-            }
-            onClick={() => setInnerTab('panel_backups')}
-          >
-            <span className="sub-tabs__tab-inner">
-              <IconDatabase size={16} />
-              <span>{t('srv_backup_subtab_panel')}</span>
-            </span>
-          </button>
-        )}
+      <button
+        type="button"
+        id="backupSubTabPoliciesBtn"
+        role="tab"
+        aria-selected={effectiveInnerTab === 'policies'}
+        className={
+          'sub-tabs__tab btn--with-icon' +
+          (effectiveInnerTab === 'policies' ? ' sub-tabs__tab--active' : '')
+        }
+        onClick={() => setInnerTab('policies')}
+      >
+        <span className="sub-tabs__tab-inner">
+          <IconClock size={16} />
+          <span>{t('srv_backup_subtab_policies')}</span>
+        </span>
+      </button>
 
+      {isAdminUser && (
         <button
           type="button"
-          id="backupSubTabPoliciesBtn"
+          id="backupSubTabStoragesBtn"
           role="tab"
-          aria-selected={effectiveInnerTab === 'policies'}
+          aria-selected={effectiveInnerTab === 'external_storages'}
           className={
             'sub-tabs__tab btn--with-icon' +
-            (effectiveInnerTab === 'policies' ? ' sub-tabs__tab--active' : '')
+            (effectiveInnerTab === 'external_storages'
+              ? ' sub-tabs__tab--active'
+              : '')
           }
-          onClick={() => setInnerTab('policies')}
+          onClick={() => setInnerTab('external_storages')}
         >
           <span className="sub-tabs__tab-inner">
-            <IconClock size={16} />
-            <span>{t('srv_backup_subtab_policies')}</span>
+            <IconCloud size={16} />
+            <span>{t('cloud_storage_subtab_title')}</span>
           </span>
         </button>
-      </div>
-    </>
+      )}
+    </div>
   );
 
   return (
@@ -448,6 +506,9 @@ export function BackupTab({
             <ServerBackupsVaultSubTab
               api={serverBackups}
               instances={instances}
+              storageOptions={cloud.options}
+              retryingReplicaId={cloud.retryingReplicaId}
+              onRetryReplica={(id) => void cloud.retryReplica(id)}
               headerTabs={subTabsNode}
               t={t}
             />
@@ -457,7 +518,16 @@ export function BackupTab({
             <ServerBackupPoliciesSubTab
               api={serverBackups}
               instances={instances}
+              storageOptions={cloud.options}
               isAdminUser={isAdminUser}
+              headerTabs={subTabsNode}
+              t={t}
+            />
+          )}
+
+          {effectiveInnerTab === 'external_storages' && isAdminUser && (
+            <ExternalStoragesSubTab
+              cloud={cloud}
               headerTabs={subTabsNode}
               t={t}
             />
@@ -478,6 +548,19 @@ export function BackupTab({
                 t={t}
               />
 
+              <CloudBackupDeleteModal
+                opened={Boolean(panelDeleteChoiceTarget)}
+                backupLabel={panelDeleteChoiceTarget?.filename || ''}
+                pinned={panelDeleteChoiceTarget?.pinned}
+                onClose={() => setPanelDeleteChoiceTarget(null)}
+                onConfirm={(scope) => {
+                  const target = panelDeleteChoiceTarget;
+                  setPanelDeleteChoiceTarget(null);
+                  if (target) void backup.deleteBackup(target, scope);
+                }}
+                t={t}
+              />
+
               {/* ── Create Backup Modal ───────────────────────────────────────── */}
               <BackupCreateModal
                 opened={createModalOpen}
@@ -486,6 +569,9 @@ export function BackupTab({
                 onIncludeMetricsChange={setIncludeMetrics}
                 includeLogs={includeLogs}
                 onIncludeLogsChange={setIncludeLogs}
+                storageOptions={cloud.options}
+                storageTargetIds={panelStorageIds}
+                onStorageTargetIdsChange={setPanelStorageIds}
                 onSubmit={handleCreateSubmit}
                 creating={backup.creating}
                 t={t}
@@ -549,8 +635,9 @@ export function BackupTab({
               />
 
               <div className="access-layout backup-tab-layout">
-                {/* ── Тулбар управления слева + подвкладки справа ──────────────── */}
+                {/* ── Подвкладки слева + тулбар управления справа ──────────────── */}
                 <div className="maintenance-tab__header backup-tab__header">
+                  {subTabsNode}
                   <BackupBar
                     search={search}
                     onSearchChange={(val) => {
@@ -589,7 +676,6 @@ export function BackupTab({
                     filteredCount={filteredItems.length}
                     t={t}
                   />
-                  {subTabsNode}
                 </div>
 
                 {/* ── Таблица архивов (Drag & Drop зона) ────────────────────────── */}
@@ -815,6 +901,15 @@ export function BackupTab({
                                         {t('backup_badge_latest')}
                                       </span>
                                     )}
+                                    <CloudReplicaBadges
+                                      hasLocalFiles={entry.hasLocalFiles}
+                                      replicas={entry.cloudReplicas}
+                                      retryingId={cloud.retryingReplicaId}
+                                      onRetry={(id) =>
+                                        void cloud.retryReplica(id)
+                                      }
+                                      t={t}
+                                    />
                                   </div>
                                 </td>
 

@@ -53,6 +53,16 @@ const API_ERROR_I18N: Record<string, string> = {
   session_expired: 'api_error_session_expired',
   factorio_credentials_invalid: 'program_factorio_credentials_invalid',
   factorio_credentials_incomplete: 'program_factorio_credentials_incomplete',
+  cloud_storage_auth_failed: 'cloud_error_auth_failed',
+  cloud_storage_invalid_config: 'cloud_error_invalid_config',
+  cloud_storage_invalid_url: 'api_error_invalid_url',
+  cloud_backup_decrypt_failed: 'cloud_error_decrypt_failed',
+  cloud_backup_decryption_password_required: 'cloud_error_decrypt_failed',
+  cloud_backup_checksum_mismatch: 'cloud_error_checksum_mismatch',
+  cloud_backup_remote_missing: 'cloud_error_remote_missing',
+  cloud_discovery_not_supported: 'cloud_error_discovery_unsupported',
+  telegram_bot_token_missing: 'cloud_error_tg_token_missing',
+  s3_bucket_not_found: 'cloud_error_s3_bucket_not_found',
 };
 
 /** Instance/API errors that use a different locale key than the error code. */

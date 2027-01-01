@@ -7,8 +7,10 @@ import {
   Put,
   Body,
   Param,
+  Query,
   Req,
   Res,
+  Optional,
   UseGuards,
   UseInterceptors,
   UploadedFile,
@@ -21,6 +23,7 @@ import {
   ApiBearerAuth,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiConsumes,
 } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
@@ -28,10 +31,16 @@ import { unlinkSync } from 'fs';
 import { diskUpload, UPLOAD_LIMITS } from '../common/upload.config';
 import { AdminGuard } from '../auth/admin.guard';
 import { AuthGuard, AUTH_USER_KEY } from '../auth/auth.guard';
+import { CloudBackupService } from '../cloud-backup/cloud-backup.service';
+import type { BackupDeleteScope } from '../cloud-backup/cloud-backup.types';
 import type { SessionUser } from '../common/types';
-import { safeStr } from '../common/trim.util';
+import { safeStr, safeTrim } from '../common/trim.util';
 import { BackupService } from './backup.service';
-import type { BackupOptions, RestoreOptions } from './backup.service';
+import type {
+  BackupEntry,
+  BackupOptions,
+  RestoreOptions,
+} from './backup.service';
 import { BackupSchedulerService } from './backup-scheduler.service';
 
 @ApiTags('Backup')
@@ -42,6 +51,8 @@ export class BackupController {
   constructor(
     private readonly backups: BackupService,
     private readonly scheduler: BackupSchedulerService,
+    @Optional()
+    private readonly cloudBackups?: CloudBackupService,
   ) {}
 
   private requireAdmin(req: Request) {
@@ -56,7 +67,31 @@ export class BackupController {
   @ApiOperation({ summary: 'List all backups' })
   async list(@Req() req: Request) {
     this.requireAdmin(req);
-    const items = await this.backups.listBackups();
+    const localItems = await this.backups.listBackups();
+    if (!this.cloudBackups) {
+      return { ok: true, items: localItems };
+    }
+
+    const localIdSet = new Set(localItems.map((x) => x.id));
+    const cloudOnly =
+      await this.cloudBackups.listCloudOnlyPanelBackups(localIdSet);
+    const merged: BackupEntry[] = [
+      ...localItems.map((x) => ({ ...x, hasLocalFiles: true })),
+      ...cloudOnly.map((x) => ({ ...x, hasLocalFiles: false })),
+    ];
+    merged.sort((a, b) => {
+      const ta = new Date(a.createdAt).getTime() || 0;
+      const tb = new Date(b.createdAt).getTime() || 0;
+      return tb - ta;
+    });
+    const replicaMap = await this.cloudBackups.getReplicasSummaryMap(
+      'panel',
+      merged.map((x) => x.id),
+    );
+    const items = merged.map((item) => ({
+      ...item,
+      cloudReplicas: replicaMap.get(item.id) ?? [],
+    }));
     return { ok: true, items };
   }
 
@@ -76,6 +111,13 @@ export class BackupController {
       includeLogs: !!body.includeLogs,
       type: body.type === 'auto' ? 'auto' : 'manual',
     });
+    if (
+      this.cloudBackups &&
+      Array.isArray(body.storageTargetIds) &&
+      body.storageTargetIds.length > 0
+    ) {
+      await this.cloudBackups.enqueuePanelBackup(entry, body.storageTargetIds);
+    }
     return { ok: true, entry };
   }
 
@@ -108,10 +150,30 @@ export class BackupController {
   @Get(':id/download')
   @ApiOperation({ summary: 'Download a backup ZIP file' })
   @ApiParam({ name: 'id', description: 'Backup filename' })
-  download(@Req() req: Request, @Param('id') id: string, @Res() res: Response) {
+  download(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Res() res: Response,
+  ): void {
     this.requireAdmin(req);
-    const p = this.backups.getBackupPath(id);
-    return res.download(p, id);
+    if (!this.cloudBackups) {
+      const p = this.backups.getBackupPath(id);
+      res.download(p, id);
+      return;
+    }
+    void this.cloudBackups
+      .ensurePanelBackupLocalFile(id)
+      .then((p) => {
+        res.download(p, id);
+      })
+      .catch((err: unknown) => {
+        const status =
+          typeof (err as { getStatus?: () => number })?.getStatus === 'function'
+            ? (err as { getStatus: () => number }).getStatus()
+            : 404;
+        const message = err instanceof Error ? err.message : 'backup_not_found';
+        res.status(status).json({ statusCode: status, message });
+      });
   }
 
   @Patch(':id/pin')
@@ -130,9 +192,36 @@ export class BackupController {
   @Delete(':id')
   @ApiOperation({ summary: 'Delete a backup' })
   @ApiParam({ name: 'id', description: 'Backup filename' })
-  remove(@Req() req: Request, @Param('id') id: string) {
+  @ApiQuery({ name: 'scope', required: false })
+  remove(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Query('scope') scopeRaw?: string,
+  ) {
     this.requireAdmin(req);
-    this.backups.deleteBackup(id);
+    if (!this.cloudBackups) {
+      this.backups.deleteBackup(id);
+      return { ok: true };
+    }
+    const scope: BackupDeleteScope =
+      safeTrim(scopeRaw) === 'local_only' ? 'local_only' : 'everywhere';
+    return this.removeWithCloud(id, scope);
+  }
+
+  private async removeWithCloud(
+    id: string,
+    scope: BackupDeleteScope,
+  ): Promise<{ ok: true }> {
+    const hasLocal =
+      typeof this.backups.hasLocalBackup === 'function'
+        ? this.backups.hasLocalBackup(id)
+        : true;
+    if (hasLocal) {
+      this.backups.deleteBackup(id);
+    } else if (scope === 'local_only') {
+      return { ok: true };
+    }
+    await this.cloudBackups!.handleBackupDeletion('panel', id, scope);
     return { ok: true };
   }
 
@@ -145,6 +234,9 @@ export class BackupController {
     @Body() body: RestoreOptions,
   ) {
     this.requireAdmin(req);
+    if (this.cloudBackups) {
+      await this.cloudBackups.ensurePanelBackupLocalFile(id);
+    }
     await this.backups.restoreBackup(id, {
       mode: body.mode,
       restoreEnv: body.restoreEnv === true,

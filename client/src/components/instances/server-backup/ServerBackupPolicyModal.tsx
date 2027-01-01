@@ -12,6 +12,7 @@ import {
 } from '@tabler/icons-react';
 import { FccSwitch } from '../../FccSwitch';
 import type { InstanceItem } from '../../../types/instance';
+import type { PublicStorageTargetOption } from '../../../types/cloudBackup';
 import type {
   ModBackupMode,
   ServerBackupPolicy,
@@ -20,6 +21,7 @@ import type {
   ServerBackupTargetMode,
   SourceSaveMode,
 } from '../../../types/serverBackup';
+import { CloudStorageSelector } from './CloudReplicaBadges';
 
 const WEEKDAY_KEYS = [
   'maintenance_wd_0',
@@ -36,6 +38,7 @@ interface ServerBackupPolicyModalProps {
   editing: ServerBackupPolicy | null;
   isAdminUser: boolean;
   instances: InstanceItem[];
+  storageOptions?: PublicStorageTargetOption[];
   saving: boolean;
   onClose: () => void;
   onSave: (
@@ -50,6 +53,7 @@ export function ServerBackupPolicyModal({
   editing,
   isAdminUser,
   instances,
+  storageOptions = [],
   saving,
   onClose,
   onSave,
@@ -89,6 +93,7 @@ export function ServerBackupPolicyModal({
   const [maxCount, setMaxCount] = useState('15');
   const [maxAgeDays, setMaxAgeDays] = useState('');
   const [maxSizeMb, setMaxSizeMb] = useState('');
+  const [storageTargetIds, setStorageTargetIds] = useState<string[]>([]);
 
   useEffect(() => {
     if (!opened) return;
@@ -127,6 +132,7 @@ export function ServerBackupPolicyModal({
           ? String(editing.maxTotalSizeMbPerServer)
           : '',
       );
+      setStorageTargetIds(editing.storageTargetIds ?? []);
     } else {
       setName('');
       setEnabled(true);
@@ -156,6 +162,7 @@ export function ServerBackupPolicyModal({
       setMaxCount('15');
       setMaxAgeDays('');
       setMaxSizeMb('');
+      setStorageTargetIds([]);
     }
   }, [opened, editing, isAdminUser, instances]);
 
@@ -257,6 +264,7 @@ export function ServerBackupPolicyModal({
           Number.isFinite(parsedAge) && parsedAge > 0 ? parsedAge : null,
         maxTotalSizeMbPerServer:
           Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : null,
+        storageTargetIds,
       },
       editing?.id ?? null,
     );
@@ -830,6 +838,13 @@ export function ServerBackupPolicyModal({
                   </div>
                 )}
               </div>
+
+              <CloudStorageSelector
+                options={storageOptions}
+                selectedIds={storageTargetIds}
+                onChange={setStorageTargetIds}
+                t={t}
+              />
             </div>
           </div>
         </div>

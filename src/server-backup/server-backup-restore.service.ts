@@ -8,6 +8,7 @@ import {
   writeFileSync,
 } from 'fs';
 import { join } from 'path';
+import type { CloudBackupService } from '../cloud-backup/cloud-backup.service';
 import type { FccConfigService } from '../config/fcc-config.service';
 import type { InstancesService } from '../instances/instances.service';
 import type { AuditLogService } from '../maintenance/audit-log.service';
@@ -64,6 +65,7 @@ export interface ServerBackupRestoreOpsDeps {
   restoringInstances: Set<string>;
   restoringRecordIds: Set<string>;
   vaultOps: ServerBackupVaultOps;
+  cloudBackups?: CloudBackupService;
   getRecordByIdOrThrow: (id: string) => Promise<ServerBackupRecord>;
   withInstanceLock: <T>(instanceId: string, fn: () => Promise<T>) => Promise<T>;
   runInstanceBackupUnlocked: (
@@ -106,6 +108,10 @@ export class ServerBackupRestoreOps {
 
     let configFiles: string[] = [];
     let modEntries: { name: string; version: string; enabled: boolean }[] = [];
+
+    if (rec.hasLocalFiles === false && this.deps.cloudBackups) {
+      await this.deps.cloudBackups.ensureServerBackupLocalFiles(rec);
+    }
 
     const dir = this.deps.vaultOps.instanceVaultDir(rec.sourceInstanceId);
     if (rec.configFileName) {
@@ -225,6 +231,10 @@ export class ServerBackupRestoreOps {
     );
     if (!wantSave && !wantModCfg && !wantSrvCfg) {
       throw new BadRequestException('restore_no_sections_selected');
+    }
+
+    if (this.deps.cloudBackups) {
+      await this.deps.cloudBackups.ensureServerBackupLocalFiles(rec);
     }
 
     const sourceVaultDir = this.deps.vaultOps.instanceVaultDir(

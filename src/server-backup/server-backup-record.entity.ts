@@ -96,6 +96,9 @@ export class ServerBackupRecord {
   @Column({ type: 'text', nullable: true, default: null })
   modsSummaryJson: string | null;
 
+  @Column({ default: true })
+  hasLocalFiles: boolean;
+
   @Index()
   @CreateDateColumn()
   createdAt: Date;

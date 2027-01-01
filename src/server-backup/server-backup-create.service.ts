@@ -3,6 +3,7 @@ import type { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from 'fs';
 import { join } from 'path';
+import type { CloudBackupService } from '../cloud-backup/cloud-backup.service';
 import type { InstancesService } from '../instances/instances.service';
 import type { AuditLogService } from '../maintenance/audit-log.service';
 import type { NotificationsService } from '../notifications/notifications.service';
@@ -58,6 +59,7 @@ export interface ServerBackupCreateOpsDeps {
   notifications: NotificationsService;
   checkStates: Map<string, InstanceBackupCheckState>;
   vaultOps: ServerBackupVaultOps;
+  cloudBackups?: CloudBackupService;
 }
 
 export class ServerBackupCreateOps {
@@ -591,11 +593,23 @@ export class ServerBackupCreateOps {
         baseMod: params.baseMod,
         modsCount: params.modsSummary.length,
         modsSummaryJson: JSON.stringify(params.modsSummary),
+        hasLocalFiles: true,
         createdAt,
       });
 
       await this.deps.recordRepo.save(rec);
       await this.deps.vaultOps.pruneInstanceBackupsUnlocked(params.item.id);
+
+      if (
+        this.deps.cloudBackups &&
+        Array.isArray(params.opts.storageTargetIds) &&
+        params.opts.storageTargetIds.length > 0
+      ) {
+        await this.deps.cloudBackups.enqueueServerBackup(
+          rec,
+          params.opts.storageTargetIds,
+        );
+      }
 
       return {
         instanceId: params.item.id,

@@ -6,12 +6,14 @@ import {
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { randomUUID } from 'crypto';
 import { BackupService } from '../backup/backup.service';
 import { BackupSchedulerService } from '../backup/backup-scheduler.service';
+import { CloudBackupService } from '../cloud-backup/cloud-backup.service';
 import { SystemPreference } from '../config/system-preference.entity';
 import { InstancesService } from '../instances/instances.service';
 import { AuditLogService } from '../maintenance/audit-log.service';
@@ -72,6 +74,8 @@ export class ServerBackupSchedulerService
     private readonly runtime: RuntimeService,
     private readonly maintenance: MaintenanceService,
     private readonly auditLog: AuditLogService,
+    @Optional()
+    private readonly cloudBackups?: CloudBackupService,
   ) {}
 
   async onModuleInit(): Promise<void> {
@@ -330,6 +334,9 @@ export class ServerBackupSchedulerService
         snapshotConfigsWhenSaveUnchanged:
           merged.snapshotConfigsWhenSaveUnchanged,
         actor: 'System: Stop Hook',
+        ...(merged.storageTargetIds.length > 0
+          ? { storageTargetIds: merged.storageTargetIds }
+          : {}),
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -362,6 +369,9 @@ export class ServerBackupSchedulerService
         snapshotConfigsWhenSaveUnchanged:
           merged.snapshotConfigsWhenSaveUnchanged,
         actor: actor || 'System: Maintenance',
+        ...(merged.storageTargetIds.length > 0
+          ? { storageTargetIds: merged.storageTargetIds }
+          : {}),
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -514,6 +524,10 @@ export class ServerBackupSchedulerService
         skipIfUnchanged: pol.skipIfUnchanged,
         snapshotConfigsWhenSaveUnchanged: pol.snapshotConfigsWhenSaveUnchanged,
         actor,
+        ...(Array.isArray(pol.storageTargetIds) &&
+        pol.storageTargetIds.length > 0
+          ? { storageTargetIds: pol.storageTargetIds }
+          : {}),
       });
       results.push(res);
 
@@ -560,12 +574,19 @@ export class ServerBackupSchedulerService
     }[] = [];
 
     try {
-      await this.panelBackups.createBackup({
+      const entry = await this.panelBackups.createBackup({
         includeMetrics: Boolean(pol.panelIncludeMetrics),
         includeLogs: Boolean(pol.panelIncludeLogs),
         type: triggerType === 'manual' ? 'manual' : 'auto',
         skipPruneHook: true,
       });
+      if (
+        this.cloudBackups &&
+        Array.isArray(pol.storageTargetIds) &&
+        pol.storageTargetIds.length > 0
+      ) {
+        await this.cloudBackups.enqueuePanelBackup(entry, pol.storageTargetIds);
+      }
       await this.prunePanelBackups();
       backedUpCount = 1;
       results.push({
@@ -678,8 +699,16 @@ export class ServerBackupSchedulerService
     sourceSaveMode: SourceSaveMode;
     skipIfUnchanged: boolean;
     snapshotConfigsWhenSaveUnchanged: boolean;
+    storageTargetIds: string[];
   } {
     const first = policies[0];
+    const storageTargetIds = Array.from(
+      new Set(
+        policies.flatMap((p) =>
+          Array.isArray(p.storageTargetIds) ? p.storageTargetIds : [],
+        ),
+      ),
+    );
     return {
       policyId: first.id,
       includeSave: policies.some((p) => p.includeSave),
@@ -695,6 +724,7 @@ export class ServerBackupSchedulerService
       snapshotConfigsWhenSaveUnchanged: policies.some(
         (p) => p.snapshotConfigsWhenSaveUnchanged,
       ),
+      storageTargetIds,
     };
   }
 
@@ -945,6 +975,10 @@ export class ServerBackupSchedulerService
         body.maxTotalSizeMbPerServer,
         existing?.maxTotalSizeMbPerServer ?? null,
         1048576,
+      ),
+      storageTargetIds: strArr(
+        body.storageTargetIds,
+        existing?.storageTargetIds ?? [],
       ),
     };
   }
